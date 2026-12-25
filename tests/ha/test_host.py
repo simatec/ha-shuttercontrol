@@ -440,9 +440,21 @@ async def test_timers(hass: HomeAssistant, loaded: MockConfigEntry, freezer: Fro
     host.create_task(waits(), "waits")
     assert calls == ["start"]  # eager
     await pass_time(hass, freezer, 1.1)
-    assert calls == ["start", "timeout", "coroutine"]
+    # async_fire_time_changed runs the timers in the order of the loop's heap, not of their time
+    assert calls[0] == "start"
+    assert sorted(calls[1:]) == ["coroutine", "timeout"]
     await pass_time(hass, freezer, 1)
     assert calls[-1] == "end"
+
+
+async def test_timer_order(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
+    """The real event loop runs timers in the order of their time."""
+    host: HassHost = loaded.runtime_data
+    calls: list[int] = []
+    for ms in (30, 10, 20):
+        host.set_timeout(lambda ms=ms: calls.append(ms), ms)
+    await asyncio.sleep(0.1)
+    assert calls == [10, 20, 30]
 
 
 async def test_failing_callbacks(
