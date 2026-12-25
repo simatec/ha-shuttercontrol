@@ -10,13 +10,20 @@ from typing import Any
 from homeassistant.core import valid_entity_id
 
 from .const import (
+    CONF_AREAS,
     CONF_EVENTS,
+    DEFAULT_AREA,
     DEFAULT_CONFIG,
     DEFAULT_SHUTTER,
+    DOWN_TYPES,
     LEVEL_DOMAINS,
+    MAX_AREA_NAME,
+    MAX_AREAS,
     RUNTIME_FIELDS,
     SHUTTER_ENTITY_FIELDS,
+    UP_TYPES,
 )
+from .core.areas import AREA_ID, BASE_AREAS, BASE_TOKENS, expand_areas, own_areas
 from .core.js import device_name, is_enabled, is_nan, js_str, to_number
 from .core.types import AdapterConfig, ShutterSettings
 
@@ -38,9 +45,7 @@ _ENTITY_FIELDS = (
     "schoolfreeInstanceTomorrow",
     "HolidayDP",
     "schoolfreeDP",
-    "triggerAutoLiving",
-    "triggerAutoSleep",
-    "triggerAutoChildren",
+    *(f"triggerAuto{token}" for token in BASE_TOKENS),
     "lightsensorUpDown",
     "alarmWind1",
     "alarmWind2",
@@ -48,11 +53,9 @@ _ENTITY_FIELDS = (
     "alarmFrost",
     "alarmFire",
 )
-_CHOICES = {
-    "livingAutomatic": ("livingTime", "livingSunriseSunset", "livingGoldenHour"),
-    "sleepAutomatic": ("sleepTime", "sleepSunriseSunset", "sleepGoldenHour"),
-    "childrenAutomatic": ("childrenTime", "childrenSunriseSunset", "childrenGoldenHour"),
-}
+_AUTOMATICS = ("Time", "SunriseSunset", "GoldenHour")
+_CHOICES = {f"{area}Automatic": tuple(f"{area}{mode}" for mode in _AUTOMATICS) for area in BASE_AREAS}
+_AREA_TIMES = tuple(key for key in DEFAULT_AREA if "_shutter" in key)
 
 _ROW_NUMBERS = (
     *(key for key, value in DEFAULT_SHUTTER.items() if isinstance(value, str) and value.isdigit()),
@@ -84,6 +87,7 @@ def stored_config(options: Mapping[str, Any]) -> dict[str, Any]:
     """Complete configuration as plain dict: stored options on top of the defaults, no runtime fields."""
     config = {**deepcopy(DEFAULT_CONFIG), **{k: deepcopy(v) for k, v in options.items() if k != CONF_EVENTS}}
     config[CONF_EVENTS] = [strip_runtime_fields(row) for row in options.get(CONF_EVENTS) or []]
+    config[CONF_AREAS] = [{**DEFAULT_AREA, **area} for area in config[CONF_AREAS] or []]
     return config
 
 
@@ -94,6 +98,7 @@ def runtime_config(options: Mapping[str, Any]) -> AdapterConfig:
         ShutterSettings({**dict.fromkeys(SHUTTER_ENTITY_FIELDS, ""), "enabled": True, **row})
         for row in config[CONF_EVENTS]
     ]
+    expand_areas(config)
     return config
 
 
@@ -121,6 +126,14 @@ def _flag(value: Any) -> bool | None:
     return {"true": True, "false": False}.get(value) if isinstance(value, str) else None
 
 
+def _time(value: Any) -> str | None:
+    """Time as HH:MM. The times are compared as text, so the leading zero is needed."""
+    match = _TIME.match(str(value).strip())
+    if not match or int(match[1]) > 23 or int(match[2]) > 59:
+        return None
+    return f"{int(match[1]):02d}:{match[2]}"
+
+
 def validate_config(raw: Any) -> dict[str, Any]:
     """Check a configuration from the panel and return the version to be stored.
 
@@ -134,6 +147,10 @@ def validate_config(raw: Any) -> dict[str, Any]:
         rows = []
     if not isinstance(rows, list) or not all(isinstance(row, Mapping) for row in rows):
         raise InvalidConfig("events: a list of shutters is expected")
+
+    areas = raw.get(CONF_AREAS)
+    if areas is not None and not (isinstance(areas, list) and all(isinstance(area, Mapping) for area in areas)):
+        raise InvalidConfig("areas: a list of areas is expected")
 
     config = stored_config(raw)
     errors: list[str] = []
@@ -158,12 +175,10 @@ def validate_config(raw: Any) -> dict[str, Any]:
         elif key.startswith(("driveDelay", "noGoTime", "currentShutterStateTime")) and number < 0:
             errors.append(f"{key}: the time must not be negative")
     for key in _TIME_FIELDS:
-        match = _TIME.match(str(config[key]).strip())
-        if not match or int(match[1]) > 23 or int(match[2]) > 59:
+        if (time := _time(config[key])) is None:
             errors.append(f"{key}: a time as HH:MM is expected")
         else:
-            # the times are compared as text, so the leading zero is needed
-            config[key] = f"{int(match[1]):02d}:{match[2]}"
+            config[key] = time
     for key in _DATE_FIELDS:
         text = str(config[key]).strip()
         match = _DATE.match(text)
@@ -186,13 +201,73 @@ def validate_config(raw: Any) -> dict[str, Any]:
         if config[key] not in choices:
             errors.append(f"{key}: one of {', '.join(choices)} is expected")
 
+    _validate_areas(config, errors)
+    areas = {key for area in (*BASE_AREAS, *own_areas(config)) for key in (area, f"{area}-auto")}
+
     names: dict[str, str] = {}
     for index, row in enumerate(config[CONF_EVENTS], start=1):
         _validate_shutter(row, index, names, errors)
+        for key, types in (("typeUp", UP_TYPES), ("typeDown", DOWN_TYPES)):
+            # an empty value: the core uses its default value
+            if row.get(key) and str(row[key]) not in areas.union(types):
+                errors.append(f"Shutter {index} ({row['shutterName']}): {key}: '{row[key]}' does not exist")
 
     if errors:
         raise InvalidConfig("; ".join(errors))
     return config
+
+
+def _validate_areas(config: dict[str, Any], errors: list[str]) -> None:
+    """Check the names of the base areas and the own areas and convert their values in place."""
+    used: set[str] = set()
+
+    def check_name(value: Any, label: str) -> str:
+        name = value.strip() if isinstance(value, str) else ""
+        if len(name) > MAX_AREA_NAME:
+            errors.append(f"{label}: the name is longer than {MAX_AREA_NAME} characters")
+        if name and name.casefold() in used:
+            errors.append(f"{label}: the name '{name}' is not unique")
+        used.add(name.casefold())
+        return name
+
+    for token in BASE_TOKENS:
+        config[f"name{token}"] = check_name(config[f"name{token}"], f"name{token}")
+
+    if len(config[CONF_AREAS]) > MAX_AREAS:
+        errors.append(f"areas: more than {MAX_AREAS} own areas")
+    ids: set[str] = set()
+    for index, area in enumerate(config[CONF_AREAS], start=1):
+        area["name"] = check_name(area["name"], f"Area {index}")
+        label = f"Area {index}" + (f" ({area['name']})" if area["name"] else "")
+        if not area["name"]:
+            errors.append(f"{label}: the name is missing")
+        area["id"] = str(area["id"])
+        if not AREA_ID.fullmatch(area["id"]):
+            errors.append(f"{label}: '{area['id']}' is no valid id")
+        elif area["id"] in ids:
+            errors.append(f"{label}: the id '{area['id']}' is not unique")
+        ids.add(area["id"])
+
+        if area["automatic"] not in _AUTOMATICS:
+            errors.append(f"{label}: automatic: one of {', '.join(_AUTOMATICS)} is expected")
+        for key in _AREA_TIMES:
+            if (time := _time(area[key])) is None:
+                errors.append(f"{label}: {key}: a time as HH:MM is expected")
+            else:
+                area[key] = time
+        if (number := _number(area["driveDelayUp"])) is None:
+            errors.append(f"{label}: driveDelayUp: a number is expected")
+        elif number < 0:
+            errors.append(f"{label}: driveDelayUp: the time must not be negative")
+        else:
+            area["driveDelayUp"] = number
+        area["triggerAuto"] = str(area["triggerAuto"] or "").strip()
+        if area["triggerAuto"] and not valid_entity_id(area["triggerAuto"]):
+            errors.append(f"{label}: triggerAuto: '{area['triggerAuto']}' is no entity id")
+        if (flag := _flag(area["schoolfree"])) is None:
+            errors.append(f"{label}: schoolfree: true or false is expected")
+        else:
+            area["schoolfree"] = flag
 
 
 def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], errors: list[str]) -> None:

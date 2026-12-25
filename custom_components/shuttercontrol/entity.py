@@ -11,8 +11,10 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN, SIGNAL_STATE
+from .core.areas import area_name
 from .core.types import State
 from .hass_host import HassHost
+from .states import split_area_state
 
 _WORD_START = re.compile(r"(?<=[a-z])(?=[A-Z])")
 
@@ -36,7 +38,12 @@ class ShuttercontrolEntity(Entity):
         self._host = host
         self._state_id = state_id
         self._attr_unique_id = f"{DOMAIN}_{state_id}"
-        self._attr_translation_key = translation_key(state_id.split(".")[1])
+        name = state_id.split(".")[1]
+        # own and renamed areas: a general name with the name of the area
+        if (parts := split_area_state(state_id)) and (area := area_name(host.config, parts[1])):
+            name = f"{parts[0]}Area"
+            self._attr_translation_placeholders = {"area": area}
+        self._attr_translation_key = translation_key(name)
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, DOMAIN)})
 
     @property

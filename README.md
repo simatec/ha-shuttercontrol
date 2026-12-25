@@ -20,7 +20,7 @@ After the installation there is a new entry **ShutterControl** in the sidebar of
 
 ### Features
 
-- 🕒 Three areas (living, sleep, children) with their own times for the working week and the weekend
+- 🕒 Areas with their own times for the working week and the weekend: living, sleep and children are built in, they can be renamed and up to 20 own areas can be added
 - 🌅 Drives at sunrise, sunset, golden hour or a given elevation of the sun, each with an offset
 - ☀️ Sun protection by direction, inside and outside temperature and light sensor, with hysteresis and heat protection
 - 💡 Opening and closing with a brightness sensor, with separate values per shutter
@@ -73,12 +73,21 @@ After installation, set up the integration via the user interface:
 
 Everything else is configured in the sidebar under **ShutterControl** (administrators only):
 
-1. **Times:** set when the shutters of the three areas go up and down
+1. **Times:** set when the shutters of the areas go up and down, rename areas or add own ones
 2. **Shutters:** add a shutter, select its entity and open its settings. Choose what moves it up and down; window contact, sun protection and alarms are optional
 3. **Extra settings:** astro offsets, holidays, brightness sensor, christmas time, alarms and more
 4. **Save:** the configuration is checked and the control restarts with the new settings
 
 The meaning of all settings is described in the [documentation of the adapter](https://github.com/simatec/ioBroker.shuttercontrol/blob/master/docs/en/shuttercontrol.md) ([German](https://github.com/simatec/ioBroker.shuttercontrol/blob/master/docs/de/shuttercontrol.md)).
+
+### Areas
+
+The areas living, sleep and children are always there. In the time settings every area can be renamed, and own areas (e.g. office or attic) can be added, sorted and deleted.
+
+- An own area has the same functions as a base area: times for the week and the weekend, astro with earliest and latest time, holidays, school holidays, delay between the shutters, automatic mode with a trigger entity, and buttons
+- In the settings of a shutter the area is selected for up and down. **-auto** means that the shutter only drives while the automatic mode of the area is on
+- When areas drive at the same time, they follow one after the other: living, sleep, children, then the own areas in the configured order
+- When an area is renamed, the ids of its entities stay the same. When an own area is deleted, its entities are removed
 
 ### Export and import
 
@@ -128,7 +137,7 @@ The device **ShutterControl** has the general entities:
 | Holiday | `switch` | Vacation: the times of the weekend are used |
 | School holidays | `switch` | The times of the weekend are used for the selected areas |
 | Christmas mode | `switch` | Follows the configured period, can be switched manually |
-| Automatic mode living / sleep / children area | `switch` | Shutters of the type "living-auto", "sleep-auto" and "children-auto" only drive when it is on |
+| Automatic mode living / sleep / children area, automatic mode of every own area | `switch` | Shutters of the type "living-auto", "sleep-auto", "children-auto" or the "-auto" type of an own area only drive when it is on |
 | Open / close all shutters, open / close shutters of an area | `button` | Drives the shutters |
 | Sun protection for all shutters / of an area | `button` | Drives the shutters to their sun protection height |
 | Set all shutters to automatic mode | `button` | Ends the manual mode of all shutters |
@@ -136,6 +145,8 @@ The device **ShutterControl** has the general entities:
 | Sunrise, sunset, golden hour, end of golden hour | `sensor` | Times of today (HH:MM) |
 | Current sun elevation / azimuth | `sensor` | Position of the sun, updated every 5 minutes |
 | Christmas period active | `binary_sensor` | The configured period is active |
+
+The entities of an area exist for every own area as well, with the name of the area (e.g. "Open shutters Office"). A renamed base area is shown with its new name.
 
 Every shutter is a device of its own:
 

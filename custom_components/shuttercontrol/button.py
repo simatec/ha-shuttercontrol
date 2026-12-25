@@ -7,8 +7,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ShuttercontrolConfigEntry
-from .const import CONTROL_BUTTONS
 from .entity import ShuttercontrolEntity
+from .states import control_buttons
 
 PARALLEL_UPDATES = 0
 
@@ -17,7 +17,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ShuttercontrolConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Set up the buttons."""
-    async_add_entities(ControlButton(entry.runtime_data, f"control.{name}") for name in CONTROL_BUTTONS)
+    host = entry.runtime_data
+    async_add_entities(ControlButton(host, f"control.{name}") for name in control_buttons(host.config))
 
 
 class ControlButton(ShuttercontrolEntity, ButtonEntity):

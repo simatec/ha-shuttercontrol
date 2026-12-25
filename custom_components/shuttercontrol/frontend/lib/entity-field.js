@@ -130,7 +130,8 @@ export function selectEntity(ctx, { kind, selected, title }) {
  * @param {string} options.help translated help text
  * @param {(id: string) => void} options.onInput called with every change of the text
  * @param {(id: string) => void} options.onSelect called when an entity was selected from a list (default: onInput)
- * @returns {{ el: HTMLElement, input: HTMLInputElement, setValue: (id: string) => void, openSelect: () => Promise<void> }}
+ * @returns {{ el: HTMLElement, input: HTMLInputElement, setValue: (id: string) => void,
+ *   setLabel: (label: string) => void, openSelect: () => Promise<void> }}
  */
 export function createEntityField(ctx, { label, value, kind, check, help, onInput, onSelect }) {
     const { t } = ctx;
@@ -304,7 +305,14 @@ export function createEntityField(ctx, { label, value, kind, check, help, onInpu
         }
     }
 
+    /** For labels with the name of an area */
+    function setLabel(text) {
+        label = text;
+        setText(el.querySelector('label'), text);
+        suggestions.setAttribute('aria-label', text);
+    }
+
     update();
     ctx.watch(el, { ids: () => [input.value.trim()], update });
-    return { el, input, setValue, update, openSelect };
+    return { el, input, setValue, setLabel, update, openSelect };
 }

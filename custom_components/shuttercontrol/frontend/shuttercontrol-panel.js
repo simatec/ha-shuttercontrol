@@ -5,11 +5,13 @@
  * `hass`, `narrow`, `route` and `panel`.
  */
 import { button, h, icon, iconButton, logo, setText } from './lib/dom.js';
-import { EXTRA_SECTIONS, TIME_SECTIONS } from './lib/config-defs.js';
+import { ownAreaName } from './lib/areas.js';
+import { extraSections, labelText, timeSections } from './lib/config-defs.js';
 import { ask, confirmDialog, toast } from './lib/dialogs.js';
 import { ConfigStore } from './lib/store.js';
 import { loadTranslator, resolveLanguage } from './lib/i18n.js';
 import { STYLES } from './lib/styles.js';
+import { createAreaTools } from './views/areas.js';
 import { OverviewView } from './views/overview.js';
 import { SettingsView } from './views/settings.js';
 import { ShuttersView } from './views/shutters.js';
@@ -264,7 +266,7 @@ class ShuttercontrolPanel extends HTMLElement {
             if (first || replaced || !this.views.overview) {
                 this.createViews();
             } else {
-                this.views.overview.setShutters(this.store.saved.events);
+                this.views.overview.setConfig(this.store.saved);
             }
             this.updateSaveBar();
         } catch (e) {
@@ -301,7 +303,7 @@ class ShuttercontrolPanel extends HTMLElement {
             if (unchanged && !sameValues(JSON.parse(before), this.store.draft)) {
                 this.createViews();
             } else {
-                this.views.overview?.setShutters(this.store.saved.events);
+                this.views.overview?.setConfig(this.store.saved);
                 this.syncViews();
             }
             toast(this.ctx, t('Configuration saved'), 'success');
@@ -531,14 +533,14 @@ class ShuttercontrolPanel extends HTMLElement {
 
     /** Builds all pages new, e.g. after the draft was replaced */
     createViews() {
-        const { ctx, store } = this;
+        const { ctx } = this;
         this.views.overview?.flush();
         this.watchers.clear();
         this.views = {
             overview: new OverviewView(ctx, this.live),
             shutters: new ShuttersView(ctx),
-            time: new SettingsView(ctx, 'Time Settings', TIME_SECTIONS),
-            extra: new SettingsView(ctx, 'Extra Settings', EXTRA_SECTIONS),
+            time: new SettingsView(ctx, 'Time Settings', timeSections, createAreaTools(ctx)),
+            extra: new SettingsView(ctx, 'Extra Settings', extraSections),
         };
         for (const [id, view] of Object.entries(this.views)) {
             const container = this.containers[id];
@@ -547,7 +549,6 @@ class ShuttercontrolPanel extends HTMLElement {
             container.scrollTop = scroll;
         }
         this.loading.hidden = true;
-        this.views.overview.setShutters(store.saved.events);
         this.showPage(this.page);
         this.updateSaveBar();
     }
@@ -608,8 +609,10 @@ class ShuttercontrolPanel extends HTMLElement {
     showProblem(problem) {
         const { t } = this.ctx;
         this.showPage(problem.page);
-        const name = problem.name ? `${problem.name} – ` : '';
-        toast(this.ctx, `${name}${t(problem.label)}: ${t(problem.key)}`, 'error');
+        const { draft } = this.store;
+        const name = problem.name || (problem.area && ownAreaName(t, draft, problem.area));
+        const label = labelText(t, problem.label, draft);
+        toast(this.ctx, `${name ? `${name} – ` : ''}${label}: ${t(problem.key)}`, 'error');
         this.views[problem.page].reveal(problem);
     }
 

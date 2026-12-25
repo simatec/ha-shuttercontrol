@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "Alle rolluiken op automatisch"
+      },
+      "open_area": {
+        "name": "Rolluiken {area} openen"
+      },
+      "close_area": {
+        "name": "Rolluiken {area} sluiten"
+      },
+      "sun_protect_area": {
+        "name": "Zonwering {area}"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "Huidig zonneazimut"
+      },
+      "up_time_area": {
+        "name": "Tijd omhoog {area}"
+      },
+      "down_time_area": {
+        "name": "Tijd omlaag {area}"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "Automatische modus kindergedeelte"
+      },
+      "auto_area": {
+        "name": "Automatische modus {area}"
       }
     }
   }

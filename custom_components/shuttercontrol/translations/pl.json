@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "Ustaw wszystkie rolety w tryb automatyczny"
+      },
+      "open_area": {
+        "name": "Otwórz rolety {area}"
+      },
+      "close_area": {
+        "name": "Zamknij rolety {area}"
+      },
+      "sun_protect_area": {
+        "name": "Ochrona przed słońcem {area}"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "Aktualny azymut słońca"
+      },
+      "up_time_area": {
+        "name": "Godzina podnoszenia {area}"
+      },
+      "down_time_area": {
+        "name": "Godzina opuszczania {area}"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "Tryb automatyczny strefy dziecięcej"
+      },
+      "auto_area": {
+        "name": "Tryb automatyczny {area}"
       }
     }
   }

@@ -9,10 +9,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ShuttercontrolConfigEntry
-from .const import CONTROL_SWITCHES, SHUTTER_SWITCHES
+from .const import SHUTTER_SWITCHES
 from .core.is_summer_time import to_bool
 from .entity import ShuttercontrolEntity, ShutterEntity
 from .settings import shutter_ids
+from .states import control_switches
 
 ICONS = {
     "Holiday": "mdi:beach",
@@ -34,7 +35,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the switches."""
     host = entry.runtime_data
-    entities: list[SwitchEntity] = [ControlSwitch(host, f"control.{name}") for name in CONTROL_SWITCHES]
+    entities: list[SwitchEntity] = [ControlSwitch(host, f"control.{name}") for name in control_switches(host.config)]
     entities += [
         ShutterSwitch(host, channel, device)
         for device in shutter_ids(entry.options)
@@ -49,7 +50,8 @@ class ControlSwitch(ShuttercontrolEntity, SwitchEntity):
     @property
     def icon(self) -> str:
         """Return the icon."""
-        return ICONS[self._state_id.split(".")[1]]
+        # the other switches are the ones of the own areas
+        return ICONS.get(self._state_id.split(".")[1], "mdi:floor-plan")
 
     @property
     def is_on(self) -> bool | None:

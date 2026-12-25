@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "所有卷帘设为自动模式"
+      },
+      "open_area": {
+        "name": "打开{area}卷帘"
+      },
+      "close_area": {
+        "name": "关闭{area}卷帘"
+      },
+      "sun_protect_area": {
+        "name": "{area}遮阳"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "当前太阳方位角"
+      },
+      "up_time_area": {
+        "name": "{area}上升时间"
+      },
+      "down_time_area": {
+        "name": "{area}下降时间"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "儿童区域自动模式"
+      },
+      "auto_area": {
+        "name": "{area}自动模式"
       }
     }
   }

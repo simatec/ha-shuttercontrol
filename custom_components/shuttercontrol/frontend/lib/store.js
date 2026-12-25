@@ -1,20 +1,21 @@
 /**
  * Configuration in the editor: the saved configuration, the draft of the user, checks, export and import.
  */
+import { cleanAreas, getSetting, MAX_AREAS, NEW_AREA, setSetting } from './areas.js';
 import { isTrue, toStr } from './dom.js';
 import { domainOf, LEVEL_DOMAINS } from './ha.js';
 import {
     checkField,
     deviceName,
     EXTRA_KEYS,
-    EXTRA_SECTIONS,
+    extraSections,
     getNewShutter,
     padTime,
     RUNTIME_FIELDS,
-    SETTINGS_FIELDS,
+    settingsFields,
     SHUTTER_ENTITY_FIELDS,
     SHUTTER_TABS,
-    TIME_SECTIONS,
+    timeSections,
 } from './config-defs.js';
 
 const SHUTTER_FIELDS = SHUTTER_TABS.flatMap(tab => tab.sections.flatMap(section => section.fields));
@@ -40,9 +41,13 @@ export function cleanConfig(config) {
             }
         }
     }
-    for (const field of SETTINGS_FIELDS) {
-        if (field.type === 'time' && field.attr in result) {
-            result[field.attr] = padTime(result[field.attr]);
+    if ('areas' in result) {
+        result.areas = cleanAreas(result.areas);
+    }
+    for (const field of settingsFields(result)) {
+        const value = getSetting(result, field.attr);
+        if (field.type === 'time' && value !== undefined) {
+            setSetting(result, field.attr, padTime(value));
         }
     }
     return result;
@@ -102,7 +107,7 @@ export class ConfigStore {
     }
 
     set(attr, value) {
-        this.draft[attr] = value;
+        setSetting(this.draft, attr, value);
         this.onChange();
     }
 
@@ -121,9 +126,13 @@ export class ConfigStore {
      */
     getPayload() {
         const config = cleanConfig(this.draft);
-        for (const field of SETTINGS_FIELDS) {
-            if (field.visible && !field.visible(config) && checkField(field, config[field.attr])?.blocking) {
-                config[field.attr] = this.defaults[field.attr] ?? '';
+        for (const field of settingsFields(config)) {
+            const value = getSetting(config, field.attr);
+            if (field.type === 'areaName') {
+                setSetting(config, field.attr, toStr(value).trim());
+            } else if (field.visible && !field.visible(config) && checkField(field, value)?.blocking) {
+                const key = Object.keys(NEW_AREA).find(name => field.area?.attrs[name] === field.attr);
+                setSetting(config, field.attr, field.area?.own ? NEW_AREA[key] : (this.defaults[field.attr] ?? ''));
             }
         }
         for (const shutter of config.events) {
@@ -168,7 +177,8 @@ export class ConfigStore {
     /**
      * All problems that prevent saving.
      *
-     * @returns {{ page: string, index?: number, attr: string, label: string, key: string, name?: string }[]}
+     * @returns {{ page: string, index?: number, attr: string, label: string | Function, key: string,
+     *   name?: string, area?: object }[]}
      */
     validate() {
         const problems = [];
@@ -184,7 +194,7 @@ export class ConfigStore {
             }
             for (const field of SHUTTER_FIELDS) {
                 if (!field.visible || field.visible(shutter)) {
-                    const check = checkField(field, shutter[field.attr], shutter);
+                    const check = checkField(field, shutter[field.attr], shutter, this.draft);
                     if (check?.blocking) {
                         problems.push({ page: 'shutters', index, attr: field.attr, label: field.label, key: check.key, name });
                     }
@@ -192,20 +202,35 @@ export class ConfigStore {
             }
         });
         for (const [page, sections] of [
-            ['time', TIME_SECTIONS],
-            ['extra', EXTRA_SECTIONS],
+            ['time', timeSections(this.draft)],
+            ['extra', extraSections(this.draft)],
         ]) {
             for (const section of sections) {
                 for (const field of section.fields) {
                     if (field.visible && !field.visible(this.draft)) {
                         continue;
                     }
-                    const check = checkField(field, this.draft[field.attr]);
-                    if (check?.blocking) {
-                        problems.push({ page, attr: field.attr, label: field.label, key: check.key });
+                    const value = getSetting(this.draft, field.attr);
+                    const check = checkField(field, value, this.draft);
+                    // of two areas with the same name only the changed one is reported
+                    const unchanged =
+                        field.type === 'areaName' &&
+                        value === getSetting(this.saved, field.attr) &&
+                        !checkField(field, value, this.saved);
+                    if (check?.blocking && !unchanged) {
+                        problems.push({ page, attr: field.attr, label: field.label, key: check.key, area: field.area });
                     }
                 }
             }
+        }
+        const { areas = [] } = this.draft;
+        if (areas.length > MAX_AREAS) {
+            problems.push({
+                page: 'time',
+                attr: `${areas[MAX_AREAS].id}.name`,
+                label: 'Name of the area',
+                key: 'At most 20 own areas are possible',
+            });
         }
         return problems;
     }
@@ -265,10 +290,27 @@ export function importConfig(text, defaults) {
 
     const ignored = new Set();
     const base = { ...EXTRA_KEYS, ...clone(defaults) };
-    const config = { ...base, events: [] };
-    const fields = new Map(SETTINGS_FIELDS.map(field => [field.attr, field]));
+    const config = { ...base, events: [], areas: cleanAreas(native.areas, ignored) };
+    const convert = (type, value, fallback) => {
+        if (type === 'checkbox') {
+            return toBoolean(value);
+        }
+        if (type === 'number') {
+            // the old admin page stored numbers as strings
+            const num = parseFloat(toStr(value).trim().replace(',', '.'));
+            return Number.isFinite(num) ? num : fallback;
+        }
+        return value;
+    };
+    for (const field of settingsFields(config)) {
+        if (field.area?.own) {
+            const value = getSetting(config, field.attr);
+            setSetting(config, field.attr, convert(field.type, value, NEW_AREA.driveDelayUp));
+        }
+    }
+    const fields = new Map(settingsFields(config).map(field => [field.attr, field]));
     for (const [key, value] of Object.entries(native)) {
-        if (key === 'events') {
+        if (key === 'events' || key === 'areas') {
             continue;
         }
         if (!(key in base)) {
@@ -278,16 +320,8 @@ export function importConfig(text, defaults) {
         if (value === null || value === undefined) {
             continue;
         }
-        const type = fields.get(key)?.type;
-        if (type === 'checkbox') {
-            config[key] = toBoolean(value);
-        } else if (type === 'number' || key === 'shutterStateRound') {
-            // the old admin page stored numbers as strings
-            const num = parseFloat(toStr(value).trim().replace(',', '.'));
-            config[key] = Number.isFinite(num) ? num : base[key];
-        } else {
-            config[key] = value;
-        }
+        const type = key === 'shutterStateRound' ? 'number' : fields.get(key)?.type;
+        config[key] = convert(type, value, base[key]);
     }
 
     const template = getNewShutter('', config);
@@ -320,7 +354,9 @@ export function importConfig(text, defaults) {
 /** Number of fields with an entity ID that does not exist in Home Assistant */
 export function countUnknownEntities(config, states) {
     const ids = [
-        ...SETTINGS_FIELDS.filter(field => field.type === 'entity').map(field => config[field.attr]),
+        ...settingsFields(config)
+            .filter(field => field.type === 'entity')
+            .map(field => getSetting(config, field.attr)),
         ...config.events.flatMap(event => SHUTTER_ENTITY_FIELDS.map(attr => event[attr])),
     ];
     return ids.filter(id => id && !states?.[id]).length;

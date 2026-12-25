@@ -4,9 +4,10 @@
 import { button, h, icon, setText, switchInput } from '../lib/dom.js';
 import { toast } from '../lib/dialogs.js';
 import { entityValue, formatNumber, levelInfo } from '../lib/ha.js';
+import { areaText, BASE_ORDER, getAreas, getSetting } from '../lib/areas.js';
 import { deviceName } from '../lib/config-defs.js';
 
-/** Read only states of the "Information and journey times" block */
+/** Read only states of the "Information and journey times" block, the times of the areas follow */
 const INFO_STATES = [
     { id: 'info.Azimut', label: 'current Azimut', unit: '°', icon: 'Explore' },
     { id: 'info.Elevation', label: 'current Elevation', unit: '°', icon: 'Height' },
@@ -14,74 +15,23 @@ const INFO_STATES = [
     { id: 'info.GoldenHourEnd', label: 'End GoldenHour', icon: 'WbTwilight' },
     { id: 'info.Sunrise', label: 'Sunrise Time', icon: 'WbSunny' },
     { id: 'info.Sunset', label: 'Sunset Time', icon: 'WbTwilight' },
-    { id: 'info.downTimeChildren', label: 'down Time Children Area', icon: 'AccessTime' },
-    { id: 'info.downTimeLiving', label: 'down Time Living Area', icon: 'AccessTime' },
-    { id: 'info.downTimeSleep', label: 'down Time Sleep Area', icon: 'AccessTime' },
-    { id: 'info.upTimeChildren', label: 'Up Time Children Area', icon: 'AccessTime' },
-    { id: 'info.upTimeLiving', label: 'Up Time Living Area', icon: 'AccessTime' },
-    { id: 'info.upTimeSleep', label: 'Up Time Sleep Area', icon: 'AccessTime' },
 ];
 
-const areaActions = (area, open, close, sun) => [
-    { id: `open${area}`, short: 'Open', label: open, icon: 'ShutterOpen' },
-    { id: `close${area}`, short: 'Close', label: close, icon: 'ShutterClose' },
-    { id: `sunProtect${area}`, short: 'Sun protection', label: sun, icon: 'ShutterSun' },
+/** Buttons for all shutters in the "Shutter mode control" block */
+const ALL_ACTIONS = [
+    { id: 'openAll', short: 'Open', label: 'Open all shutters', icon: 'ShutterOpen', primary: true },
+    { id: 'closeAll', short: 'Close', label: 'Close all shutters', icon: 'ShutterClose', primary: true },
+    {
+        id: 'sunProtect',
+        short: 'Sun protection',
+        label: 'Move shutters into the sun protection',
+        icon: 'ShutterSun',
+    },
+    { id: 'autoAll', short: 'Automatic mode', label: 'Automatic mode for all shutters', icon: 'ShutterAuto' },
 ];
 
-/** Buttons of the "Shutter mode control" block, grouped by area */
-const ACTION_GROUPS = [
-    {
-        title: 'Living Area',
-        icon: 'Living',
-        actions: areaActions(
-            'Living',
-            'Open all shutters in the living area',
-            'Close all shutters in the living area',
-            'Move Living area into the sun protection',
-        ),
-    },
-    {
-        title: 'Sleep Area',
-        icon: 'Hotel',
-        actions: areaActions(
-            'Sleep',
-            'Open all shutters in sleeping area',
-            'Close all shutters in sleeping area',
-            'Move Sleep area into the sun protection',
-        ),
-    },
-    {
-        title: 'Children Area',
-        icon: 'ChildCare',
-        actions: areaActions(
-            'Children',
-            "Open all shutters in children's area",
-            "Close all shutters in children's area",
-            "Move children's area into the sun protection",
-        ),
-    },
-    {
-        title: 'All shutters',
-        icon: 'Window',
-        actions: [
-            { id: 'openAll', short: 'Open', label: 'Open all shutters', icon: 'ShutterOpen', primary: true },
-            { id: 'closeAll', short: 'Close', label: 'Close all shutters', icon: 'ShutterClose', primary: true },
-            {
-                id: 'sunProtect',
-                short: 'Sun protection',
-                label: 'Move shutters into the sun protection',
-                icon: 'ShutterSun',
-            },
-            { id: 'autoAll', short: 'Automatic mode', label: 'Automatic mode for all shutters', icon: 'ShutterAuto' },
-        ],
-    },
-];
-
-/** Switches of the "Control unit settings" block */
+/** Switches of the "Control unit settings" block after those of the areas */
 const SETTING_STATES = [
-    { id: 'control.autoChildren', label: "Automatic children's area", icon: 'ChildCare' },
-    { id: 'control.autoLiving', label: 'Automatic living area', icon: 'Living' },
-    { id: 'control.autoSleep', label: 'Automatic sleeping area', icon: 'Hotel' },
     { id: 'control.Holiday', label: 'Holiday', icon: 'BeachAccess' },
     { id: 'control.schoolfree', label: 'Schoolfree', icon: 'School' },
 ];
@@ -161,7 +111,7 @@ export class OverviewView {
             ),
         }));
         this.pages = {
-            control: h('div', { class: 'reveal-group' }, this.renderInfo(), this.renderActions(), this.renderSettings()),
+            control: h('div', { class: 'reveal-group' }),
             shutters: h('div', { class: 'reveal-group' }, this.renderShutters()),
         };
         this.el = h(
@@ -172,8 +122,29 @@ export class OverviewView {
             this.pages.shutters,
         );
         this.showPage(page);
-        this.setShutters(ctx.store.saved?.events || []);
+        this.setConfig(ctx.store.saved);
         ctx.watch(this.el, { ids: () => this.rows.map(row => row.entityId), update: () => this.updateLevels() });
+    }
+
+    /** Shows the areas and the shutters of the saved configuration */
+    setConfig(config) {
+        this.config = config;
+        const key = JSON.stringify([
+            getAreas(config).map(area => [area.id, getSetting(config, area.attrs.name)]),
+            this.ctx.lang,
+        ]);
+        if (key !== this.areaKey) {
+            this.areaKey = key;
+            this.updaters = [];
+            this.pages.control.replaceChildren(this.renderInfo(), this.renderActions(), this.renderSettings());
+            this.updaters.forEach(update => update(null));
+        }
+        this.setShutters(config.events || []);
+    }
+
+    /** Text of an area of the saved configuration */
+    areaText(area, kind) {
+        return areaText(this.ctx.t, this.config, area, kind);
     }
 
     showPage(page) {
@@ -213,7 +184,20 @@ export class OverviewView {
 
     renderInfo() {
         const { t } = this.ctx;
-        const tiles = INFO_STATES.map(info => {
+        const time = kind => area => ({
+            id: `info.${kind}${area.token}`,
+            text: this.areaText(area, kind),
+            icon: 'AccessTime',
+        });
+        const base = BASE_ORDER.times;
+        const own = getAreas(this.config, []);
+        const states = [
+            ...INFO_STATES,
+            ...base.map(time('downTime')),
+            ...base.map(time('upTime')),
+            ...own.flatMap(area => [time('downTime')(area), time('upTime')(area)]),
+        ];
+        const tiles = states.map(info => {
             const value = h('span', { class: 'info-number' });
             const unit = h('span', { class: 'info-unit' }, info.unit || '');
             const row = h('div', { class: 'info-value', 'data-state': info.id }, value, unit);
@@ -227,7 +211,7 @@ export class OverviewView {
                 'div',
                 { class: 'card info-tile' },
                 h('div', { class: 'icon-box' }, icon(info.icon)),
-                h('div', { class: 'info-text' }, h('div', { class: 'info-label' }, t(info.label)), row),
+                h('div', { class: 'info-text' }, h('div', { class: 'info-label' }, info.text ?? t(info.label)), row),
             );
         });
         return h(
@@ -247,13 +231,33 @@ export class OverviewView {
 
     renderActions() {
         const { t } = this.ctx;
-        const groups = ACTION_GROUPS.map(group =>
+        const areaGroup = area => ({
+            title: this.areaText(area, 'name'),
+            icon: area.icon,
+            actions: [
+                ['open', 'Open', 'ShutterOpen'],
+                ['close', 'Close', 'ShutterClose'],
+                ['sunProtect', 'Sun protection', 'ShutterSun'],
+            ].map(([id, short, iconName]) => ({
+                id: `${id}${area.token}`,
+                short,
+                text: this.areaText(area, id),
+                icon: iconName,
+            })),
+        });
+        // the three areas and "All shutters" are the first row like in the adapter
+        const list = [
+            ...BASE_ORDER.default.map(areaGroup),
+            { title: t('All shutters'), icon: 'Window', actions: ALL_ACTIONS },
+            ...getAreas(this.config, []).map(areaGroup),
+        ];
+        const groups = list.map(group =>
             h(
                 'div',
                 { class: 'card action-group' },
-                h('h3', { class: 'action-title' }, icon(group.icon), t(group.title)),
+                h('h3', { class: 'action-title' }, icon(group.icon), h('span', null, group.title)),
                 group.actions.map(action => {
-                    const label = t(action.label);
+                    const label = action.text ?? t(action.label);
                     const el = h(
                         'button',
                         {
@@ -284,8 +288,13 @@ export class OverviewView {
 
     renderSettings() {
         const { t } = this.ctx;
-        const tiles = SETTING_STATES.map(setting => {
-            const label = t(setting.label);
+        const areas = getAreas(this.config, BASE_ORDER.times).map(area => ({
+            id: `control.auto${area.token}`,
+            text: this.areaText(area, 'auto'),
+            icon: area.icon,
+        }));
+        const tiles = [...areas, ...SETTING_STATES].map(setting => {
+            const label = setting.text ?? t(setting.label);
             const input = switchInput(label, false, () => void this.setState(setting.id, input.checked, input), {
                 'data-state': setting.id,
             });

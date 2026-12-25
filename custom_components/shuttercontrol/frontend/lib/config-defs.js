@@ -1,81 +1,80 @@
 /**
  * Description of the complete configuration: the tabs "Time settings" and "Extra settings" (jsonConfig of the
- * adapter) and the dialog of a single shutter. Keys, value types, limits and visibility rules are those of the
+ * adapter), the settings of the areas and the dialog of a single shutter. Keys, value types, limits and visibility rules are those of the
  * ioBroker adapter.
  *
  * Field: {
- *   attr, label, type,
- *   options, step, unit, kind (entities), help,
+ *   attr, label, type      attr can be the path of a setting of an own area, see areas.js
+ *                          label is a translation key or a function (t, config) => text
+ *   area                   the area this setting belongs to
+ *   options (array or function of the configuration), step, unit, kind (entities), help,
  *   min, max               recommended range, other values cause a warning
  *   limits                 allowed range [min, max], the backend rejects other values
  *   coverMax               highest allowed value if the shutter is a cover, other entities have their own range
  *   visible(data)          the field is only shown if this returns true
+ *   strict                 (select) only the values of the options are allowed
  *   newLine                start a new row (boolean or function)
  *   full                   use the whole width
  *   globalDefault          empty value = value of this global setting (shown as hint)
  * }
  */
+import { areaText, areaTypes, BASE_ORDER, checkAreaName, getAreas, getSetting } from './areas.js';
 import { isTrue, toStr } from './dom.js';
 
 const option = (value, label = value) => ({ value, label });
 
 /* ------------------------------------------------------------------ settings of the instance */
 
-/** Settings of one area. `area` is the part of the key, `labels` are the texts of the adapter. */
-function areaSection(area, title, automatic, names) {
-    const mode = `${automatic}Automatic`;
-    const notOnlyTime = data => data[mode] !== `${automatic}Time`;
-    const time = (attr, label, extra) => ({ attr, label, type: 'time', ...extra });
+/** Label of a field or an option that contains the name of an area */
+const areaLabel = (area, kind) => (t, config) => areaText(t, config, area, kind);
+
+/** Text of a label: a translation key or a function (names of areas) */
+export const labelText = (t, label, config) => (typeof label === 'function' ? label(t, config) : t(label));
+
+/** Settings of one area */
+function areaSection(area) {
+    const { attrs, modes } = area;
+    const notOnlyTime = config => getSetting(config, attrs.automatic) !== modes.Time;
+    const time = (key, label, extra) => ({ attr: attrs[key], label, type: 'time', area, ...extra });
     return {
-        id: `_${automatic}`,
-        title,
+        id: `_${area.id}`,
+        area,
+        title: areaLabel(area, 'settings'),
         fields: [
             {
-                attr: mode,
-                label: names.label,
-                type: 'select',
-                options: [
-                    option(`${automatic}Time`, names.time),
-                    option(`${automatic}SunriseSunset`, names.sun),
-                    option(`${automatic}GoldenHour`, names.golden),
-                ],
+                attr: attrs.name,
+                label: 'Name of the area',
+                type: 'areaName',
+                area,
+                help: area.own ? undefined : 'Empty: default name',
             },
-            time(`W_shutterDown${area}`, 'Shut down on the week', { newLine: true }),
-            time(`W_shutterUp${area}Min`, 'Min Time for Driving up on the week', { visible: notOnlyTime }),
-            time(`W_shutterUp${area}Max`, 'Max Time for Driving up on the week'),
             {
-                attr: `driveDelayUp${area}`,
+                attr: attrs.automatic,
+                label: areaLabel(area, 'automatic'),
+                type: 'select',
+                area,
+                options: ['Time', 'SunriseSunset', 'GoldenHour'].map(mode => option(modes[mode], areaLabel(area, mode))),
+            },
+            time('W_shutterDown', 'Shut down on the week', { newLine: true }),
+            time('W_shutterUpMin', 'Min Time for Driving up on the week', { visible: notOnlyTime }),
+            time('W_shutterUpMax', 'Max Time for Driving up on the week'),
+            {
+                attr: attrs.driveDelayUp,
                 label: 'Time delay for driving the shutters (seconds)',
                 type: 'number',
+                area,
                 limits: [0, Infinity],
             },
-            time(`WE_shutterDown${area}`, 'Shut down on the weekend', { newLine: true }),
-            time(`WE_shutterUp${area}Min`, 'Min Time for Driving up on the weekend', { visible: notOnlyTime }),
-            time(`WE_shutterUp${area}Max`, 'Max Time for Driving up on the weekend'),
+            time('WE_shutterDown', 'Shut down on the weekend', { newLine: true }),
+            time('WE_shutterUpMin', 'Min Time for Driving up on the weekend', { visible: notOnlyTime }),
+            time('WE_shutterUpMax', 'Max Time for Driving up on the weekend'),
+            ...(area.own ? [{ type: 'areaActions', attr: `_${area.id}`, area, full: true }] : []),
         ],
     };
 }
 
-export const TIME_SECTIONS = [
-    areaSection('Living', 'Settings for Livingarea', 'living', {
-        label: 'Automatic for living area',
-        time: 'only living area time',
-        sun: 'automatic living area time with sunrise and sunset',
-        golden: 'automatic living area time with Golden hour',
-    }),
-    areaSection('Sleep', 'Settings for Sleeparea', 'sleep', {
-        label: 'Automatic for sleep area',
-        time: 'only sleep area time',
-        sun: 'automatic sleep area time with sunrise and sunset',
-        golden: 'automatic sleep area time with Golden hour',
-    }),
-    areaSection('Children', 'Settings for Childrenarea', 'children', {
-        label: 'Automatic for children area',
-        time: 'only children area time',
-        sun: 'automatic children area time with sunrise and sunset',
-        golden: 'automatic children area time with Golden hour',
-    }),
-];
+/** Sections of the tab "Time settings": one per area */
+export const timeSections = config => getAreas(config).map(areaSection);
 
 const dateField = attr => ({ attr, label: attr, type: 'date', help: 'Format: DD.MM.' });
 const alarmFields = (name, levelLabel, idLabel) => [
@@ -83,7 +82,8 @@ const alarmFields = (name, levelLabel, idLabel) => [
     { attr: `alarm${name}`, label: idLabel, type: 'entity', kind: 'boolean' },
 ];
 
-export const EXTRA_SECTIONS = [
+/** Sections of the tab "Extra settings" */
+export const extraSections = config => [
     {
         id: '_astro',
         title: 'Astro settings',
@@ -211,14 +211,13 @@ export const EXTRA_SECTIONS = [
                 kind: 'boolean',
                 visible: data => !isTrue(data.schoolfree),
             },
-            {
-                attr: 'schoolfreeChildrenArea',
-                label: 'Use schoolfree for Children Area',
+            ...getAreas(config, BASE_ORDER.schoolfree).map((area, index) => ({
+                attr: area.attrs.schoolfree,
+                label: areaLabel(area, 'schoolfree'),
                 type: 'checkbox',
-                newLine: true,
-            },
-            { attr: 'schoolfreeSleepArea', label: 'Use schoolfree for Sleep Area', type: 'checkbox' },
-            { attr: 'schoolfreeLivingArea', label: 'Use schoolfree for Living Area', type: 'checkbox' },
+                area,
+                newLine: index === 0,
+            })),
         ],
     },
     {
@@ -277,25 +276,14 @@ export const EXTRA_SECTIONS = [
                 options: [option(1, 'off'), option(5, 'on 5s rounds'), option(10, 'on 10s rounds')],
                 newLine: true,
             },
-            {
-                attr: 'triggerAutoSleep',
-                label: 'Object ID of trigger for Auto Sleep',
+            ...getAreas(config, BASE_ORDER.trigger).map((area, index) => ({
+                attr: area.attrs.triggerAuto,
+                label: areaLabel(area, 'triggerAuto'),
                 type: 'entity',
                 kind: 'boolean',
-                newLine: true,
-            },
-            {
-                attr: 'triggerAutoLiving',
-                label: 'Object ID of trigger for Auto Living',
-                type: 'entity',
-                kind: 'boolean',
-            },
-            {
-                attr: 'triggerAutoChildren',
-                label: 'Object ID of trigger for Auto Children',
-                type: 'entity',
-                kind: 'boolean',
-            },
+                area,
+                newLine: index === 0,
+            })),
         ],
     },
     {
@@ -312,15 +300,20 @@ export const EXTRA_SECTIONS = [
 ];
 
 /** All fields of the instance settings that hold a value */
-export const SETTINGS_FIELDS = [...TIME_SECTIONS, ...EXTRA_SECTIONS]
-    .flatMap(section => section.fields)
-    .filter(field => !field.attr.startsWith('_'));
+export const settingsFields = config =>
+    [...timeSections(config), ...extraSections(config)]
+        .flatMap(section => section.fields)
+        .filter(field => !field.attr.startsWith('_'));
 
 /** Keys, which do not exist in the adapter (Home Assistant only) */
 export const EXTRA_KEYS = {
     publicHolInstanceTomorrow: '',
     schoolfreeInstanceTomorrow: '',
     publicHolInvert: false,
+    nameLiving: '',
+    nameSleep: '',
+    nameChildren: '',
+    areas: [],
 };
 
 /* ------------------------------------------------------------------ settings of a shutter */
@@ -399,18 +392,13 @@ export function getNewShutter(shutterName, config = {}) {
     };
 }
 
-const AREA_OPTIONS = [
+const areaOptions = config => [
     option('off'),
-    option('living'),
-    option('living-auto'),
-    option('sleep'),
-    option('sleep-auto'),
-    option('children'),
-    option('children-auto'),
+    ...areaTypes(config).map(([value, area, kind]) => option(value, areaLabel(area, kind))),
 ];
 
-export const TYPE_DOWN_OPTIONS = [
-    ...AREA_OPTIONS,
+export const typeDownOptions = config => [
+    ...areaOptions(config),
     option('sunset'),
     option('elevation'),
     option('goldenhour'),
@@ -418,8 +406,8 @@ export const TYPE_DOWN_OPTIONS = [
     option('manual-only'),
 ];
 
-export const TYPE_UP_OPTIONS = [
-    ...AREA_OPTIONS,
+export const typeUpOptions = config => [
+    ...areaOptions(config),
     option('sunrise'),
     option('goldenhour End'),
     option('lightsensor'),
@@ -468,8 +456,8 @@ export const SHUTTER_TABS = [
             {
                 title: 'Automatic',
                 fields: [
-                    select('typeUp', 'type up', TYPE_UP_OPTIONS),
-                    select('typeDown', 'type down', TYPE_DOWN_OPTIONS),
+                    select('typeUp', 'type up', typeUpOptions, { strict: true }),
+                    select('typeDown', 'type down', typeDownOptions, { strict: true }),
                     number('lightValueUp', 'Brightness value for up with lightsensor', 0, 100000, {
                         step: 1,
                         unit: 'lux',
@@ -672,10 +660,20 @@ export function parseNumber(value) {
  * @param {object} field description of the field
  * @param {any} value value to check
  * @param {object} [data] the settings the field belongs to, i.e. the shutter for the fields of the dialog
+ * @param {object} [config] the complete configuration
  * @returns {{ key: string, value?: any, blocking: boolean } | null} translation key of the problem
  */
-export function checkField(field, value, data) {
+export function checkField(field, value, data, config = data) {
     switch (field.type) {
+        case 'areaName': {
+            const key = checkAreaName(config, field.area);
+            return key && { key, blocking: true };
+        }
+        case 'select': {
+            // e.g. the area of the shutter does not exist
+            const valid = !field.strict || field.options(config).some(opt => opt.value === toStr(value));
+            return valid ? null : { key: 'Please select a value', blocking: true };
+        }
         case 'number': {
             if (isEmpty(value)) {
                 // the numbers of a shutter may be empty, the global ones not

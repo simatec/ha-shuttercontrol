@@ -14,8 +14,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
     CONF_EVENTS,
-    CONTROL_BUTTONS,
-    CONTROL_SWITCHES,
     DEFAULT_CONFIG,
     DOMAIN,
     SHUTTER_SWITCHES,
@@ -27,6 +25,7 @@ from .core.types import State
 from .hass_host import HassHost
 from .panel import async_get_version
 from .settings import InvalidConfig, stored_config, validate_config
+from .states import control_buttons, control_switches
 
 ERR_INVALID_CONFIG = "invalid_config"
 ERR_NOT_LOADED = "not_loaded"
@@ -171,7 +170,7 @@ def ws_state_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     state_id, val = msg["state_id"], msg["val"]
     group, _, name = state_id.partition(".")
     channel, _, shutter = name.partition(".")
-    writable = (group == "control" and name in CONTROL_BUTTONS + CONTROL_SWITCHES) or (
+    writable = (group == "control" and name in (*control_buttons(host.config), *control_switches(host.config))) or (
         group == "shutters" and channel in SHUTTER_SWITCHES and shutter and state_id in host.states
     )
     if not writable:

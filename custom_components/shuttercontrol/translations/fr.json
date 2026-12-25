@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "Mettre tous les volets en mode automatique"
+      },
+      "open_area": {
+        "name": "Ouvrir les volets {area}"
+      },
+      "close_area": {
+        "name": "Fermer les volets {area}"
+      },
+      "sun_protect_area": {
+        "name": "Protection solaire {area}"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "Azimut actuel du soleil"
+      },
+      "up_time_area": {
+        "name": "Heure de montée {area}"
+      },
+      "down_time_area": {
+        "name": "Heure de descente {area}"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "Mode automatique zone enfants"
+      },
+      "auto_area": {
+        "name": "Mode automatique {area}"
       }
     }
   }

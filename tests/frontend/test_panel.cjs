@@ -27,7 +27,26 @@ const defaults = {
     publicHolInstanceTomorrow: '',
     schoolfreeInstanceTomorrow: '',
     publicHolInvert: false,
+    nameLiving: '',
+    nameSleep: '',
+    nameChildren: '',
+    areas: [],
 };
+const ownArea = (id, name, changes = {}) => ({
+    id: `area${id}`,
+    name,
+    automatic: 'SunriseSunset',
+    W_shutterUpMin: '06:00',
+    W_shutterUpMax: '06:30',
+    W_shutterDown: '20:00',
+    WE_shutterUpMin: '06:00',
+    WE_shutterUpMax: '06:30',
+    WE_shutterDown: '21:00',
+    driveDelayUp: 10,
+    triggerAuto: '',
+    schoolfree: false,
+    ...changes,
+});
 const shutter = (shutterName, name, changes = {}) => ({ ...original.newShutter, shutterName, name, ...changes });
 const makeConfig = (changes = {}) => ({
     ...structuredClone(defaults),
@@ -67,7 +86,9 @@ async function save(page) {
 /** Page with open sections, so all fields of the settings are visible */
 async function openSettings(page, name) {
     await goto(page, name);
-    await page.locator('.page:visible .page-head .btn').click();
+    if (await page.locator('.section:visible:not([open])').count()) {
+        await page.locator('.page:visible .page-head .btn').click();
+    }
     assert.equal(await page.locator('.section:visible:not([open])').count(), 0);
 }
 
@@ -212,7 +233,7 @@ for (const name of ['time', 'extra']) {
     tests[`settings: ${name} has every field of the adapter`] = async open => {
         const page = await open({ config: makeConfig({ publicHolidays: true, schoolfree: true, LateAllDown: true, currentShutterState: true }) });
         await openSettings(page, name);
-        const added = ['publicHolInstanceTomorrow', 'publicHolInvert', 'schoolfreeInstanceTomorrow', '_position'];
+        const added = ['publicHolInstanceTomorrow', 'publicHolInvert', 'schoolfreeInstanceTomorrow', '_position', 'nameLiving', 'nameSleep', 'nameChildren'];
         const sections = await page.locator('.section:visible').evaluateAll(els =>
             els.map(el => ({
                 id: el.dataset.section,
@@ -770,6 +791,327 @@ tests['export and import'] = async open => {
     assert.match(await page.locator('li.config-row').innerText(), /keine gültige Entitäts-ID/);
 };
 
+const areaCell = (page, id, key) => cell(page, `${id}.${key}`);
+const optionTexts = locator => locator.locator('option').evaluateAll(els => els.map(o => [o.value, o.textContent]));
+
+tests['areas: add, edit, reorder and save'] = async open => {
+    const page = await open({ language: 'de' });
+    await goto(page, 'time');
+    assert.deepEqual(await page.locator('.section:visible .tag').allInnerTexts(), Array(3).fill('Fest eingebaut'));
+    assert.equal(await action(page, 'area-delete').count(), 0);
+    // with the keyboard: the name is selected and can be replaced
+    await action(page, 'area-add').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await areaCell(page, 'area1', 'name').locator('input').inputValue(), 'Bereich 1');
+    await page.keyboard.type('  Büro ');
+    assert.equal(await page.locator('.section[data-section="_area1"] .section-title').innerText(), 'Einstellungen für Büro');
+    assert.deepEqual(await optionTexts(areaCell(page, 'area1', 'automatic')), [
+        ['Time', 'Nur die Zeit für Büro'],
+        ['SunriseSunset', 'Zeit Büro mit Sonnenauf- & Sonnenuntergang'],
+        ['GoldenHour', 'Zeit Büro mit Golden Hour'],
+    ]);
+    const expected = ownArea(1, 'Büro');
+    for (const [key, value] of Object.entries(expected)) {
+        if (/shutter/.test(key)) {
+            assert.equal(await areaCell(page, 'area1', key).locator('input').inputValue(), value, key);
+        }
+    }
+    for (const [i, key] of Object.keys(expected).filter(k => /shutter/.test(k)).entries()) {
+        expected[key] = `0${i + 1}:15`;
+        await fill(areaCell(page, 'area1', key).locator('input'), expected[key]);
+    }
+    await fill(areaCell(page, 'area1', 'driveDelayUp').locator('input'), '25');
+    expected.driveDelayUp = 25;
+    await areaCell(page, 'area1', 'automatic').locator('select').selectOption('GoldenHour');
+    expected.automatic = 'GoldenHour';
+    for (const mode of ['Time', 'GoldenHour']) {
+        await areaCell(page, 'area1', 'automatic').locator('select').selectOption(mode);
+        for (const key of ['W_shutterUpMin', 'WE_shutterUpMin']) {
+            assert.equal(await areaCell(page, 'area1', key).isVisible(), mode !== 'Time');
+        }
+    }
+    // the rest is in the extra settings, with the name of the area
+    await openSettings(page, 'extra');
+    assert.equal(await areaCell(page, 'area1', 'schoolfree').innerText(), 'Schulferien für Büro verwenden');
+    await areaCell(page, 'area1', 'schoolfree').locator('input').click();
+    expected.schoolfree = true;
+    assert.match(await areaCell(page, 'area1', 'triggerAuto').innerText(), /Automatik von Büro/);
+    await fill(areaCell(page, 'area1', 'triggerAuto').locator('input'), 'input_boolean.presence');
+    expected.triggerAuto = 'input_boolean.presence';
+
+    // two more, the order is changed with the keyboard
+    await goto(page, 'time');
+    for (const name of ['Bad', 'Keller']) {
+        await action(page, 'area-add').click();
+        await page.keyboard.type(name);
+    }
+    const order = async () => (await draft(page)).areas.map(a => a.id).join();
+    const button = (id, name) => page.locator(`.section[data-section="_${id}"] [data-action="area-${name}"]`);
+    assert.ok(await button('area1', 'up').isDisabled());
+    assert.ok(await button('area3', 'down').isDisabled());
+    await button('area3', 'up').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await order(), 'area1,area3,area2');
+    await page.keyboard.press('Enter');
+    assert.equal(await order(), 'area3,area1,area2');
+    // the button is disabled now, the focus is on the next one
+    assert.equal(await page.evaluate(() => window.mock.panel.shadowRoot.activeElement.dataset.action), 'area-down');
+    assert.deepEqual(
+        await page.locator('.section:visible').evaluateAll(els => els.map(el => el.dataset.section)),
+        ['_living', '_sleep', '_children', '_area3', '_area1', '_area2'],
+    );
+    const saved = await save(page);
+    assert.deepEqual(saved, { ...makeConfig(), areas: [ownArea(3, 'Keller'), expected, ownArea(2, 'Bad')] });
+    assert.equal(await areaCell(page, 'area1', 'name').locator('input').inputValue(), 'Büro');
+    // ids of saved areas are not used again
+    await button('area3', 'delete').click();
+    await page.locator('dialog .btn.danger').click();
+    await action(page, 'area-add').click();
+    assert.equal(await order(), 'area1,area2,area4');
+};
+
+tests['areas: rename a built-in area'] = async open => {
+    const config = makeConfig();
+    config.events[1] = { ...config.events[1], typeUp: 'living-auto', typeDown: 'sleep' };
+    const page = await open({ language: 'de', config });
+    await openSettings(page, 'time');
+    const input = cell(page, 'nameLiving').locator('input');
+    assert.equal(await input.getAttribute('placeholder'), 'Wohnbereich');
+    const label = () => cell(page, 'livingAutomatic').locator('label').innerText();
+    assert.equal(await label(), 'Art der Automatiksteuerung für den Wohnbereich');
+    await input.pressSequentially('Erdgeschoss $& {area} %s');
+    const name = 'Erdgeschoss $& {area} %s';
+    assert.equal(await label(), `Art der Automatiksteuerung für ${name}`);
+    assert.equal((await optionTexts(cell(page, 'livingAutomatic')))[0][1], `Nur die Zeit für ${name}`);
+    assert.equal(await page.locator('.section[data-section="_living"] .section-title').innerText(), `Einstellungen für ${name}`);
+    assert.equal(await page.locator('.section[data-section="_sleep"] .section-title').innerText(), texts.de['Settings for Sleeparea']);
+    await openSettings(page, 'extra');
+    assert.equal(await cell(page, 'schoolfreeLivingArea').innerText(), `Schulferien für ${name} verwenden`);
+    assert.ok((await cell(page, 'triggerAutoLiving').innerText()).includes(name));
+    assert.equal(await cell(page, 'schoolfreeSleepArea').innerText(), texts.de['Use schoolfree for Sleep Area']);
+    await goto(page, 'shutters');
+    assert.deepEqual(await page.locator('li.config-row').nth(1).locator('.type-col').allInnerTexts(), [`${name} (Automatik)`, 'Schlafbereich']);
+    // the overview shows the saved configuration
+    await goto(page, 'overview');
+    assert.equal(await page.locator('.action-title').first().innerText(), 'Wohnbereich');
+    const saved = await save(page);
+    assert.deepEqual(saved, { ...config, nameLiving: name });
+    assert.equal(await page.locator('.action-title').first().innerText(), name);
+    assert.equal(await page.locator('[data-action="closeLiving"]').getAttribute('aria-label'), `${name} schließen`);
+    assert.equal(await page.locator('input[data-state="control.autoLiving"]').getAttribute('aria-label'), `Automatik ${name}`);
+    const info = page.locator('.info-tile', { has: page.locator('[data-state="info.upTimeLiving"]') });
+    assert.equal(await info.locator('.info-label').innerText(), `Öffnungszeit ${name}`);
+    // empty: the texts of the adapter are back
+    await openSettings(page, 'time');
+    await input.fill('');
+    assert.equal(await label(), 'Art der Automatiksteuerung für den Wohnbereich');
+    assert.deepEqual(await save(page), config);
+    await goto(page, 'overview');
+    assert.equal(await page.locator('.action-title').first().innerText(), 'Wohnbereich');
+};
+
+tests['areas: overview and dialog of an own area'] = async open => {
+    const evil = '<img src=x onerror="window.xss=1">';
+    const areas = [ownArea(7, evil), ownArea(1, 'Büro')];
+    const page = await open({ language: 'de', config: makeConfig({ areas }) });
+    assert.deepEqual(await page.locator('.action-title').allInnerTexts(), ['Wohnbereich', 'Schlafbereich', 'Kinderbereich', 'Alle Rollläden', evil, 'Büro']);
+    for (const [id, text] of [['openArea1', 'Büro öffnen'], ['closeArea1', 'Büro schließen'], ['sunProtectArea1', 'Sonnenschutz Büro'], ['openArea7', `${evil} öffnen`]]) {
+        const tile = page.locator(`.action-tile[data-action="${id}"]`);
+        assert.equal(await tile.getAttribute('aria-label'), text);
+        await tile.click();
+        assert.deepEqual(await lastCall(page, 'shuttercontrol/state/set'), { type: 'shuttercontrol/state/set', state_id: `control.${id}`, val: true });
+    }
+    await page.locator('input[data-state="control.autoArea1"]').click();
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/state/set'), { type: 'shuttercontrol/state/set', state_id: 'control.autoArea1', val: false });
+    assert.equal(await page.locator('[data-state="info.upTimeArea1"]').innerText(), '06:30');
+    assert.equal(await page.locator('[data-state="info.downTimeArea1"]').innerText(), '20:00');
+    // the shutter dialog
+    await goto(page, 'shutters');
+    await page.locator('li.config-row').first().locator('[data-action="edit"]').click();
+    for (const attr of ['typeUp', 'typeDown']) {
+        const options = await optionTexts(cell(page, attr));
+        assert.deepEqual(options.slice(5, 12), [
+            ['children', 'Kinderbereich'],
+            ['children-auto', 'Kinderbereich (Automatik)'],
+            ['area7', evil],
+            ['area7-auto', `${evil} (Automatik)`],
+            ['area1', 'Büro'],
+            ['area1-auto', 'Büro (Automatik)'],
+            attr === 'typeUp' ? ['sunrise', 'Sonnenaufgang'] : ['sunset', 'Sonnenuntergang'],
+        ]);
+        await cell(page, attr).locator('select').selectOption(attr === 'typeUp' ? 'area1' : 'area1-auto');
+    }
+    await page.locator('dialog [data-action="ok"]').click();
+    assert.deepEqual(await page.locator('li.config-row').first().locator('.type-col').allInnerTexts(), ['Büro', 'Büro (Automatik)']);
+    await openSettings(page, 'time');
+    await openSettings(page, 'extra');
+    const saved = await save(page);
+    assert.deepEqual([saved.events[0].typeUp, saved.events[0].typeDown], ['area1', 'area1-auto']);
+    assert.deepEqual(saved.areas, areas);
+    assert.equal(await page.evaluate(() => window.xss), undefined);
+};
+
+tests['areas: delete with and without shutters'] = async open => {
+    const config = makeConfig({ areas: [ownArea(1, 'Büro'), ownArea(2, 'Bad'), ownArea(3, 'Leer')] });
+    config.events[0] = { ...config.events[0], typeUp: 'area1', typeDown: 'area1-auto' };
+    config.events[1] = { ...config.events[1], typeUp: 'area2-auto', typeDown: 'area1' };
+    config.events[2] = { ...config.events[2], typeUp: 'area2-auto', typeDown: 'area2' };
+    const page = await open({ language: 'de', config });
+    await openSettings(page, 'time');
+    const remove = id => page.locator(`.section[data-section="_${id}"] [data-action="area-delete"]`).click();
+    const dialog = page.locator('dialog');
+    await remove('area3');
+    assert.match(await dialog.innerText(), /Möchtest du den Bereich „Leer“ wirklich löschen/);
+    assert.equal(await dialog.locator('select').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.equal((await draft(page)).areas.length, 3);
+    await remove('area3');
+    await dialog.locator('.btn.danger').click();
+    assert.equal(await page.evaluate(() => window.mock.panel.shadowRoot.activeElement.dataset.action), 'area-add');
+    // move into another area
+    await remove('area1');
+    assert.deepEqual(await dialog.locator('li').allInnerTexts(), ['Küche', 'Wohnzimmer links']);
+    const target = dialog.locator('select');
+    assert.equal(await target.inputValue(), 'off');
+    assert.deepEqual(await optionTexts(dialog), [['off', 'Aus'], ['living', 'Wohnbereich'], ['sleep', 'Schlafbereich'], ['children', 'Kinderbereich'], ['area2', 'Bad']]);
+    await target.selectOption('living');
+    await dialog.locator('.btn.danger').click();
+    const types = async () => (await draft(page)).events.slice(0, 3).map(e => [e.typeUp, e.typeDown]);
+    assert.deepEqual(await types(), [['living', 'living-auto'], ['area2-auto', 'living'], ['area2-auto', 'area2']]);
+    // default: off
+    await remove('area2');
+    await dialog.locator('.btn.danger').click();
+    assert.deepEqual(await types(), [['living', 'living-auto'], ['off', 'living'], ['off', 'off']]);
+    const saved = await save(page);
+    assert.deepEqual(saved.areas, []);
+    await goto(page, 'overview');
+    assert.equal(await page.locator('.action-group').count(), 4);
+    assert.equal(await page.locator('.info-tile').count(), 12);
+};
+
+tests['areas: checks lead to the field'] = async open => {
+    const config = makeConfig({ areas: [ownArea(1, 'Büro'), ownArea(2, 'Bad')], nameSleep: 'Oben' });
+    const page = await open({ language: 'de', config });
+    const attempt = async (tab, attr, value, message, toast) => {
+        await openSettings(page, tab);
+        const input = cell(page, attr).locator('input');
+        const old = await input.inputValue();
+        await fill(input, value);
+        assert.equal(await cell(page, attr).locator('.help').first().innerText(), message);
+        // the section is closed and another page is shown
+        await page.locator('.page:visible .page-head .btn').click();
+        await goto(page, 'overview');
+        await action(page, 'save').click();
+        assert.equal(await page.evaluate(() => window.mock.panel.shadowRoot.activeElement.closest('[data-attr]').dataset.attr), attr);
+        assert.ok(await input.isVisible());
+        assert.equal((await calls(page, 'shuttercontrol/config/save')).length, 0);
+        assert.match(await page.locator('.toast.error').innerText(), toast);
+        await fill(input, old);
+        assert.equal(await page.locator('.save-bar').isVisible(), false);
+    };
+    const twice = 'Der Name wird mehrfach verwendet';
+    await attempt('time', 'area2.name', ' ', 'Der Name darf nicht leer sein', /^Bereich 2 – Name des Bereichs: Der Name darf nicht leer sein/);
+    await attempt('time', 'area2.name', 'oben', twice, /^oben – /);
+    await attempt('time', 'nameChildren', 'BAD', twice, /^BAD|^Bad/);
+    await attempt('time', 'area2.WE_shutterDown', '', 'Format: HH:MM', /^Bad – /);
+    await attempt('time', 'area1.driveDelayUp', '-1', 'Erlaubtes Minimum: 0', /^Büro – /);
+    await attempt('extra', 'area1.triggerAuto', 'a b', 'Das ist keine gültige Entitäts-ID', /^Büro – Entität zum Aktivieren/);
+    // the input does not accept more than 50 characters
+    await openSettings(page, 'time');
+    assert.equal(await cell(page, 'nameLiving').locator('input').getAttribute('maxlength'), '50');
+    // an invalid value of a hidden field does not block the user
+    await fill(areaCell(page, 'area1', 'W_shutterUpMin').locator('input'), '');
+    await areaCell(page, 'area1', 'automatic').locator('select').selectOption('Time');
+    assert.equal((await save(page)).areas[0].W_shutterUpMin, '06:00');
+};
+
+tests['areas: unknown area of a shutter and the limit'] = async open => {
+    const config = makeConfig({ areas: Array.from({ length: 19 }, (_, i) => ownArea(i + 1, `Bereich ${i + 2}`)) });
+    config.events[0] = { ...config.events[0], typeUp: 'area30' };
+    const page = await open({ language: 'de', config });
+    await goto(page, 'time');
+    await action(page, 'area-add').click();
+    // the suggested name is unique
+    assert.equal(await areaCell(page, 'area20', 'name').locator('input').inputValue(), 'Bereich 20 (2)');
+    assert.ok(await action(page, 'area-add').isDisabled());
+    assert.match(await page.locator('.area-footer').innerText(), /höchstens 20 eigene Bereiche/);
+    await action(page, 'save').click();
+    assert.match(await page.locator('.toast.error').innerText(), /Küche – .*: Bitte einen Wert auswählen/);
+    assert.equal(await cell(page, 'typeUp').locator('.help').innerText(), 'Bitte einen Wert auswählen');
+    await cell(page, 'typeUp').locator('select').selectOption('area20-auto');
+    assert.equal(await cell(page, 'typeUp').locator('.help').innerText(), '');
+    await page.locator('dialog [data-action="ok"]').click();
+    assert.equal((await save(page)).events[0].typeUp, 'area20-auto');
+};
+
+tests['areas: export and import'] = async open => {
+    const config = makeConfig({ nameSleep: 'Oben', areas: [ownArea(4, 'Büro', { automatic: 'Time', schoolfree: true }), ownArea(2, 'Bad')] });
+    config.events[0] = { ...config.events[0], typeUp: 'area4' };
+    const page = await open({ config });
+    await action(page, 'more').click();
+    await action(page, 'export').click();
+    const text = await page.locator('dialog textarea').inputValue();
+    assert.deepEqual(JSON.parse(text).native, config);
+    await page.keyboard.press('Escape');
+    const load = async json => {
+        await action(page, 'more').click();
+        await action(page, 'import').click();
+        await page.locator('dialog textarea').fill(json);
+        await page.locator('dialog .btn.primary').click();
+        const result = await page.locator('dialog').innerText();
+        await page.locator('dialog .btn.primary').click();
+        return result;
+    };
+    // ioBroker does not know own areas
+    await load(JSON.stringify({ native: { ...original.native, events: [] } }));
+    let data = await draft(page);
+    assert.deepEqual([data.areas, data.nameSleep], [[], '']);
+    await load(text);
+    assert.deepEqual(await draft(page), config);
+    assert.equal(await page.locator('.save-bar').isVisible(), false);
+    // incomplete and invalid entries
+    const areas = [
+        { id: 'area9', name: 'Neu', driveDelayUp: '7', W_shutterDown: '9:05', schoolfree: 'true', foo: 1 },
+        { id: 'area9', name: 'again' },
+        { id: 'x', name: 'wrong' },
+        null,
+    ];
+    const result = await load(JSON.stringify({ native: { ...config, areas, events: [] } }));
+    assert.match(result, /areas\.foo/);
+    data = await draft(page);
+    assert.deepEqual(data.areas, [ownArea(9, 'Neu', { driveDelayUp: 7, W_shutterDown: '09:05', schoolfree: true })]);
+};
+
+tests['areas: updates of hass and input in other sections are kept'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ areas: [ownArea(1, 'Büro')] }) });
+    await openSettings(page, 'time');
+    const input = areaCell(page, 'area1', 'name').locator('input');
+    await input.fill('Arbeitszimmer');
+    await input.press('ArrowLeft');
+    const read = () =>
+        page.evaluate(() => {
+            const el = window.mock.panel.shadowRoot.activeElement;
+            return [el.value, el.selectionStart, el.closest('.scroller').scrollTop];
+        });
+    const before = await read();
+    assert.ok(before[2] > 0);
+    for (let i = 0; i < 10; i++) {
+        await page.evaluate(n => window.mock.setEntity('cover.kitchen', 'open', { current_position: n }), i);
+        await page.evaluate(n => window.mock.setValue('info.upTimeArea1', `0${n}:00`), i);
+    }
+    await settled(page);
+    assert.deepEqual(await read(), before);
+    // the element is the same after another area was added
+    await input.evaluate(el => (el.marker = true));
+    await action(page, 'area-add').click();
+    assert.equal(await input.evaluate(el => el.marker), true);
+    // discard
+    await action(page, 'discard').click();
+    await page.locator('dialog .btn.danger').click();
+    assert.equal(await input.inputValue(), 'Büro');
+    assert.equal(await page.locator('.section:visible').count(), 4);
+};
+
 tests['header: sidebar button, language change, load error'] = async open => {
     const page = await open({ narrow: true });
     await page.locator('.header .icon-btn').first().click();
@@ -800,6 +1142,13 @@ tests['i18n: complete in all languages'] = async () => {
             used.add(m[1] ?? m[2]);
         }
     }
+    // the table with the texts of the areas
+    const table = /AREA_TEXTS = \{([\s\S]*?)\n\};/.exec(fs.readFileSync(`${FRONTEND}/lib/areas.js`, 'utf8'))[1];
+    for (const m of table.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)) {
+        used.add(m[1] ?? m[2]);
+    }
+    used.delete('{area}');
+    assert.ok(used.has('Use schoolfree for Sleep Area') && used.has('Closing time {area}'));
     // same text in all languages or no text
     for (const key of ['PayPal.Me', 'Wiki', '']) {
         used.delete(key);
@@ -810,19 +1159,25 @@ tests['i18n: complete in all languages'] = async () => {
             assert.ok(texts[lang][key], `${lang}: ${key}`);
         }
         for (const [key, text] of Object.entries(texts[lang])) {
-            assert.equal((text.match(/%s/g) || []).length, (texts.en[key].match(/%s/g) || []).length, `${lang}: ${key}`);
+            for (const placeholder of ['%s', '{area}']) {
+                assert.equal(text.split(placeholder).length, texts.en[key].split(placeholder).length, `${lang}: ${key}`);
+            }
         }
     }
 };
 
 tests['layout: no horizontal overflow'] = async open => {
+    const long = 'Wohnküchenesszimmerbereichmitwintergartenundterrasse'.slice(0, 50);
+    const areas = [ownArea(1, long), ownArea(2, 'Büro und Gästezimmer im ersten Obergeschoss links x')];
+    const config = makeConfig({ nameSleep: long.toUpperCase().slice(0, 49), areas });
+    config.events[0] = { ...config.events[0], shutterName: long, typeUp: 'area1', typeDown: 'area1-auto' };
     for (const [width, sidebar] of [[320, false], [360, false], [600, false], [768, false], [1024, true], [1440, true]]) {
         for (const language of ['de', 'ru']) {
-            const page = await open({ language, width, sidebar, narrow: width < 870 });
+            const page = await open({ language, width, sidebar, narrow: width < 870, config });
             const check = async where => {
                 const wide = await page.evaluate(() => {
                     const root = window.mock.panel.shadowRoot;
-                    return [...root.querySelectorAll('.app, .scroller, .dialog-body, .header, .save-bar, .toolbar, .grid')]
+                    return [...root.querySelectorAll('.app, .scroller, .dialog-body, .header, .save-bar, .toolbar, .grid, .card, .action-tile, .section > summary')]
                         .filter(e => e.scrollWidth > e.clientWidth + 1)
                         .map(e => `${e.className} ${e.scrollWidth}>${e.clientWidth}`);
                 });
@@ -831,6 +1186,11 @@ tests['layout: no horizontal overflow'] = async open => {
             await check('overview');
             await page.locator('[data-subpage="shutters"]').click();
             await check('overview shutters');
+            await openSettings(page, 'time');
+            await check('time');
+            await action(page, 'area-delete').first().click();
+            await check('delete area');
+            await page.keyboard.press('Escape');
             await openSettings(page, 'extra');
             await check('extra');
             await goto(page, 'shutters');
@@ -855,12 +1215,17 @@ if (process.env.SCREENSHOTS) {
             'mobile-light': { width: 360, height: 780, narrow: true },
             'mobile-dark': { width: 360, height: 780, narrow: true, dark: true },
         })) {
-            const page = await open({ language: 'de', ...options });
+            const areas = [ownArea(1, 'Arbeitszimmer'), ownArea(2, 'Wohnküchenesszimmerbereichmitwintergartenundterras')];
+            const config = makeConfig({ nameSleep: 'Obergeschoss', areas });
+            config.events[0] = { ...config.events[0], typeUp: 'area1', typeDown: 'area2-auto' };
+            const page = await open({ language: 'de', config, ...options });
             const shot = async id => {
                 await page.waitForTimeout(700);
                 await page.screenshot({ path: `${dir}/${name}-${id}.png` });
             };
             await shot('1-overview');
+            await page.locator('.scroller:visible').evaluate(el => (el.scrollTop = el.scrollHeight));
+            await shot('1-overview-end');
             await page.locator('[data-subpage="shutters"]').click();
             await shot('2-overview-shutters');
             await goto(page, 'shutters');
@@ -877,6 +1242,12 @@ if (process.env.SCREENSHOTS) {
             await goto(page, 'time');
             await page.locator('.section[data-section="_living"] summary').click();
             await shot('8-time');
+            await page.locator('.section[data-section="_area1"] summary').click();
+            await page.locator('.area-footer').scrollIntoViewIfNeeded();
+            await shot('8-time-areas');
+            await action(page, 'area-delete').first().click();
+            await shot('8-delete-area');
+            await page.keyboard.press('Escape');
             await openSettings(page, 'extra');
             await fill(cell(page, 'SummerStart').locator('input'), '1.3');
             await cell(page, 'publicHolInstance').locator('input').fill('calendar.feiertage');
@@ -884,6 +1255,8 @@ if (process.env.SCREENSHOTS) {
             await shot('9-extra');
             await cell(page, 'publicHolInstance').scrollIntoViewIfNeeded();
             await shot('9-extra2');
+            await areaCell(page, 'area2', 'triggerAuto').scrollIntoViewIfNeeded();
+            await shot('9-extra3');
             await action(page, 'more').click();
             await shot('9-menu');
             await action(page, 'import').click();

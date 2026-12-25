@@ -17,6 +17,7 @@ from .core.types import State
 from .hass_host import HassHost, async_remove_store
 from .panel import async_get_version, async_register_panel, async_register_static_path, async_remove_panel
 from .settings import shutter_ids
+from .states import is_deleted_area_state
 from .websocket_api import async_register_commands
 
 type ShuttercontrolConfigEntry = ConfigEntry[HassHost]
@@ -44,6 +45,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ShuttercontrolConfigEntr
     await host.async_load()
 
     _update_devices(hass, entry, await async_get_version(hass))
+    _remove_deleted_areas(hass, entry)
     await async_register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
 
@@ -93,6 +95,15 @@ def _remove_entity(hass: HomeAssistant, state_id: str) -> None:
     for platform in _PLATFORMS:
         if entity_id := registry.async_get_entity_id(platform, DOMAIN, unique_id(state_id)):
             registry.async_remove(entity_id)
+
+
+@callback
+def _remove_deleted_areas(hass: HomeAssistant, entry: ShuttercontrolConfigEntry) -> None:
+    """Remove the entities of own areas that are no longer configured."""
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if is_deleted_area_state(entity.unique_id.removeprefix(f"{DOMAIN}_"), entry.runtime_data.config):
+            registry.async_remove(entity.entity_id)
 
 
 @callback

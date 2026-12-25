@@ -8,11 +8,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ShuttercontrolConfigEntry
-from .const import INFO_TIMES
 from .core.js import is_finite
 from .entity import ShuttercontrolEntity, ShutterEntity
 from .hass_host import HassHost
 from .settings import shutter_ids
+from .states import info_times
 
 TIME_ICONS = {
     "Sunrise": "mdi:weather-sunset-up",
@@ -46,7 +46,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors."""
     host = entry.runtime_data
-    entities: list[SensorEntity] = [TextSensor(host, f"info.{name}") for name in INFO_TIMES]
+    entities: list[SensorEntity] = [TextSensor(host, f"info.{name}") for name in info_times(host.config)]
     entities += [SunSensor(host, description) for description in SUN_SENSORS]
     for device in shutter_ids(entry.options):
         entities.append(ShutterActionSensor(host, "autoState", device))

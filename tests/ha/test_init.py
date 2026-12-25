@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 import pytest
@@ -166,7 +167,8 @@ def test_translations(path: Path) -> None:
         if isinstance(node, dict):
             return {key for name, value in node.items() for key in keys(value, f"{prefix}.{name}")}
         assert node.strip(), prefix
-        return {prefix}
+        # with the placeholders, they have to be the same in every language
+        return {f"{prefix} {sorted(re.findall(r'{.*?}', node))}"}
 
     assert keys(json.loads(path.read_text())) == keys(json.loads((COMPONENT / "strings.json").read_text()))
 

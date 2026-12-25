@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "Alle Rollläden auf Automatik"
+      },
+      "open_area": {
+        "name": "Rollläden {area} öffnen"
+      },
+      "close_area": {
+        "name": "Rollläden {area} schließen"
+      },
+      "sun_protect_area": {
+        "name": "Sonnenschutz {area}"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "Aktueller Sonnenstand (Azimut)"
+      },
+      "up_time_area": {
+        "name": "Hochfahrzeit {area}"
+      },
+      "down_time_area": {
+        "name": "Runterfahrzeit {area}"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "Automatik Kinderbereich"
+      },
+      "auto_area": {
+        "name": "Automatik {area}"
       }
     }
   }

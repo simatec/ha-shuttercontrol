@@ -4,7 +4,7 @@
 import { button, h, icon, iconButton, isTrue, setText, toStr, uid } from '../lib/dom.js';
 import { confirmDialog } from '../lib/dialogs.js';
 import { createEntityField } from '../lib/entity-field.js';
-import { getNewShutter, TYPE_DOWN_OPTIONS, TYPE_UP_OPTIONS } from '../lib/config-defs.js';
+import { getNewShutter, labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { clone } from '../lib/store.js';
 import { entityName } from '../lib/ha.js';
 import { openShutterDialog } from './shutter-dialog.js';
@@ -37,7 +37,7 @@ export class ShuttersView {
 
     optionLabel(options, value) {
         const found = options.find(opt => opt.value === value);
-        return found ? this.ctx.t(found.label) : toStr(value);
+        return found ? labelText(this.ctx.t, found.label, this.ctx.store.draft) : toStr(value);
     }
 
     /** Builds the list. Only called if the number or the order of the shutters changed. */
@@ -134,15 +134,15 @@ export class ShuttersView {
                 action('Delete', 'Delete', () => void this.onDelete(index), { action: 'delete', class: 'danger' }),
             ),
         );
-        const sync = () => {
+        const sync = types => {
             const current = this.shutters[index];
             const problem = store.checkName(index);
             setText(nameError, problem ? t(problem) : '');
             name.setAttribute('aria-invalid', problem ? 'true' : 'false');
             entity.update();
             el.classList.toggle('disabled', !isTrue(current.enabled));
-            setText(typeUp, this.optionLabel(TYPE_UP_OPTIONS, current.typeUp));
-            setText(typeDown, this.optionLabel(TYPE_DOWN_OPTIONS, current.typeDown));
+            setText(typeUp, this.optionLabel(types.up, current.typeUp));
+            setText(typeDown, this.optionLabel(types.down, current.typeDown));
         };
         return { el, sync, entity, name };
     }
@@ -153,7 +153,9 @@ export class ShuttersView {
             this.render();
             return;
         }
-        this.rows.forEach(row => row.sync());
+        const { draft } = this.ctx.store;
+        const types = { up: typeUpOptions(draft), down: typeDownOptions(draft) };
+        this.rows.forEach(row => row.sync(types));
         setText(
             this.count,
             this.ctx.t(

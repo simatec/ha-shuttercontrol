@@ -299,12 +299,25 @@ button:disabled { cursor: default; }
 /* ---------------------------------------------------------------- fields */
 .section { margin-bottom: 12px; }
 .section > summary {
-    display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 20px;
+    display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 20px;
     border-radius: var(--sc-radius); color: var(--sc-accent); font-size: 1.02rem; font-weight: 600; cursor: pointer; list-style: none;
 }
 .section > summary::-webkit-details-marker { display: none; }
 .section > summary:hover { background: var(--sc-tint); }
 .section[open] > summary { border-radius: var(--sc-radius) var(--sc-radius) 0 0; border-bottom: 1px solid var(--sc-line); }
+/* names of areas can be one long word */
+.section-title, .action-title span, .info-label, .switch-label, .area-usage li, .field > label, .dialog-title, .config-row .type-col span, .dialog-text { min-width: 0; overflow-wrap: anywhere; }
+.section-title { flex: 1; }
+.tag {
+    flex-shrink: 0; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--sc-line); color: var(--sc-text2);
+    font-size: 0.75rem; font-weight: 500;
+}
+.area-actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 14px; border-top: 1px solid var(--sc-line); }
+.btn.danger-text { margin-left: auto; color: var(--sc-error); }
+.area-footer { display: flex; align-items: center; gap: 8px 20px; padding-top: 8px; }
+.area-footer .btn { flex-shrink: 0; }
+.area-usage { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.area-usage ul { margin: 0; padding-left: 20px; max-height: 30vh; overflow: auto; }
 .chevron { transition: transform 0.2s; }
 .section[open] .chevron { transform: rotate(180deg); }
 .section > .grid { padding: 18px 20px 20px; }
@@ -493,7 +506,9 @@ textarea.input { height: auto; min-height: 220px; padding: 10px 12px; resize: ve
     .info-tile .icon-box .icon { font-size: 19px; }
     .action-grid, .switch-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .grid { grid-template-columns: minmax(0, 1fr); }
-    .section > summary { padding: 0 14px; }
+    .section > summary { padding: 8px 14px; }
+    .area-footer { flex-direction: column; align-items: stretch; }
+    .area-actions .btn { flex: 1 1 40%; }
     .section > .grid { padding: 14px; }
     .check-field { padding-bottom: 0; }
     .cell .help:empty { display: none; }

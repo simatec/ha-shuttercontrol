@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .areas import is_own_down_action
 from .is_summer_time import check_in_summer_not_down, get_xmas_level
 from .js import device_name, is_nan, js_str, loose_eq, parse_float, round_level, to_number, truthy
 from .set_shutter import set_shutter_info, set_shutter_state
@@ -31,7 +32,8 @@ def is_in_night_position(shutter: Any) -> bool:
         if js_str(shutter["currentAction"]).startswith("triggered")
         else shutter["currentAction"]
     )
-    if action in NIGHT_ACTIONS or js_str(shutter["lastAutoAction"]) in NIGHT_AUTO_ACTIONS:
+    last_auto_action = js_str(shutter["lastAutoAction"])
+    if action in NIGHT_ACTIONS or last_auto_action in NIGHT_AUTO_ACTIONS or is_own_down_action(last_auto_action):
         return True
     # the nightly reset sets all actions to 'none' - then the position decides:
     # a shutter that is not open and not at the sun protection height still counts as closed for the night

@@ -24,6 +24,7 @@ export function openShutterDialog(ctx, shutter, { onOk, attr }) {
     };
     const model = {
         get: () => data,
+        value: key => data[key],
         set: (key, value) => {
             data[key] = value;
             sync();
@@ -102,7 +103,7 @@ export function openShutterDialog(ctx, shutter, { onOk, attr }) {
         for (const tab of tabs) {
             const problems = tab.sections
                 .flatMap(section => section.fields)
-                .filter(field => (!field.visible || field.visible(data)) && checkField(field, data[field.attr], data)?.blocking);
+                .filter(field => (!field.visible || field.visible(data)) && checkField(field, data[field.attr], data, store.draft)?.blocking);
             tab.badge.hidden = !problems.length;
             setText(tab.badge, String(problems.length || ''));
             blocked ||= problems.some(field => field.type === 'number');

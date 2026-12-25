@@ -24,7 +24,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_EVENTS, DEFAULT_STATES, DOMAIN, SIGNAL_RUNTIME, SIGNAL_STATE, STORAGE_VERSION
+from .const import CONF_EVENTS, DOMAIN, SIGNAL_RUNTIME, SIGNAL_STATE, STORAGE_VERSION
 from .core.host import Host
 from .core.js import is_finite, strict_eq
 from .core.types import State
@@ -32,6 +32,7 @@ from .foreign import DriveCommand, convert_text, drive_command, is_cover, is_mov
 from .holidays import HolidayProvider
 from .scheduler import CronTime
 from .settings import runtime_config, strip_runtime_fields
+from .states import default_states, is_deleted_area_state
 
 _LOGGER = logging.getLogger(__package__)
 
@@ -145,13 +146,15 @@ class HassHost(Host):
         """Restore the states of the last run."""
         data = await self._store.async_load() or {}
         self.states = {key: _state_from_dict(value) for key, value in data.get("states", {}).items()}
+        for state_id in [key for key in self.states if is_deleted_area_state(key, self.config)]:
+            del self.states[state_id]
         self.objects = dict(data.get("objects", {}))
         self._foreign = {key: _state_from_dict(value) for key, value in data.get("foreign", {}).items()}
         self._aliases = dict(data.get("aliases", {}))
 
         # the js-controller writes the default value into states without a value
         now = self.now_ms()
-        for state_id, value in DEFAULT_STATES.items():
+        for state_id, value in default_states(self.config).items():
             if state_id not in self.states:
                 self.states[state_id] = State(value, True, now, now, self._own_from)
         async_dispatcher_send(self.hass, SIGNAL_RUNTIME)

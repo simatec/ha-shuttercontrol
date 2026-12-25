@@ -40,7 +40,8 @@ async function loadFile(lang) {
 }
 
 /**
- * Loads a language and returns its translate function. `%s` is replaced by the arguments.
+ * Loads a language and returns its translate function. `%s` is replaced by the arguments,
+ * `{name}` by the values of an object.
  *
  * @param {string} lang one of LANGUAGES
  */
@@ -49,6 +50,12 @@ export async function loadTranslator(lang) {
     return (key, ...args) => {
         let text = words[key] ?? en[key] ?? key;
         for (const arg of args) {
+            if (typeof arg === 'object') {
+                for (const [name, value] of Object.entries(arg)) {
+                    text = text.replace(`{${name}}`, () => String(value));
+                }
+                continue;
+            }
             // a function as replacement, so `$` in user strings has no special meaning
             text = text.replace('%s', () => String(arg));
         }

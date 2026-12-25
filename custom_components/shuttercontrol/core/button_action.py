@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .areas import own_area_button
 from .js import device_name, js_str, loose_eq, parse_float, round_level, to_number
 from .set_shutter import set_shutter_info, set_shutter_state
 from .shutter_alarm import check_frost_alarm
@@ -19,6 +20,9 @@ async def button_action(adapter: Any, button_state: str, shutter_settings: list[
         else 20
     )
     res_living: list[Any] | None = None
+    # own area of the user: closeArea1 -> close, area1
+    own_action, own_area = own_area_button(adapter.config, button_state) or ("", "")
+    own_types = (own_area, f"{own_area}-auto")
 
     if shutter_settings is not None:
         match button_state:
@@ -48,6 +52,9 @@ async def button_action(adapter: Any, button_state: str, shutter_settings: list[
                 res_living = [d for d in shutter_settings if d["typeDown"] in ("living", "living-auto")]
             case "autoAll":
                 res_living = [d for d in shutter_settings if d["typeUp"] != "manual-only"]
+            case _ if own_action:
+                own_type = "typeUp" if own_action == "open" else "typeDown"
+                res_living = [d for d in shutter_settings if d[own_type] in own_types]
 
         # an unknown button raises here, as in the original
         result = [d for d in res_living if d["enabled"] is True or d["enabled"] == "true"]  # Filter enabled
@@ -61,7 +68,9 @@ async def button_action(adapter: Any, button_state: str, shutter_settings: list[
 
                     status_alarm_frost = await check_frost_alarm(adapter, shutter_settings[s])
 
-                    if button_state in ("closeAll", "closeLiving", "closeSleep", "closeChildren"):
+                    if own_action == "close" or button_state in (
+                        "closeAll", "closeLiving", "closeSleep", "closeChildren"
+                    ):
                         target_level = parse_float(shutter_settings[s]["heightDown"])
                         down_action = "down"
 
@@ -114,7 +123,9 @@ async def button_action(adapter: Any, button_state: str, shutter_settings: list[
                                 f"{js_str(target_level)}% - setting current action: "
                                 f"{js_str(shutter_settings[s]['currentAction'])}"
                             )
-                    elif button_state in ("openAll", "openLiving", "openSleep", "openChildren"):
+                    elif own_action == "open" or button_state in (
+                        "openAll", "openLiving", "openSleep", "openChildren"
+                    ):
                         state = await adapter.get_foreign_state(shutter_settings[s]["name"])
 
                         if (
@@ -164,7 +175,7 @@ async def button_action(adapter: Any, button_state: str, shutter_settings: list[
                                 f"{js_str(shutter_settings[s]['heightUp'])}% - setting current action: "
                                 f"{js_str(shutter_settings[s]['currentAction'])}"
                             )
-                    elif button_state in (
+                    elif own_action == "sunProtect" or button_state in (
                         "sunProtect", "sunProtectLiving", "sunProtectSleep", "sunProtectChildren"
                     ):
                         state = await adapter.get_foreign_state(shutter_settings[s]["name"])

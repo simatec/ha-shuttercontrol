@@ -10,13 +10,15 @@ import math
 from typing import Any
 
 from .acknowledge import (
-    CONTROL_BUTTONS,
     SHUTTER_SWITCH_CHANNELS,
     acknowledge_command,
     acknowledge_pending_commands,
+    control_buttons,
+    control_switches,
     is_own_acknowledge,
     set_control_from_trigger,
 )
+from .areas import BASE_AREAS, BASE_TOKENS, own_areas, own_tokens
 from .button_action import button_action
 from .elevation_down import elevation_down
 from .host import Host
@@ -45,6 +47,7 @@ from .shutter_brightness_sensor import (
     is_brightness_down_for_all,
     shutter_brightness_sensor,
 )
+from .shutter_down_area import shutter_down_area
 from .shutter_down_children import shutter_down_children
 from .shutter_down_complete import shutter_down_complete
 from .shutter_down_late import shutter_down_late
@@ -53,6 +56,7 @@ from .shutter_down_sleep import shutter_down_sleep
 from .shutter_golden_hour import shutter_golden_hour
 from .shutter_state import shutter_state
 from .shutter_sunrise_sunset import shutter_sunrise_sunset
+from .shutter_up_area import shutter_up_area
 from .shutter_up_children import shutter_up_children
 from .shutter_up_living import shutter_up_living
 from .shutter_up_sleep import shutter_up_sleep
@@ -225,17 +229,22 @@ class Shuttercontrol:
         self.auto_living_str: Any = None
         self.auto_sleep_str: Any = None
         self.auto_children_str: Any = None
+        # own areas of the user by token ("Area1"): switch control.auto<token> and number of shutters driving before
+        self.own_tokens = own_tokens(host.config)
+        self.auto_own: dict[str, Any] = dict.fromkeys(self.own_tokens)
+        self.delay_up_own: dict[str, int] = dict.fromkeys(self.own_tokens, 0)
+        self.delay_down_own: dict[str, int] = dict.fromkeys(self.own_tokens, 0)
         self.delay_up = 0
         self.delay_up_children = 0
         self.delay_down = 0
         self.delay_down_children = 0
         self.res_trigger_change = ""
         self.shutter_settings: list[ShutterSettings] = []
-        # astro times and drive times by area ("Living", "Sleep", "Children")
+        # astro times and drive times by area ("Living", "Sleep", "Children", own areas)
         self.astro_time_up: dict[str, str | None] = {}
         self.astro_time_down: dict[str, str | None] = {}
-        self.up_time: dict[str, Any] = {"Living": None, "Sleep": None, "Children": None}
-        self.down_time: dict[str, Any] = {"Living": None, "Sleep": None, "Children": None}
+        self.up_time: dict[str, Any] = dict.fromkeys(self.area_tokens)
+        self.down_time: dict[str, Any] = dict.fromkeys(self.area_tokens)
         self._debug_cnt = 0
 
         self._timer: Any = None
@@ -290,6 +299,11 @@ class Shuttercontrol:
     def namespace(self) -> str:
         """The namespace of the own states."""
         return self.host.namespace
+
+    @property
+    def area_tokens(self) -> list[str]:
+        """Tokens of all areas: the base areas, then the own ones."""
+        return [*BASE_TOKENS, *self.own_tokens]
 
     def _run_task(self, task: Coroutine[Any, Any, Any], name: str) -> None:
         """Start an asynchronous task without waiting for it. The host logs a failure as error."""
@@ -346,9 +360,9 @@ class Shuttercontrol:
                 host.subscribe_foreign_states(config[key])
                 self.log.info(f"subscribe: {config[key]}")
 
-        for key in ("triggerAutoLiving", "triggerAutoSleep", "triggerAutoChildren"):
-            if config[key]:
-                host.subscribe_foreign_states(config[key])
+        for area in self.area_tokens:
+            if config[f"triggerAuto{area}"]:
+                host.subscribe_foreign_states(config[f"triggerAuto{area}"])
 
         if config["lightsensorUpDown"]:
             host.subscribe_foreign_states(config["lightsensorUpDown"])
@@ -441,6 +455,10 @@ class Shuttercontrol:
         if state_id == f"{control}.autoChildren" and not (own_acknowledge and strict_eq(val, self.auto_children_str)):
             self.auto_children_str = val
             self.shutter_drive_calc()
+        for area in self.own_tokens:
+            if state_id == f"{control}.auto{area}" and not (own_acknowledge and strict_eq(val, self.auto_own[area])):
+                self.auto_own[area] = val
+                self.shutter_drive_calc()
 
         if config["publicHolidays"] is True:
             if state_id == f"{js_str(config['publicHolInstance'])}.heute.boolean":
@@ -457,7 +475,7 @@ class Shuttercontrol:
                 self.schoolfree_tomorrow_str = val
                 self.shutter_drive_calc()
 
-        for area in ("Living", "Sleep", "Children"):
+        for area in self.area_tokens:
             if state_id == config[f"triggerAuto{area}"]:
                 await set_control_from_trigger(host, f"auto{area}", val)
                 self.log.debug(f"Auto {area} is: {js_str(val)}")
@@ -501,7 +519,7 @@ class Shuttercontrol:
         if state_id == f"{self.namespace}.info.Elevation":
             self._run_task(elevation_down(host, self.elevation, self.azimuth, self.shutter_settings), "elevationDown")
 
-        button = next((name for name in CONTROL_BUTTONS if state_id == f"{control}.{name}"), None)
+        button = next((name for name in control_buttons(config) if state_id == f"{control}.{name}"), None)
         if button and not own_acknowledge:
             self._run_task(button_action(host, button, self.shutter_settings), "buttonAction")
 
@@ -693,7 +711,7 @@ class Shuttercontrol:
             self.host.clear_timeout(self._save_timer)
             self._save_timer = None
             clear_window_level_timers(self.host)
-            for name in JOB_NAMES:
+            for name in [*JOB_NAMES, *(f"shutter{way}{area}" for area in self.own_tokens for way in ("Up", "Down"))]:
                 self.host.cancel_job(name)
 
             # the runtime states are otherwise written only after the position check
@@ -825,7 +843,7 @@ class Shuttercontrol:
 
     async def check_states(self) -> None:
         """Set the switches without a value to False."""
-        for name in ("Holiday", "schoolfree", "autoLiving", "autoSleep", "autoChildren"):
+        for name in control_switches(self.config):
             state = await self.host.get_state(f"control.{name}")
             if state and state.val is None:
                 await self.host.set_state(f"control.{name}", False, True)
@@ -889,6 +907,10 @@ class Shuttercontrol:
             state = await host.get_state(f"control.{name}")
             if state and state.val is not None:
                 setattr(self, attribute, state.val)
+        for area in self.own_tokens:
+            state = await host.get_state(f"control.auto{area}")
+            if state and state.val is not None:
+                self.auto_own[area] = state.val
 
         instance = config["publicHolInstance"]
         if config["publicHolidays"] is True and instance and instance != "none":
@@ -1043,7 +1065,7 @@ class Shuttercontrol:
         self._run_task(shutter_golden_hour(host, self.golden_hour_end, self.golden_hour, rows), "shutterGoldenHour")
         self._run_task(shutter_sunrise_sunset(host, self.sunrise_str, self.sunset_str, rows), "shutterSunriseSunset")
 
-        for area in ("Living", "Sleep", "Children"):
+        for area in self.area_tokens:
             automatic = config[f"{area.lower()}Automatic"]
             if automatic == f"{area.lower()}SunriseSunset":
                 self.astro_time_up[area] = self.sunrise_str
@@ -1059,6 +1081,9 @@ class Shuttercontrol:
         self._set_down_time("Living")
         self._set_down_time("Children")
         self._set_down_time("Sleep")
+        for area in self.own_tokens:
+            self._set_up_time(area)
+            self._set_down_time(area)
         self._delay_calc()
 
         # the area jobs get the delays as values - plan them only after _delay_calc()
@@ -1077,12 +1102,21 @@ class Shuttercontrol:
         self._run_task(shutter_down_sleep(host, down["Sleep"], self.delay_down, sleep, rows), "shutterDownSleep")
         self._run_task(shutter_down_late(host, rows), "shutterDownLate")
         self._run_task(shutter_down_complete(host, self.delay_down, rows), "shutterDownComplete")
+        for area_id, area in zip(own_areas(config), self.own_tokens, strict=True):
+            auto = self.auto_own[area]
+            self._run_task(
+                shutter_up_area(host, area_id, up[area], self.delay_up_own[area], auto, rows), f"shutterUp{area}"
+            )
+            self._run_task(
+                shutter_down_area(host, area_id, down[area], self.delay_down_own[area], auto, rows),
+                f"shutterDown{area}",
+            )
 
     def _set_up_time(self, area: str) -> None:
         """Set the up time of an area.
 
         Without a matching case the time of the previous calculation is kept. The case 9 (astro time is equal
-        to the earliest time) only exists for the living area on working days.
+        to the earliest time) only exists for the living area on working days and for the own areas.
         """
         config = self.config
         day = self.day_str
@@ -1121,7 +1155,7 @@ class Shuttercontrol:
             elif self.is_earlier(astro, earliest):
                 self.up_time[area] = earliest
                 self._debug_cnt = first + 4
-            elif area == "Living" and not weekend and self.is_equal(astro, earliest):
+            elif (area in self.own_tokens or (area == "Living" and not weekend)) and self.is_equal(astro, earliest):
                 self.up_time[area] = astro
                 self._debug_cnt = 9
 
@@ -1135,7 +1169,7 @@ class Shuttercontrol:
     def _set_down_time(self, area: str) -> None:
         """Set the down time of an area.
 
-        The living area compares the times as numbers, the sleep and children area as strings.
+        The living area and the own areas compare the times as numbers, the sleep and children area as strings.
         """
         config = self.config
         day = self.day_str
@@ -1158,7 +1192,7 @@ class Shuttercontrol:
             earlier: Callable[[Any, Any], bool]
             later: Callable[[Any, Any], bool]
             equal: Callable[[Any, Any], bool]
-            if area == "Living":
+            if area == "Living" or area in self.own_tokens:
                 earlier, later, equal = self.is_earlier, self.is_later, self.is_equal
             else:
                 earlier, later, equal = _less, lambda left, right: _less(right, left), strict_eq
@@ -1245,6 +1279,18 @@ class Shuttercontrol:
             self.delay_down = count("typeDown", "living", self.auto_living_str)
         if self.down_time["Sleep"] == self.down_time["Children"]:
             self.delay_down_children = self.delay_down + count("typeDown", "sleep", self.auto_sleep_str)
+
+        # an own area waits for all areas before it that drive at the same time
+        auto_values = [self.auto_living_str, self.auto_sleep_str, self.auto_children_str, *self.auto_own.values()]
+        areas = list(zip([*BASE_AREAS, *own_areas(self.config)], self.area_tokens, auto_values, strict=True))
+        for index, (_, area, _) in enumerate(areas[len(BASE_AREAS) :], start=len(BASE_AREAS)):
+            for times, key, delays in (
+                (self.up_time, "typeUp", self.delay_up_own),
+                (self.down_time, "typeDown", self.delay_down_own),
+            ):
+                delays[area] = sum(
+                    count(key, area_id, auto) for area_id, token, auto in areas[:index] if times[token] == times[area]
+                )
 
     # +++++++++++++++++ create states for all new shutter in the config +++++++++++++++++++
 

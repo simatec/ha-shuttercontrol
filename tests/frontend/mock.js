@@ -49,6 +49,12 @@ export function adapterStates(config) {
         'control.Holiday': st(false),
         'control.schoolfree': st(false),
     };
+    for (const area of config.areas || []) {
+        const token = area.id.replace('area', 'Area');
+        result[`info.upTime${token}`] = st(area.W_shutterUpMax);
+        result[`info.downTime${token}`] = st(area.W_shutterDown);
+        result[`control.auto${token}`] = st(true);
+    }
     const modes = ['up', 'sunProtect', 'Manu_Mode', 'triggered', 'wind1', 'down', 'none'];
     config.events.forEach((event, i) => {
         const device = event.shutterName.replace(/[.;, ]/g, '_');

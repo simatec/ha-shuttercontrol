@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "Poner todas las persianas en modo automático"
+      },
+      "open_area": {
+        "name": "Abrir persianas {area}"
+      },
+      "close_area": {
+        "name": "Cerrar persianas {area}"
+      },
+      "sun_protect_area": {
+        "name": "Protección solar {area}"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "Azimut solar actual"
+      },
+      "up_time_area": {
+        "name": "Hora de subida {area}"
+      },
+      "down_time_area": {
+        "name": "Hora de bajada {area}"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "Modo automático zona infantil"
+      },
+      "auto_area": {
+        "name": "Modo automático {area}"
       }
     }
   }

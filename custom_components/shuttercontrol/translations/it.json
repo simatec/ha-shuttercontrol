@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "Imposta tutte le tapparelle in automatico"
+      },
+      "open_area": {
+        "name": "Apri le tapparelle {area}"
+      },
+      "close_area": {
+        "name": "Chiudi le tapparelle {area}"
+      },
+      "sun_protect_area": {
+        "name": "Protezione solare {area}"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "Azimut solare attuale"
+      },
+      "up_time_area": {
+        "name": "Orario di salita {area}"
+      },
+      "down_time_area": {
+        "name": "Orario di discesa {area}"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "Modalità automatica zona bambini"
+      },
+      "auto_area": {
+        "name": "Modalità automatica {area}"
       }
     }
   }

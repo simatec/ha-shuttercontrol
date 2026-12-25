@@ -2,7 +2,8 @@
  * Creates the inputs of the configuration out of the field descriptions in config-defs.js.
  */
 import { createEntityField } from './entity-field.js';
-import { checkField, padTime } from './config-defs.js';
+import { areaText, MAX_AREA_NAME } from './areas.js';
+import { checkField, labelText, padTime } from './config-defs.js';
 import { describeValue, domainOf, entityName, entityValue, formatState } from './ha.js';
 import { h, isTrue, setText, toStr, uid } from './dom.js';
 
@@ -24,14 +25,16 @@ function wrapField(field, label, id, control, help) {
  *
  * @param {object} ctx context of the panel
  * @param {object} field description
- * @param {{ get: () => object, set: (attr: string, value: any) => void, globals?: () => object }} model
+ * @param {{ get: () => object, value: (attr: string) => any, set: (attr: string, value: any) => void,
+ *   globals: () => object }} model `get` returns the settings, `value` one of them, `globals` the configuration
  * @returns {{ el: HTMLElement, field: object, sync: () => void }} `sync` updates errors and hints, not the value
  */
 export function createField(ctx, field, model) {
     const { t } = ctx;
-    const label = t(field.label);
+    const getLabel = () => labelText(t, field.label, model.globals());
+    const label = getLabel();
     const id = uid('field');
-    const value = model.get()[field.attr];
+    const value = model.value(field.attr);
 
     if (field.type === 'checkbox') {
         const input = h('input', {
@@ -41,11 +44,11 @@ export function createField(ctx, field, model) {
             onchange: () => model.set(field.attr, input.checked),
         });
         const el = h('div', { class: 'field check-field' }, h('label', { class: 'check', for: id }, input, h('span', null, label)));
-        return { el, field, sync: () => {} };
+        return { el, field, sync: () => setText(el.querySelector('span'), getLabel()) };
     }
 
     if (field.type === 'entity') {
-        const { el } = createEntityField(ctx, {
+        const { el, setLabel } = createEntityField(ctx, {
             label,
             value: toStr(value),
             kind: field.kind,
@@ -53,26 +56,42 @@ export function createField(ctx, field, model) {
             check: entityId => checkField(field, entityId),
             onInput: entityId => model.set(field.attr, entityId),
         });
-        return { el, field, sync: () => {} };
+        return { el, field, sync: () => setLabel(getLabel()) };
     }
 
     if (field.type === 'select') {
-        const isNumber = typeof field.options[0].value === 'number';
+        const options = typeof field.options === 'function' ? field.options(model.globals()) : field.options;
+        const isNumber = typeof options[0].value === 'number';
         const current = toStr(value);
-        const known = field.options.some(opt => String(opt.value) === current);
+        const known = options.some(opt => String(opt.value) === current);
+        // always there in the sections of the areas, so the input is on the same line as the name next to it
+        const help = field.strict || field.area ? h('div', { class: 'help', id: `${id}-help` }) : null;
         const input = h(
             'select',
             {
                 id,
                 class: 'input',
+                'aria-describedby': help?.id,
                 onchange: () => model.set(field.attr, isNumber ? Number(input.value) : input.value),
             },
-            field.options.map(opt => h('option', { value: opt.value }, t(opt.label))),
+            options.map(opt => h('option', { value: opt.value }, labelText(t, opt.label, model.globals()))),
             // a value of an older configuration stays selectable
             known ? null : h('option', { value: current }, current),
         );
         input.value = current;
-        return { el: wrapField(field, label, id, input), field, sync: () => {} };
+        const el = wrapField(field, label, id, input, help);
+        const sync = () => {
+            setText(el.querySelector('label'), getLabel());
+            options.forEach((opt, i) => setText(input.options[i], labelText(t, opt.label, model.globals())));
+            if (help) {
+                const check = checkField(field, model.value(field.attr), model.get(), model.globals());
+                setText(help, check ? t(check.key) : '');
+                help.classList.toggle('error', !!check);
+                input.setAttribute('aria-invalid', check ? 'true' : 'false');
+            }
+        };
+        sync();
+        return { el, field, sync };
     }
 
     if (field.type === 'sensorValue') {
@@ -94,9 +113,8 @@ export function createField(ctx, field, model) {
     });
 
     function sync() {
-        const data = model.get();
-        const current = data[field.attr];
-        let check = checkField(field, current, data);
+        const current = model.value(field.attr);
+        let check = checkField(field, current, model.get(), model.globals());
         if (input.validity.badInput) {
             check = { key: 'Invalid number', blocking: true };
         }
@@ -110,6 +128,9 @@ export function createField(ctx, field, model) {
         }
         if (field.globalDefault) {
             input.placeholder = toStr(model.globals()[field.globalDefault]);
+        }
+        if (field.type === 'areaName' && !field.area.own) {
+            input.placeholder = areaText(t, {}, field.area, 'name');
         }
         if (field.type === 'coordinate') {
             const home = ctx.hass?.config?.[field.attr];
@@ -144,6 +165,8 @@ function inputAttributes(field) {
             return { type: 'time' };
         case 'date':
             return { type: 'text', autocomplete: 'off', maxlength: 6, placeholder: '01.03.' };
+        case 'areaName':
+            return { type: 'text', autocomplete: 'off', maxlength: MAX_AREA_NAME };
         default:
             return { type: 'text', autocomplete: 'off' };
     }
@@ -220,7 +243,7 @@ function createSensorValueField(ctx, field, model) {
     }
 
     function render() {
-        const value = toStr(model.get()[field.attr]);
+        const value = toStr(model.value(field.attr));
         const values = sensorValues();
         const standard = new Set(field.options.map(opt => opt.value));
         const extra = [...values].filter(([val]) => !standard.has(val));

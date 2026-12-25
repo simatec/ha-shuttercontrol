@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from .core.areas import BASE_TOKENS, area_buttons, area_switches, area_times
+
 DOMAIN: Final = "shuttercontrol"
 NAME: Final = "ShutterControl"
 MANUFACTURER: Final = "simatec"
@@ -24,48 +26,15 @@ SIGNAL_STATE: Final = f"{DOMAIN}_state"
 SIGNAL_RUNTIME: Final = f"{DOMAIN}_runtime"
 
 # ---- own states -------------------------------------------------------------------------------------
-CONTROL_SWITCHES: Final = ("Holiday", "schoolfree", "Xmas", "autoLiving", "autoSleep", "autoChildren")
-CONTROL_BUTTONS: Final = (
-    "closeAll",
-    "openAll",
-    "closeLiving",
-    "openLiving",
-    "closeSleep",
-    "openSleep",
-    "closeChildren",
-    "openChildren",
-    "sunProtect",
-    "sunProtectSleep",
-    "sunProtectLiving",
-    "sunProtectChildren",
-    "autoAll",
-)
-INFO_TIMES: Final = (
-    "upTimeLiving",
-    "downTimeLiving",
-    "upTimeSleep",
-    "downTimeSleep",
-    "upTimeChildren",
-    "downTimeChildren",
-    "Sunrise",
-    "Sunset",
-    "GoldenHour",
-    "GoldenHourEnd",
-)
+CONTROL_SWITCHES: Final = ("Holiday", "schoolfree", "Xmas", *area_switches(BASE_TOKENS))
+CONTROL_BUTTONS: Final = ("closeAll", "openAll", "sunProtect", "autoAll", *area_buttons(BASE_TOKENS))
+INFO_TIMES: Final = (*area_times(BASE_TOKENS), "Sunrise", "Sunset", "GoldenHour", "GoldenHourEnd")
 SHUTTER_SWITCHES: Final = ("autoUp", "autoDown", "autoSun")
 SHUTTER_SENSORS: Final = ("autoState", "autoLevel")
 
-# Default values of the fixed states (common.def in io-package.json)
-DEFAULT_STATES: Final[dict[str, Any]] = {
-    **{f"control.{name}": False for name in CONTROL_SWITCHES + CONTROL_BUTTONS},
-    **{f"info.{name}": "" for name in INFO_TIMES},
-    "info.Elevation": 0,
-    "info.Azimut": 0,
-    "info.Xmas": False,
-}
-
 # ---- configuration ----------------------------------------------------------------------------------
 CONF_EVENTS: Final = "events"
+CONF_AREAS: Final = "areas"
 CONF_PUBLIC_HOLIDAYS: Final = "publicHolidays"
 CONF_PUBLIC_HOLIDAY_SOURCE: Final = "publicHolInstance"
 CONF_PUBLIC_HOLIDAY_SOURCE_TOMORROW: Final = "publicHolInstanceTomorrow"
@@ -178,7 +147,34 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "publicHolInstanceTomorrow": "",
     "publicHolInvert": False,
     "schoolfreeInstanceTomorrow": "",
+    # names of the base areas (empty: the translated default name) and own areas, see DEFAULT_AREA
+    "nameLiving": "",
+    "nameSleep": "",
+    "nameChildren": "",
+    "areas": [],
 }
+
+# A new own area. The id ("area1") never changes, the name can.
+DEFAULT_AREA: Final[dict[str, Any]] = {
+    "id": "",
+    "name": "",
+    "automatic": "SunriseSunset",
+    "W_shutterUpMin": "06:00",
+    "W_shutterUpMax": "06:30",
+    "W_shutterDown": "20:00",
+    "WE_shutterUpMin": "06:00",
+    "WE_shutterUpMax": "06:30",
+    "WE_shutterDown": "21:00",
+    "driveDelayUp": 10,
+    "triggerAuto": "",
+    "schoolfree": False,
+}
+MAX_AREAS: Final = 20
+MAX_AREA_NAME: Final = 50
+
+# Values of typeUp and typeDown besides the areas
+UP_TYPES: Final = ("off", "sunrise", "goldenhour End", "lightsensor", "manual-only")
+DOWN_TYPES: Final = ("off", "sunset", "elevation", "goldenhour", "lightsensor", "manual-only")
 
 # A new shutter, as the "add shutter" button of the original creates it. Numbers are stored as strings on
 # purpose: the logic relies on it ("0" is a value, an empty string is a missing value).

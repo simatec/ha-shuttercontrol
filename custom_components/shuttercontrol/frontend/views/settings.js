@@ -1,6 +1,8 @@
 /**
  * The tabs "Time settings" and "Extra settings" (jsonConfig of the adapter): collapsible sections with fields.
  */
+import { getSetting } from '../lib/areas.js';
+import { labelText } from '../lib/config-defs.js';
 import { button, h, icon, iconButton, setText, toStr } from '../lib/dom.js';
 import { confirmDialog, toast } from '../lib/dialogs.js';
 import { createFieldGrid } from '../lib/fields.js';
@@ -28,49 +30,91 @@ export class SettingsView {
     /**
      * @param {object} ctx context of the panel
      * @param {string} title translation key
-     * @param {object[]} sections see config-defs.js
+     * @param {(config: object) => object[]} getSections see config-defs.js
+     * @param {object} [tools] add, move and delete areas, see areas.js
      */
-    constructor(ctx, title, sections) {
+    constructor(ctx, title, getSections, tools) {
         this.ctx = ctx;
+        this.getSections = getSections;
         const { t, store } = ctx;
-        const model = {
+        this.model = {
             get: () => store.draft,
+            value: attr => getSetting(store.draft, attr),
             set: (attr, value) => store.set(attr, value),
             globals: () => store.draft,
         };
-        const custom = {
+        this.custom = {
             position: () => this.createPositionButtons(),
             brightnessApply: () => this.createBrightnessApply(),
+            areaActions: field => tools.createActions(field.area, this),
         };
-        this.sections = sections.map(section => {
-            const grid = createFieldGrid(ctx, section.fields, model, custom);
-            const el = h(
-                'details',
-                {
-                    class: 'card section',
-                    'data-section': section.id,
-                    '.open': isExpanded(section.id),
-                    ontoggle: () => {
-                        storeExpanded(section.id, el.open);
-                        this.updateToggle();
-                    },
-                },
-                h('summary', null, h('span', null, t(section.title)), icon('ExpandMore', 'chevron')),
-                grid.el,
-            );
-            return { el, grid, id: section.id };
-        });
         this.toggle = button('', 'UnfoldMore', () => {
             const open = !this.allOpen;
             this.sections.forEach(section => (section.el.open = open));
         }, 'text');
+        this.sections = [];
+        this.list = h('div', { class: 'section-list' });
+        this.footer = tools?.createFooter(this);
         this.el = h(
             'div',
             { class: 'page settings' },
             h('div', { class: 'page-head' }, h('h2', null, t(title)), this.toggle),
-            this.sections.map(section => section.el),
+            this.list,
+            this.footer?.el,
         );
+        this.sync();
+    }
+
+    /**
+     * Creates the sections. Sections with the same fields as before are kept, so nothing the user entered in them
+     * gets lost when an area is added, moved or deleted.
+     */
+    updateSections() {
+        const definitions = this.getSections(this.ctx.store.draft).map(section => ({
+            ...section,
+            key: [section.id, ...section.fields.map(field => field.attr)].join(' '),
+        }));
+        const key = definitions.map(section => section.key).join('\n');
+        if (key === this.key) {
+            return;
+        }
+        this.key = key;
+        const old = new Map(this.sections.map(section => [section.key, section]));
+        this.sections = definitions.map(section => old.get(section.key) || this.createSection(section));
+        this.list.replaceChildren(...this.sections.map(section => section.el));
         this.updateToggle();
+    }
+
+    createSection(section) {
+        const { ctx } = this;
+        const { t } = ctx;
+        const grid = createFieldGrid(ctx, section.fields, this.model, this.custom);
+        const title = h('span', { class: 'section-title' });
+        const el = h(
+            'details',
+            {
+                class: 'card section',
+                'data-section': section.id,
+                '.open': isExpanded(section.id),
+                ontoggle: () => {
+                    storeExpanded(section.id, el.open);
+                    this.updateToggle();
+                },
+            },
+            h(
+                'summary',
+                null,
+                title,
+                section.area && !section.area.own ? h('span', { class: 'tag' }, t('built in')) : null,
+                icon('ExpandMore', 'chevron'),
+            ),
+            grid.el,
+        );
+        const sync = () => {
+            setText(title, labelText(t, section.title, ctx.store.draft));
+            grid.sync();
+        };
+        return { el, grid, sync, id: section.id, key: section.key };
     }
 
     get allOpen() {
@@ -85,7 +129,9 @@ export class SettingsView {
 
     /** Updates visibility, errors and hints after a change of the configuration */
     sync() {
-        this.sections.forEach(section => section.grid.sync());
+        this.updateSections();
+        this.sections.forEach(section => section.sync());
+        this.footer?.sync();
     }
 
     /** Opens the section of a field and sets the focus */

@@ -91,6 +91,15 @@
       },
       "auto_all": {
         "name": "Set all shutters to automatic mode"
+      },
+      "open_area": {
+        "name": "Open shutters {area}"
+      },
+      "close_area": {
+        "name": "Close shutters {area}"
+      },
+      "sun_protect_area": {
+        "name": "Sun protection {area}"
       }
     },
     "sensor": {
@@ -135,6 +144,12 @@
       },
       "azimut": {
         "name": "Current sun azimuth"
+      },
+      "up_time_area": {
+        "name": "Up time {area}"
+      },
+      "down_time_area": {
+        "name": "Down time {area}"
       }
     },
     "switch": {
@@ -164,6 +179,9 @@
       },
       "auto_children": {
         "name": "Automatic mode children area"
+      },
+      "auto_area": {
+        "name": "Automatic mode {area}"
       }
     }
   }

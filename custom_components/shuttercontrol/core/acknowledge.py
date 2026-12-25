@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 from weakref import WeakKeyDictionary
 
+from .areas import area_buttons, area_switches, own_tokens
 from .host import Host
 from .js import strict_eq
 from .types import State
@@ -32,6 +34,17 @@ CONTROL_SWITCHES = ["Holiday", "schoolfree", "autoLiving", "autoSleep", "autoChi
 # Channels below `shutters` with one switch per shutter
 SHUTTER_SWITCH_CHANNELS = ["autoUp", "autoDown", "autoSun"]
 
+
+def control_buttons(config: Mapping[str, Any]) -> list[str]:
+    """All buttons below `control`, also the ones of the own areas."""
+    return [*CONTROL_BUTTONS, *area_buttons(own_tokens(config))]
+
+
+def control_switches(config: Mapping[str, Any]) -> list[str]:
+    """All switches below `control`, also the ones of the own areas."""
+    return [*CONTROL_SWITCHES, *area_switches(own_tokens(config))]
+
+
 # number of the last value handled per state id, an acknowledgement is only written for the last one
 _last_handled: WeakKeyDictionary[Host, dict[str, int]] = WeakKeyDictionary()
 
@@ -51,7 +64,7 @@ def _is_command_state(adapter: Host, state_id: str) -> bool:
         return False
     group, name, shutter = [*state_id[len(prefix) :].split("."), "", ""][:3]
     if group == "control":
-        return name in CONTROL_BUTTONS or name in CONTROL_SWITCHES
+        return name in control_buttons(adapter.config) or name in control_switches(adapter.config)
     return group == "shutters" and name in SHUTTER_SWITCH_CHANNELS and shutter != ""
 
 
@@ -99,7 +112,7 @@ async def acknowledge_pending_commands(adapter: Host, shutter_names: list[str]) 
 
     The buttons are only acknowledged, they do not start a drive.
     """
-    ids = [f"control.{name}" for name in [*CONTROL_SWITCHES, *CONTROL_BUTTONS]]
+    ids = [f"control.{name}" for name in [*control_switches(adapter.config), *control_buttons(adapter.config)]]
     for channel in SHUTTER_SWITCH_CHANNELS:
         ids.extend(f"shutters.{channel}.{name}" for name in shutter_names)
     for state_id in ids:
