@@ -71,3 +71,18 @@ async def test_options_flow(hass: HomeAssistant, stub_core: type[StubCore]) -> N
     assert set(options) == set(DEFAULT_CONFIG)
     assert len(stub_core.instances) == 2
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_options_flow_accepts_stored_values(hass: HomeAssistant, stub_core: type[StubCore]) -> None:
+    """Values that were saved in the sidebar are not refused because of a limit."""
+    entry = await setup(hass, make_entry(currentShutterStateTime=3600, shutterStateRound=60))
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    suggested = {str(key): (key.description or {}).get("suggested_value") for key in result["data_schema"].schema}
+    numbers = {key: suggested[key] for key in ("currentShutterStateTime", "shutterStateRound")}
+    assert numbers == {"currentShutterStateTime": 3600, "shutterStateRound": 60}
+    flags = {key: False for key in ("publicHolInvert", "satIsWeek", "blockManuMode", "currentShutterState")}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**flags, **numbers})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert {key: entry.options[key] for key in numbers} == numbers
+    await hass.config_entries.async_unload(entry.entry_id)

@@ -1,4 +1,51 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurar o ShutterControl",
+        "description": "O ShutterControl move as suas persianas de acordo com a hora, a posição do sol, a temperatura, a luminosidade, os contactos das janelas e os alarmes.\n\nAs persianas, os horários e todas as outras definições são configurados depois na barra lateral, em **ShutterControl**. Os campos seguintes são opcionais e podem ser alterados mais tarde.",
+        "data": {
+          "publicHolInstance": "Feriados",
+          "publicHolInvert": "A entidade é um sensor de dia útil"
+        },
+        "data_description": {
+          "publicHolInstance": "Um calendário com os feriados ou um sensor binário que está ligado nos feriados. Nesses dias são usados os horários do fim de semana.",
+          "publicHolInvert": "Ative para o sensor binário da integração Workday (ligado = dia útil)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "O ShutterControl já está configurado",
+      "single_instance_allowed": "O ShutterControl já está configurado. Só é possível uma instância."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Definições gerais do ShutterControl",
+        "description": "Aqui só se alteram algumas definições gerais. As persianas, os horários, a proteção solar, os alarmes e todas as outras definições encontram-se na barra lateral, em **ShutterControl**.",
+        "data": {
+          "publicHolInstance": "Feriados",
+          "publicHolInvert": "A entidade é um sensor de dia útil",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "satIsWeek": "O sábado é um dia útil",
+          "blockManuMode": "Manter o modo automático após um movimento manual para uma posição configurada",
+          "currentShutterState": "Verificar a posição após um movimento",
+          "currentShutterStateTime": "Tempo de espera antes da verificação da posição",
+          "shutterStateRound": "Arredondar as posições para"
+        },
+        "data_description": {
+          "publicHolInstance": "Um calendário com os feriados ou um sensor binário que está ligado nos feriados",
+          "publicHolInvert": "Ative para o sensor binário da integração Workday (ligado = dia útil)",
+          "latitude": "Deixe vazio para usar a localização do Home Assistant",
+          "longitude": "Deixe vazio para usar a localização do Home Assistant",
+          "currentShutterStateTime": "Tem de ser superior ao tempo do percurso completo da persiana mais lenta",
+          "shutterStateRound": "Compensa as persianas que não param exatamente na posição pedida"
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "xmas": {
@@ -51,7 +98,7 @@
         "name": "Última ação automática"
       },
       "auto_level": {
-        "name": "Posição definida pela automação"
+        "name": "Posição atual"
       },
       "up_time_sleep": {
         "name": "Hora de subida área de dormir"

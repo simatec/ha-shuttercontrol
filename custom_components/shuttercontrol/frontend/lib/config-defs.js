@@ -8,6 +8,7 @@
  *   options, step, unit, kind (entities), help,
  *   min, max               recommended range, other values cause a warning
  *   limits                 allowed range [min, max], the backend rejects other values
+ *   coverMax               highest allowed value if the shutter is a cover, other entities have their own range
  *   visible(data)          the field is only shown if this returns true
  *   newLine                start a new row (boolean or function)
  *   full                   use the whole width
@@ -78,7 +79,7 @@ export const TIME_SECTIONS = [
 
 const dateField = attr => ({ attr, label: attr, type: 'date', help: 'Format: DD.MM.' });
 const alarmFields = (name, levelLabel, idLabel) => [
-    { attr: `alarm${name}Level`, label: levelLabel, type: 'number', limits: [0, 100], unit: '%', newLine: true },
+    { attr: `alarm${name}Level`, label: levelLabel, type: 'number', max: 100, limits: [0, Infinity], unit: '%', newLine: true },
     { attr: `alarm${name}`, label: idLabel, type: 'entity', kind: 'boolean' },
 ];
 
@@ -454,7 +455,7 @@ const SUN_TYPE_OPTIONS = [
 const select = (attr, label, options, extra) => ({ attr, label, type: 'select', options, ...extra });
 const number = (attr, label, min, max, extra) => ({ attr, label, type: 'number', min, max, asString: true, ...extra });
 const percent = (attr, label, extra) => number(attr, label, 0, 100, { unit: '%', ...extra });
-const level = (attr, label, extra) => percent(attr, label, { limits: [0, 100], ...extra });
+const level = (attr, label, extra) => percent(attr, label, { limits: [0, Infinity], coverMax: 100, ...extra });
 const checkbox = (attr, label, extra) => ({ attr, label, type: 'checkbox', ...extra });
 const entity = (attr, label, kind, extra) => ({ attr, label, type: 'entity', kind, ...extra });
 
@@ -668,9 +669,12 @@ export function parseNumber(value) {
 /**
  * Checks the value of a field.
  *
+ * @param {object} field description of the field
+ * @param {any} value value to check
+ * @param {object} [data] the settings the field belongs to, i.e. the shutter for the fields of the dialog
  * @returns {{ key: string, value?: any, blocking: boolean } | null} translation key of the problem
  */
-export function checkField(field, value) {
+export function checkField(field, value, data) {
     switch (field.type) {
         case 'number': {
             if (isEmpty(value)) {
@@ -686,6 +690,9 @@ export function checkField(field, value) {
             }
             if (field.limits && num > field.limits[1]) {
                 return { key: 'Allowed maximum', value: field.limits[1], blocking: true };
+            }
+            if (field.coverMax !== undefined && num > field.coverMax && toStr(data?.name).startsWith('cover.')) {
+                return { key: 'Allowed maximum', value: field.coverMax, blocking: true };
             }
             // only a warning: existing configurations may contain such values
             if (field.min !== undefined && num < field.min) {

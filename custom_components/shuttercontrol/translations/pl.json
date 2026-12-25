@@ -1,4 +1,51 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Konfiguracja ShutterControl",
+        "description": "ShutterControl steruje roletami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nRolety, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **ShutterControl**. Poniższe pola są opcjonalne i można je później zmienić.",
+        "data": {
+          "publicHolInstance": "Dni świąteczne",
+          "publicHolInvert": "Encja jest czujnikiem dnia roboczego"
+        },
+        "data_description": {
+          "publicHolInstance": "Kalendarz z dniami świątecznymi lub czujnik binarny, który jest włączony w dni świąteczne. W te dni obowiązują godziny weekendowe.",
+          "publicHolInvert": "Włącz dla czujnika binarnego integracji Workday (włączony = dzień roboczy)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl jest już skonfigurowany",
+      "single_instance_allowed": "ShutterControl jest już skonfigurowany. Możliwa jest tylko jedna instancja."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ustawienia ogólne ShutterControl",
+        "description": "Tutaj zmienia się tylko kilka ustawień ogólnych. Rolety, godziny, ochrona przed słońcem, alarmy i wszystkie pozostałe ustawienia znajdują się na pasku bocznym w **ShutterControl**.",
+        "data": {
+          "publicHolInstance": "Dni świąteczne",
+          "publicHolInvert": "Encja jest czujnikiem dnia roboczego",
+          "latitude": "Szerokość geograficzna",
+          "longitude": "Długość geograficzna",
+          "satIsWeek": "Sobota jest dniem roboczym",
+          "blockManuMode": "Zachowaj tryb automatyczny po ręcznym ruchu do skonfigurowanej pozycji",
+          "currentShutterState": "Sprawdzaj pozycję po ruchu",
+          "currentShutterStateTime": "Czas oczekiwania przed sprawdzeniem pozycji",
+          "shutterStateRound": "Zaokrąglaj pozycje do"
+        },
+        "data_description": {
+          "publicHolInstance": "Kalendarz z dniami świątecznymi lub czujnik binarny, który jest włączony w dni świąteczne",
+          "publicHolInvert": "Włącz dla czujnika binarnego integracji Workday (włączony = dzień roboczy)",
+          "latitude": "Pozostaw puste, aby użyć lokalizacji Home Assistant",
+          "longitude": "Pozostaw puste, aby użyć lokalizacji Home Assistant",
+          "currentShutterStateTime": "Musi być dłuższy niż pełny ruch najwolniejszej rolety",
+          "shutterStateRound": "Wyrównuje różnice rolet, które nie zatrzymują się dokładnie w żądanej pozycji"
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "xmas": {
@@ -51,7 +98,7 @@
         "name": "Ostatnia automatyczna akcja"
       },
       "auto_level": {
-        "name": "Pozycja ustawiona przez automatykę"
+        "name": "Aktualna pozycja"
       },
       "up_time_sleep": {
         "name": "Godzina podnoszenia strefy sypialnej"

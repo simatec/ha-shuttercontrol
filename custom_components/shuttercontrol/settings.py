@@ -148,8 +148,9 @@ def validate_config(raw: Any) -> dict[str, Any]:
             errors.append(f"{key}: a number is expected")
             continue
         config[key] = number
-        if key.startswith("alarm") and not 0 <= number <= 100:
-            errors.append(f"{key}: a position between 0 and 100 is expected")
+        if key.startswith("alarm") and number < 0:
+            # not limited to 100: number entities may have another range, e.g. 0-255
+            errors.append(f"{key}: a position of at least 0 is expected")
         elif key.startswith("sunMonth") and not 1 <= number <= 12:
             errors.append(f"{key}: a month between 1 and 12 is expected")
         elif key == "shutterStateRound" and number <= 0:
@@ -240,5 +241,10 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
             errors.append(f"{label}: {key}: a number is expected")
             continue
         row[key] = js_str(number)
-        if key in _ROW_LEVELS and not 0 <= number <= 100:
-            errors.append(f"{label}: {key}: a position between 0 and 100 is expected")
+        if key not in _ROW_LEVELS:
+            continue
+        if row["name"].startswith("cover."):
+            if not 0 <= number <= 100:
+                errors.append(f"{label}: {key}: a position between 0 and 100 is expected")
+        elif number < 0:
+            errors.append(f"{label}: {key}: a position of at least 0 is expected")

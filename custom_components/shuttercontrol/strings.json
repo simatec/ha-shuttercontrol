@@ -98,7 +98,7 @@
         "name": "Last automatic action"
       },
       "auto_level": {
-        "name": "Position set by the automation"
+        "name": "Current position"
       },
       "up_time_sleep": {
         "name": "Up time sleep area"

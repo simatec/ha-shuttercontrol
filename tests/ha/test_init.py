@@ -157,13 +157,15 @@ async def test_deleted_shutter(hass: HomeAssistant, stub_core: type[StubCore]) -
 
 @pytest.mark.parametrize("path", sorted((COMPONENT / "translations").glob("*.json")), ids=lambda path: path.stem)
 def test_translations(path: Path) -> None:
-    """Every language has the names of all entities."""
+    """Every language has all texts of the flows and entities."""
 
-    def names(file: Path) -> set[tuple[str, str]]:
-        entity = json.loads(file.read_text())["entity"]
-        return {(platform, key) for platform, keys in entity.items() for key, value in keys.items() if value["name"]}
+    def keys(node: Any, prefix: str = "") -> set[str]:
+        if isinstance(node, dict):
+            return {key for name, value in node.items() for key in keys(value, f"{prefix}.{name}")}
+        assert node.strip(), prefix
+        return {prefix}
 
-    assert names(path) == names(COMPONENT / "strings.json")
+    assert keys(json.loads(path.read_text())) == keys(json.loads((COMPONENT / "strings.json").read_text()))
 
 
 def test_english_is_the_source() -> None:

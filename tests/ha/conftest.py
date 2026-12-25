@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator, Generator
 from typing import Any
 from unittest.mock import patch
@@ -126,3 +127,10 @@ async def loaded(hass: HomeAssistant, stub_core: type[StubCore]) -> AsyncGenerat
     yield entry
     if entry.state is ConfigEntryState.LOADED and hass.config_entries.async_get_entry(entry.entry_id):
         await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def settle(hass: HomeAssistant, wait_background_tasks: bool = False) -> None:
+    """Wait for all tasks, also for those that are only created by a callback of the last loop round (HA 2025.9)."""
+    for _ in range(2):
+        await hass.async_block_till_done(wait_background_tasks=wait_background_tasks)
+        await asyncio.sleep(0)

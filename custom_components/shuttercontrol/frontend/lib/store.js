@@ -128,7 +128,7 @@ export class ConfigStore {
         }
         for (const shutter of config.events) {
             for (const field of SHUTTER_FIELDS) {
-                if (field.visible && !field.visible(shutter) && checkField(field, shutter[field.attr])?.blocking) {
+                if (field.visible && !field.visible(shutter) && checkField(field, shutter[field.attr], shutter)?.blocking) {
                     shutter[field.attr] = ROW_TEMPLATE[field.attr];
                 }
             }
@@ -184,7 +184,7 @@ export class ConfigStore {
             }
             for (const field of SHUTTER_FIELDS) {
                 if (!field.visible || field.visible(shutter)) {
-                    const check = checkField(field, shutter[field.attr]);
+                    const check = checkField(field, shutter[field.attr], shutter);
                     if (check?.blocking) {
                         problems.push({ page: 'shutters', index, attr: field.attr, label: field.label, key: check.key, name });
                     }

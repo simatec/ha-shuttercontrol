@@ -1,4 +1,51 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "设置 ShutterControl",
+        "description": "ShutterControl 根据时间、太阳位置、温度、亮度、窗户传感器和警报控制卷帘。\n\n卷帘、时间和所有其他设置随后在侧边栏的 **ShutterControl** 中配置。以下字段为可选项，以后可以更改。",
+        "data": {
+          "publicHolInstance": "公共假日",
+          "publicHolInvert": "该实体是工作日传感器"
+        },
+        "data_description": {
+          "publicHolInstance": "包含公共假日的日历，或在公共假日开启的二元传感器。这些日子使用周末的时间。",
+          "publicHolInvert": "使用 Workday 集成的二元传感器时请开启（开启 = 工作日）"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl 已配置",
+      "single_instance_allowed": "ShutterControl 已配置。只能有一个实例。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ShutterControl 常规设置",
+        "description": "此处仅更改少量常规设置。卷帘、时间、遮阳、警报和所有其他设置位于侧边栏的 **ShutterControl** 中。",
+        "data": {
+          "publicHolInstance": "公共假日",
+          "publicHolInvert": "该实体是工作日传感器",
+          "latitude": "纬度",
+          "longitude": "经度",
+          "satIsWeek": "星期六是工作日",
+          "blockManuMode": "手动移动到已配置的位置后保持自动模式",
+          "currentShutterState": "移动后检查位置",
+          "currentShutterStateTime": "检查位置前的等待时间",
+          "shutterStateRound": "位置取整到"
+        },
+        "data_description": {
+          "publicHolInstance": "包含公共假日的日历，或在公共假日开启的二元传感器",
+          "publicHolInvert": "使用 Workday 集成的二元传感器时请开启（开启 = 工作日）",
+          "latitude": "留空则使用 Home Assistant 的位置",
+          "longitude": "留空则使用 Home Assistant 的位置",
+          "currentShutterStateTime": "必须长于最慢的卷帘完成一次全程移动所需的时间",
+          "shutterStateRound": "补偿未准确停在所请求位置的卷帘"
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "xmas": {
@@ -51,7 +98,7 @@
         "name": "最后一次自动操作"
       },
       "auto_level": {
-        "name": "自动设置的位置"
+        "name": "当前位置"
       },
       "up_time_sleep": {
         "name": "卧室区域上升时间"

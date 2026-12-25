@@ -28,7 +28,7 @@ from homeassistant.core import CoreState, HomeAssistant, State as HassState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .conftest import StubCore, make_entry, setup, shutter
+from .conftest import StubCore, make_entry, settle, setup, shutter
 
 COVER = "cover.kitchen"
 
@@ -43,9 +43,10 @@ def cover(hass: HomeAssistant, state: str, position: int | None = None, features
 
 async def pass_time(hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float) -> None:
     """Let the time pass."""
+    await settle(hass)  # the reports before must have started their timers
     freezer.tick(seconds)
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await settle(hass)
 
 
 @pytest.mark.parametrize(
@@ -94,19 +95,19 @@ async def test_own_states(hass: HomeAssistant, loaded: MockConfigEntry, freezer:
     assert (first.val, first.ack, first.from_) == (True, False, "system.adapter.shuttercontrol.0")
     assert first.ts == first.lc == host.now_ms()
     assert core.events == []  # not re-entrant
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.events == [("shuttercontrol.0.control.Holiday", first)]
 
     freezer.tick(5)
     await host.set_foreign_state("shuttercontrol.0.control.Holiday", True, True)
     second = await host.get_foreign_state("shuttercontrol.0.control.Holiday")
     assert (second.ack, second.ts - first.ts, second.lc) == (True, 5000, first.lc)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert len(core.events) == 2
 
     # not subscribed
     await host.set_state("info.Sunrise", "06:00", True)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert len(core.events) == 2
 
 
@@ -126,7 +127,7 @@ async def test_events_in_order(hass: HomeAssistant, loaded: MockConfigEntry) -> 
     await host.set_state("control.x", "a")
     await host.set_state("control.x", "b")
     for _ in range(3):  # one round of the event loop per write
-        await hass.async_block_till_done()
+        await settle(hass)
     assert seen == ["a", "b", "c"]
 
 
@@ -165,7 +166,7 @@ async def test_sensor_events(hass: HomeAssistant, stub_core: type[StubCore], fre
     assert core.events == []  # the first value is no change
 
     hass.states.async_set("binary_sensor.window", "on")
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes("binary_sensor.window") == [True]
     state = await host.get_foreign_state("binary_sensor.window")
     assert (state.ack, state.val) == (True, True)
@@ -173,7 +174,7 @@ async def test_sensor_events(hass: HomeAssistant, stub_core: type[StubCore], fre
     # reported without change, and with a changed attribute; both also within the same millisecond
     hass.states.async_set("binary_sensor.window", "on")
     hass.states.async_set("binary_sensor.window", "on", {"battery": 5})
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.values("binary_sensor.window") == [True, True, True]
     assert core.changes("binary_sensor.window") == [True]
 
@@ -181,15 +182,15 @@ async def test_sensor_events(hass: HomeAssistant, stub_core: type[StubCore], fre
     for value in ("unavailable", "unknown"):
         hass.states.async_set("binary_sensor.window", value)
     hass.states.async_remove("binary_sensor.window")
-    await hass.async_block_till_done()
+    await settle(hass)
     assert len(core.events) == 3
     assert (await host.get_foreign_state("binary_sensor.window")).lc == state.lc
 
     hass.states.async_set("binary_sensor.window", "on")
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes("binary_sensor.window") == [True]
     hass.states.async_set("binary_sensor.window", "off")
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes("binary_sensor.window") == [True, False]
     await hass.config_entries.async_unload(entry.entry_id)
 
@@ -206,7 +207,7 @@ async def test_unknown_ids(hass: HomeAssistant, loaded: MockConfigEntry) -> None
     await host.set_foreign_state("", 5)
     # an entity that is read without a subscription follows its state, but has no events
     hass.states.async_set("sensor.nothing", "5")
-    await hass.async_block_till_done()
+    await settle(hass)
     assert (await host.get_foreign_state("sensor.nothing")).val == 5
     assert StubCore.instances[0].events == []
 
@@ -224,7 +225,7 @@ async def test_drive(hass: HomeAssistant, loaded: MockConfigEntry, freezer: Froz
     await host.set_foreign_state(COVER, "30")
     state = await host.get_foreign_state(COVER)
     assert (state.val, state.ack, state.lc) == (30, False, host.now_ms())
-    await hass.async_block_till_done()
+    await settle(hass)
     assert calls[0].data == {"entity_id": COVER, "position": 30}
     assert core.changes(COVER) == [30]
 
@@ -232,10 +233,10 @@ async def test_drive(hass: HomeAssistant, loaded: MockConfigEntry, freezer: Froz
     cover(hass, "open", 100, force_update=True)  # not started yet
     for position in (100, 80, 50):
         cover(hass, "closing", position)
-        await hass.async_block_till_done()
+        await settle(hass)
         assert (await host.get_foreign_state(COVER)).val == 30
     cover(hass, "open", 30)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.values(COVER) == [30, 30]
     assert core.changes(COVER) == [30]
     assert (await host.get_foreign_state(COVER)).ack is True
@@ -244,10 +245,10 @@ async def test_drive(hass: HomeAssistant, loaded: MockConfigEntry, freezer: Froz
     freezer.tick(1)
     cover(hass, "opening", 31)
     cover(hass, "opening", 60)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert (await host.get_foreign_state(COVER)).val == 30
     cover(hass, "open", 70)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [30, 70]
 
 
@@ -261,9 +262,9 @@ async def test_drive_stops_elsewhere(
     await host.set_foreign_state(COVER, 0)
     cover(hass, "closing", 90)
     cover(hass, "open", 4)
-    await hass.async_block_till_done()
+    await settle(hass)
     cover(hass, "closed", 0)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [0]
 
     await host.set_foreign_state(COVER, 100)
@@ -288,7 +289,7 @@ async def test_drive_reverses(hass: HomeAssistant, loaded: MockConfigEntry) -> N
     cover(hass, "open", 48)
     cover(hass, "opening", 49)
     cover(hass, "open", 100)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [0, 100]
     assert core.values(COVER) == [0, 100, 100]
 
@@ -305,7 +306,7 @@ async def test_drive_without_moving_states(
         cover(hass, "open", position)
         await pass_time(hass, freezer, REPORT_SETTLE / 2)
     cover(hass, "open", 20)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [20]
 
     await host.set_foreign_state(COVER, 80)
@@ -336,11 +337,11 @@ async def test_cover_keeps_moving(hass: HomeAssistant, loaded: MockConfigEntry, 
     await pass_time(hass, freezer, MOVING_TIMEOUT + 1)
     assert core.changes(COVER) == [90]
     cover(hass, "closing", 80)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [90, 80]
     cover(hass, "open", 80)
     cover(hass, "opening", 85)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [90, 80]
 
 
@@ -357,27 +358,27 @@ async def test_cover_without_position(hass: HomeAssistant, stub_core: type[StubC
     await host.set_foreign_state(COVER, 30)
     cover(hass, "closing", features=3)
     cover(hass, "closed", features=3)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert (len(opened), len(closed)) == (0, 1)
     assert core.changes(COVER) == [30]
     assert core.values(COVER) == [30, 30]
 
     # also not after a restart
     assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
+    await settle(hass)
     core = stub_core.instances[-1]
     host = entry.runtime_data
     assert (await host.get_foreign_state(COVER)).val == 30
     assert core.events == []
 
     cover(hass, "open", features=3)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [100]
     cover(hass, "closed", features=3)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.changes(COVER) == [100, 0]
     await host.set_foreign_state(COVER, 70)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert len(opened) == 1
     await hass.config_entries.async_unload(entry.entry_id)
 
@@ -390,10 +391,10 @@ async def test_drive_number(hass: HomeAssistant, stub_core: type[StubCore], doma
     hass.states.async_set(entity_id, "0.0")
     entry = await setup(hass, make_entry(shutter(entity=entity_id)))
     await entry.runtime_data.set_foreign_state(entity_id, 55)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert calls[0].data == {"entity_id": entity_id, "value": 55}
     hass.states.async_set(entity_id, "55.0")
-    await hass.async_block_till_done()
+    await settle(hass)
     assert stub_core.instances[0].changes(entity_id) == [55]
     await hass.config_entries.async_unload(entry.entry_id)
 
@@ -405,7 +406,7 @@ async def test_drive_errors(
     async_mock_service(hass, "cover", "set_cover_position", raise_exception=HomeAssistantError("motor broken"))
     host: HassHost = loaded.runtime_data
     await host.set_foreign_state(COVER, 10)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert "motor broken" in caplog.text
     await host.set_foreign_state("cover.missing", 10)
     assert "cover.missing does not exist" in caplog.text
@@ -486,18 +487,18 @@ async def test_jobs(hass: HomeAssistant, loaded: MockConfigEntry, freezer: Froze
 
     freezer.move_to(now + timedelta(minutes=20))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert calls == ["replaced"]
     assert host.next_run("replaces").hour == 5
     for day in range(2):
         freezer.move_to(now + timedelta(days=day, minutes=30))
         async_fire_time_changed(hass)
-        await hass.async_block_till_done()
+        await settle(hass)
     assert calls.count("12:30") == 2
     host.cancel_job("job")
     freezer.move_to(now + timedelta(days=2, minutes=30))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert calls.count("12:30") == 2
 
 
@@ -543,7 +544,7 @@ async def test_persistence(hass: HomeAssistant, stub_core: type[StubCore], hass_
     await host.set_state("shutters.autoUp.Kitchen", False, True)
     await host.create_state_object("shutters.autoUp.Kitchen", {"type": "boolean"})
     cover(hass, "open", 60)
-    await hass.async_block_till_done()
+    await settle(hass)
     before = await host.get_foreign_state(COVER)
     assert await hass.config_entries.async_unload(entry.entry_id)
     data = hass_storage[storage_key(entry.entry_id)]["data"]
@@ -552,7 +553,7 @@ async def test_persistence(hass: HomeAssistant, stub_core: type[StubCore], hass_
 
     hass.states.async_set("binary_sensor.window", "on")
     assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await settle(hass)
     host = entry.runtime_data
     core = stub_core.instances[-1]
     assert (await host.get_state("shutters.autoUp.Kitchen")).val is False
@@ -588,13 +589,13 @@ async def test_start_and_stop_of_home_assistant(
     cover(hass, "open", 55)
     hass.set_state(CoreState.running)
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
-    await hass.async_block_till_done()
+    await settle(hass)
     core = stub_core.instances[0]
     assert entry.runtime_data.running
     assert (await entry.runtime_data.get_foreign_state(COVER)).val == 55
 
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert core.unloaded
     assert hass_storage[storage_key(entry.entry_id)]["data"]["foreign"][COVER]["val"] == 55
     core.unloaded = False
@@ -608,7 +609,7 @@ async def test_update_config(hass: HomeAssistant, loaded: MockConfigEntry) -> No
     row = {**host.config["events"][0], "lightValueUp": "7"}
     assert row["currentAction"] == "none"
     await host.update_config({"events": [row]})
-    await hass.async_block_till_done()
+    await settle(hass)
     assert loaded.options["events"][0]["lightValueUp"] == "7"
     assert "currentAction" not in loaded.options["events"][0]
     assert loaded.options["shutterStateRound"] == 1

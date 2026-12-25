@@ -27,6 +27,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import CONF_PUBLIC_HOLIDAY_INVERT, CONF_PUBLIC_HOLIDAY_SOURCE, CONF_PUBLIC_HOLIDAYS, DOMAIN, NAME
+from .core.js import norm
 from .settings import stored_config
 
 HOLIDAY_SCHEMA = {
@@ -37,8 +38,10 @@ HOLIDAY_SCHEMA = {
 }
 
 
-def _number(minimum: float, maximum: float, step: float | str = 1, unit: str | None = None) -> NumberSelector:
-    config = NumberSelectorConfig(min=minimum, max=maximum, step=step, mode=NumberSelectorMode.BOX)
+def _number(minimum: float, maximum: float | None, step: float | str = 1, unit: str | None = None) -> NumberSelector:
+    config = NumberSelectorConfig(min=minimum, step=step, mode=NumberSelectorMode.BOX)
+    if maximum is not None:
+        config["max"] = maximum
     if unit is not None:
         config["unit_of_measurement"] = unit
     return NumberSelector(config)
@@ -52,8 +55,9 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Required("satIsWeek"): BooleanSelector(),
         vol.Required("blockManuMode"): BooleanSelector(),
         vol.Required("currentShutterState"): BooleanSelector(),
-        vol.Required("currentShutterStateTime"): _number(0, 600, 1, "s"),
-        vol.Required("shutterStateRound"): _number(1, 50, 1, "%"),
+        # no upper limit, a value stored by the sidebar panel must never be refused
+        vol.Required("currentShutterStateTime"): _number(0, None, "any", "s"),
+        vol.Required("shutterStateRound"): _number(0.1, None, "any", "%"),
     }
 )
 
@@ -96,7 +100,7 @@ class ShuttercontrolOptionsFlow(OptionsFlowWithReload):
         options = stored_config(self.config_entry.options)
         if user_input is not None:
             for key in ("currentShutterStateTime", "shutterStateRound"):
-                user_input[key] = int(user_input[key])
+                user_input[key] = norm(user_input[key])
             coordinates = {key: user_input.get(key, "") for key in ("latitude", "longitude")}
             return self.async_create_entry(data=_apply(options, {**user_input, **coordinates}))
 

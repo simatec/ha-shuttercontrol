@@ -94,8 +94,9 @@ export function createField(ctx, field, model) {
     });
 
     function sync() {
-        const current = model.get()[field.attr];
-        let check = checkField(field, current);
+        const data = model.get();
+        const current = data[field.attr];
+        let check = checkField(field, current, data);
         if (input.validity.badInput) {
             check = { key: 'Invalid number', blocking: true };
         }

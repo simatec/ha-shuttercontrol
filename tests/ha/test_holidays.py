@@ -15,7 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .conftest import StubCore, make_entry, setup, shutter
+from .conftest import StubCore, make_entry, settle, setup, shutter
 
 CALENDAR = "calendar.holidays"
 TODAY = f"{CALENDAR}.heute.boolean"
@@ -70,7 +70,7 @@ async def test_calendar(
     for day, values in expected.items():
         noon.move_to(midnight + timedelta(days=day - 1, seconds=1))
         async_fire_time_changed(hass)
-        await hass.async_block_till_done(wait_background_tasks=True)
+        await settle(hass, wait_background_tasks=True)
         assert (await value(host, TODAY), await value(host, TOMORROW)) == values
     assert core.changes(TODAY) == [True, False]
     assert core.changes(TOMORROW) == [False]
@@ -79,11 +79,11 @@ async def test_calendar(
     start = dt_util.now().replace(hour=8)
     calendar.events.append((start.isoformat(), (start + timedelta(hours=1)).isoformat()))
     hass.states.async_set(CALENDAR, "off", {"message": "new"})
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await settle(hass, wait_background_tasks=True)
     assert await value(host, TODAY) is True
     calendar.fails = True
     hass.states.async_set(CALENDAR, "on", {"message": "newer"})
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await settle(hass, wait_background_tasks=True)
     assert await value(host, TODAY) is True
     assert await value(host, TOMORROW) is False
     assert "offline" in caplog.text
@@ -107,7 +107,7 @@ async def test_workday_sensor(hass: HomeAssistant, stub_core: type[StubCore], no
     assert await value(host, f"{entity.entity_id}.morgen.boolean") is True
     assert dates == ["2026-12-25"]
     hass.states.async_set(entity.entity_id, "off")
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await settle(hass, wait_background_tasks=True)
     assert await value(host, f"{entity.entity_id}.heute.boolean") is True
     await hass.config_entries.async_unload(entry.entry_id)
 
@@ -132,7 +132,7 @@ async def test_plain_sensors(hass: HomeAssistant, stub_core: type[StubCore]) -> 
     assert await value(host, "binary_sensor.school.info.today") is False
     assert await value(host, "binary_sensor.school.info.tomorrow") is True
     hass.states.async_set("binary_sensor.school_tomorrow", "off")
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await settle(hass, wait_background_tasks=True)
     assert stub_core.instances[0].changes("binary_sensor.school.info.tomorrow") == [False]
     await hass.config_entries.async_unload(entry.entry_id)
 

@@ -12,8 +12,20 @@ permissions:
 
 jobs:
   tests:
-    name: Ruff and pytest
+    name: Ruff and pytest (Home Assistant ${{ matrix.homeassistant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - homeassistant: latest
+            python: "3.14"
+            packages: ""
+          # the oldest supported version, see hacs.json
+          - homeassistant: 2025.9.0
+            python: "3.13"
+            # pycares: newer versions do not work with the aiodns of this version
+            packages: pytest-homeassistant-custom-component==0.13.277 pycares==4.11.0
     steps:
       - name: 🛍️ Checkout the repo
         uses: actions/checkout@v7
@@ -21,18 +33,38 @@ jobs:
       - name: 🐍 Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: requirements_test.txt
 
       - name: 📦 Install requirements
-        run: pip install -r requirements_test.txt
+        run: pip install -r requirements_test.txt ${{ matrix.packages }}
 
       - name: 🧹 Ruff
         run: ruff check .
 
       - name: 🧪 Pytest
         run: pytest
+
+  frontend:
+    name: Sidebar panel
+    runs-on: ubuntu-latest
+    steps:
+      - name: 🛍️ Checkout the repo
+        uses: actions/checkout@v7
+
+      - name: 🟢 Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 📦 Install Playwright
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+
+      - name: 🧪 Test the panel
+        run: node tests/frontend/test_panel.cjs
 
   hassfest:
     name: Hassfest

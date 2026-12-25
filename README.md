@@ -80,6 +80,16 @@ Everything else is configured in the sidebar under **ShutterControl** (administr
 
 The meaning of all settings is described in the [documentation of the adapter](https://github.com/simatec/ioBroker.shuttercontrol/blob/master/docs/en/shuttercontrol.md) ([German](https://github.com/simatec/ioBroker.shuttercontrol/blob/master/docs/de/shuttercontrol.md)).
 
+### Export and import
+
+The menu of the page (three dots) has the entries **Export configuration** and **Import configuration**. The export is a JSON file with the complete configuration, e.g. as a backup or for another Home Assistant.
+
+The export of an ioBroker instance of Shuttercontrol can be imported as well:
+
+1. Select the file or paste the JSON. It replaces the configuration shown in the sidebar, nothing is saved yet
+2. The object IDs of ioBroker (e.g. `hm-rpc.0.ABC.LEVEL`) do not exist in Home Assistant. Select the matching entity for every marked field: shutters, window contacts, sensors, alarms and holidays
+3. Click **Save**. The configuration cannot be saved as long as object IDs are left
+
 ### Changing general settings
 
 A few general settings (holidays, coordinates, rounding and check of the position) are also available under **Settings** → **Devices & Services** → **ShutterControl** → **Configure** (gear icon). They are the same settings as in the sidebar.
@@ -92,7 +102,7 @@ The logic is the same as in ioBroker. Where the adapter uses data points, you se
 
 | Setting | Entity in Home Assistant |
 |------|-------------|
-| **Shutter** | `cover`, `number` or `input_number`. The level is the position: 100 = open, 0 = closed |
+| **Shutter** | `cover`, `number` or `input_number`. The level is the position: 100 = open, 0 = closed. The levels of a `cover` are 0-100. For `number` and `input_number` every level from 0 is possible, e.g. for actuators with 0-255 |
 | **Window contact** | Any entity. `on` is `true` and `off` is `false`: a `binary_sensor` of a window is `true` when the window is **open**. Numbers are compared as numbers, other texts (e.g. `tilted`) as they are |
 | **Alarms, holiday and automatic triggers** | Any entity with `on`/`off`, e.g. `binary_sensor` or `input_boolean` |
 | **Temperature, brightness** | Any entity with a number as its state |
@@ -102,7 +112,8 @@ The logic is the same as in ioBroker. Where the adapter uses data points, you se
 
 - **Closed state of a window contact:** the setting *trigger state* is the value of the **closed** window. For a `binary_sensor` this is `false`.
 - **Tomorrow:** the times for closing on the evening before a holiday need the information about the next day. A calendar and the Workday integration provide it. For other entities a second entity for tomorrow can be selected.
-- **Moving covers:** while a cover is `opening` or `closing`, its positions are ignored until it stops (at the latest after 180 seconds). So the drives of the automation are not mistaken for manual drives.
+- **Moving covers:** while a cover is `opening` or `closing`, its positions are ignored until it stops (at the latest after 180 seconds). So the drives of the automation are not mistaken for manual drives. This also works when Home Assistant is restarted during a drive.
+- **Slow covers:** a cover that reports its new position later than 180 seconds after the command is set to manual mode (`Manu_Mode`). This also happens when a cover does not report `opening`/`closing` and stays at the same intermediate position for more than 10 seconds.
 - **Covers without a position:** they only know open and closed. They are driven to the nearest end, e.g. to closed for a sun protection height of 30 %.
 - **Unavailable entities** keep their last value. After a restart only values that have really changed cause a reaction.
 
@@ -133,7 +144,7 @@ Every shutter is a device of its own:
 | Automatic up / Automatic down | `switch` | Allows the automatic drives of this shutter |
 | Automatic sun protection | `switch` | Allows the sun protection of this shutter |
 | Last automatic action | `sensor` | e.g. `up`, `down`, `sunProtect`, `triggered`, `Manu_Mode`, `none` |
-| Position set by the automation | `sensor` | Level in % |
+| Current position | `sensor` | Level in % |
 
 ---
 

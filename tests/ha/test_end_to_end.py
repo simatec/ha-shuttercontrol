@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.util import dt as dt_util
 
-from .conftest import make_entry, setup, shutter
+from .conftest import make_entry, settle, setup, shutter
 
 COVER = "cover.kitchen"
 WINDOW = "binary_sensor.window"
@@ -57,7 +57,7 @@ async def run_for(hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: 
     for _ in range(0, seconds, step):
         freezer.tick(step)
         async_fire_time_changed(hass)
-        await hass.async_block_till_done()
+        await settle(hass)
 
 
 def value(entry: MockConfigEntry, state_id: str) -> Any:
@@ -268,6 +268,63 @@ async def test_christmas_period(hass: HomeAssistant, freezer: FrozenDateTimeFact
     await run_for(hass, freezer, 2)
     freezer.tick(timedelta(days=1))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await settle(hass)
     assert hass.states.get("switch.shuttercontrol_christmas_mode").state == "off"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("position", [100, 60], ids=["old position", "intermediate position"])
+@pytest.mark.parametrize("wait", [2, 60])
+@pytest.mark.parametrize("unavailable", [False, True])
+async def test_restart_during_a_drive(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, position: int, wait: int, unavailable: bool
+) -> None:
+    """A restart between the command and the final position does not end in the manual mode."""
+    cover = SimulatedCover(hass)
+    cover.move = lambda target: None  # type: ignore[method-assign]
+    entry = await setup(hass, make_entry(shutter(typeUp="living", typeDown="living")))
+    await run_for(hass, freezer, 12)
+    entry.runtime_data.async_user_command("control.closeLiving", True)
+    await run_for(hass, freezer, 1)
+    assert cover.commands == [0]
+    if position != 100:
+        cover.position = position
+        cover.report("open")
+    if unavailable:
+        hass.states.async_set(COVER, "unavailable")
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await run_for(hass, freezer, 1)
+    cover.report("open")
+    await run_for(hass, freezer, wait)
+    assert value(entry, "shutters.autoState.Kitchen") == "down"
+    cover.position = 0
+    cover.report("closed")
+    await run_for(hass, freezer, 20)
+    assert value(entry, "shutters.autoState.Kitchen") == "down"
+    assert value(entry, "shutters.autoLevel.Kitchen") == 0
+    state = await entry.runtime_data.get_foreign_state(COVER)
+    assert (state.val, state.ack) == (0, True)
+
+    # the drive is finished: the next change is a manual one
+    cover.position = 45
+    cover.report("open")
+    await run_for(hass, freezer, 20)
+    assert value(entry, "shutters.autoState.Kitchen") == "Manu_Mode"
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_restart_and_the_cover_never_arrives(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """The time limit of the drive goes on after a restart, then the reported position counts."""
+    cover = SimulatedCover(hass)
+    cover.move = lambda target: None  # type: ignore[method-assign]
+    entry = await setup(hass, make_entry(shutter(typeUp="living", typeDown="living")))
+    await run_for(hass, freezer, 12)
+    entry.runtime_data.async_user_command("control.closeLiving", True)
+    await run_for(hass, freezer, 100, 10)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await run_for(hass, freezer, 60, 10)
+    assert (await entry.runtime_data.get_foreign_state(COVER)).val == 0
+    await run_for(hass, freezer, 40, 10)
+    assert (await entry.runtime_data.get_foreign_state(COVER)).val == 100
     await hass.config_entries.async_unload(entry.entry_id)

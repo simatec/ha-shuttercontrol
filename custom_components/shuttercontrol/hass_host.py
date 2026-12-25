@@ -85,6 +85,10 @@ class _Drive:
             self.timer = None
 
 
+# previous level of a drive that was continued after a restart, until the entity reports for the first time
+_UNKNOWN = object()
+
+
 def _same(left: Any, right: Any) -> bool:
     return left is right or strict_eq(left, right)
 
@@ -471,6 +475,18 @@ class HassHost(Host):
 
         self._tracked[entity_id] = unsub
 
+        cached = self._foreign.get(entity_id)
+        age = 0 if cached is None else (self.now_ms() - cached.ts) / 1000
+        pending = cached is not None and not cached.ack
+        if pending and 0 <= age < MOVING_TIMEOUT:
+            # restarted between a command and the end of the drive: go on waiting for the requested level
+            self._drives[entity_id] = _Drive(
+                previous=_UNKNOWN,
+                target=cached.val,
+                commanded=True,
+                deadline=self.hass.loop.time() + MOVING_TIMEOUT - age,
+            )
+
         state = self.hass.states.get(entity_id)
         if state is None or (value := state_value(state)) is None:
             return
@@ -486,10 +502,8 @@ class HassHost(Host):
                 FROM_HASS,
             )
             self._schedule_save(SAVE_DELAY_FOREIGN)
-        elif not _same(self._foreign[entity_id].val, self._unalias(entity_id, value)):
-            # changed while the integration was not running
-            self._report(state)
-        elif is_moving(state):
+        elif pending or is_moving(state) or not _same(cached.val, self._unalias(entity_id, value)):
+            # changed while the integration was not running, or the result of a drive is still open
             self._report(state)
 
     @callback
@@ -523,6 +537,8 @@ class HassHost(Host):
             self._finish_drive(entity_id, value)
             return
         value = self._unalias(entity_id, value)
+        if drive.previous is _UNKNOWN:
+            drive.previous = value
         if _same(value, drive.target):
             self._finish_drive(entity_id, value)
         elif not drive.moved and self.hass.loop.time() >= drive.deadline:

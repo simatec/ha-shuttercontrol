@@ -63,7 +63,7 @@ def test_conversion() -> None:
         ({"astroDelayUp": "abc"}, "astroDelayUp"),
         ({"astroDelayUp": None}, "astroDelayUp"),
         ({"shutterStateRound": 0}, "shutterStateRound"),
-        ({"alarmFrostLevel": 101}, "alarmFrostLevel"),
+        ({"alarmFrostLevel": -1}, "alarmFrostLevel"),
         ({"satIsWeek": "maybe"}, "satIsWeek"),
         ({"SummerStart": "1.3"}, "SummerStart"),
         ({"XMasEnd": "06.13."}, "XMasEnd"),
@@ -79,6 +79,7 @@ def test_conversion() -> None:
         ({"events": [shutter(triggerID="nothing")]}, "triggerID"),
         ({"events": [shutter(heightUp="x")]}, "heightUp"),
         ({"events": [shutter(heightUp="120")]}, "heightUp"),
+        ({"events": [shutter(entity="number.a", heightUp="-1")]}, "heightUp"),
         ({"events": [shutter(LateDown="x")]}, "LateDown"),
     ],
 )
@@ -86,6 +87,15 @@ def test_invalid(changes: dict[str, Any], message: str) -> None:
     """Problems are named."""
     with pytest.raises(InvalidConfig, match=message):
         validate_config({**DEFAULT_CONFIG, **changes})
+
+
+def test_levels_of_number_entities() -> None:
+    """Only covers are limited to 100, number entities may work with 0-255."""
+    for entity in ("number.a", "input_number.a"):
+        row = shutter(entity=entity, heightUp="255", heightDownSun="128.5")
+        config = validate_config({"alarmFrostLevel": 255, "alarmWind1Level": "200", "events": [row]})
+        assert config["events"][0]["heightUp"] == "255"
+        assert config["alarmFrostLevel"] == 255
 
 
 def test_all_problems_are_reported() -> None:

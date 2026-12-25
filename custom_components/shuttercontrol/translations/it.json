@@ -1,4 +1,51 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configura ShutterControl",
+        "description": "ShutterControl muove le tapparelle in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nTapparelle, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **ShutterControl**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
+        "data": {
+          "publicHolInstance": "Giorni festivi",
+          "publicHolInvert": "L'entità è un sensore di giorno lavorativo"
+        },
+        "data_description": {
+          "publicHolInstance": "Un calendario con i giorni festivi o un sensore binario acceso nei giorni festivi. In questi giorni valgono gli orari del fine settimana.",
+          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Workday (acceso = giorno lavorativo)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl è già configurato",
+      "single_instance_allowed": "ShutterControl è già configurato. È possibile una sola istanza."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Impostazioni generali di ShutterControl",
+        "description": "Qui si modificano solo alcune impostazioni generali. Tapparelle, orari, protezione solare, allarmi e tutte le altre impostazioni si trovano nella barra laterale, in **ShutterControl**.",
+        "data": {
+          "publicHolInstance": "Giorni festivi",
+          "publicHolInvert": "L'entità è un sensore di giorno lavorativo",
+          "latitude": "Latitudine",
+          "longitude": "Longitudine",
+          "satIsWeek": "Il sabato è un giorno lavorativo",
+          "blockManuMode": "Mantieni la modalità automatica dopo un movimento manuale verso una posizione configurata",
+          "currentShutterState": "Controlla la posizione dopo un movimento",
+          "currentShutterStateTime": "Tempo di attesa prima del controllo della posizione",
+          "shutterStateRound": "Arrotonda le posizioni a"
+        },
+        "data_description": {
+          "publicHolInstance": "Un calendario con i giorni festivi o un sensore binario acceso nei giorni festivi",
+          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Workday (acceso = giorno lavorativo)",
+          "latitude": "Lasciare vuoto per usare la posizione di Home Assistant",
+          "longitude": "Lasciare vuoto per usare la posizione di Home Assistant",
+          "currentShutterStateTime": "Deve essere maggiore del tempo che la tapparella più lenta impiega per una corsa completa",
+          "shutterStateRound": "Compensa le tapparelle che non si fermano esattamente nella posizione richiesta"
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "xmas": {
@@ -51,7 +98,7 @@
         "name": "Ultima azione automatica"
       },
       "auto_level": {
-        "name": "Posizione impostata dall'automazione"
+        "name": "Posizione attuale"
       },
       "up_time_sleep": {
         "name": "Orario di salita zona notte"

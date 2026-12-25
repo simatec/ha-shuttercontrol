@@ -348,7 +348,7 @@ tests['settings: checks prevent saving'] = async open => {
     await attempt('XMasEnd', '45.01.', 'Format: TT.MM.');
     await attempt('lightsensorDownTime', '', 'Format: HH:MM');
     await attempt('astroDelayUp', '', 'Ungültige Zahl');
-    await attempt('alarmRainLevel', '120', 'Erlaubtes Maximum: 100');
+    await attempt('alarmRainLevel', '-1', 'Erlaubtes Minimum: 0');
     await attempt('noGoTime', '-1', 'Erlaubtes Minimum: 0');
     await attempt('latitude', '95', 'Ungültiger Wert');
     await attempt('alarmRain', 'hm-rpc.0.X.STATE', 'Das ist keine gültige Entitäts-ID');
@@ -516,7 +516,7 @@ tests['dialog: visibility, hints, limits, cancel'] = async open => {
     assert.equal(await cell(page, 'elevation').locator('.help').innerText(), 'Empfohlenes Minimum: -50');
     const ok = dialog.locator('[data-action="ok"]');
     assert.ok(await ok.isEnabled());
-    // the backend only accepts 0..100 for levels
+    // a cover only has the positions 0..100
     await fill(cell(page, 'heightUp').locator('input'), '130');
     assert.ok(await ok.isDisabled());
     assert.equal(await dialog.locator('.tab[data-tab="main"] .badge').innerText(), '1');
@@ -533,6 +533,66 @@ tests['dialog: visibility, hints, limits, cancel'] = async open => {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('dialog').count(), 0);
     assert.equal(await page.locator('.save-bar').isVisible(), false);
+};
+
+tests['levels: above 100 only a warning, except for covers'] = async open => {
+    const LEVELS = {
+        main: ['heightUp', 'heightDown', 'triggerDrive', 'triggerDriveTildet'],
+        sun: ['heightDownSun'],
+        extra: ['XmasLevel', 'betweenPositionLevel'],
+    };
+    const changes = { useXmasLevel: true, betweenPosition: true };
+    const events = [
+        shutter('Cover', 'cover.kitchen', changes),
+        shutter('Number', 'number.blind', changes),
+        shutter('Input', 'input_number.dachfenster', changes),
+    ];
+    const page = await open({ language: 'de', config: makeConfig({ events }) });
+    await goto(page, 'shutters');
+    const ok = page.locator('dialog [data-action="ok"]');
+    for (const [index, isCover] of [true, false, false].entries()) {
+        await page.locator('li.config-row').nth(index).locator('[data-action="edit"]').click();
+        for (const [tab, attrs] of Object.entries(LEVELS)) {
+            await page.locator(`dialog .tab[data-tab="${tab}"]`).click();
+            for (const attr of attrs) {
+                const input = cell(page, attr).locator('input');
+                const help = cell(page, attr).locator('.help');
+                await fill(input, '-1');
+                assert.equal(await help.innerText(), 'Erlaubtes Minimum: 0', attr);
+                assert.ok(await ok.isDisabled(), attr);
+                await fill(input, '255');
+                assert.equal(await help.innerText(), `${isCover ? 'Erlaubtes' : 'Empfohlenes'} Maximum: 100`, attr);
+                assert.equal(await ok.isDisabled(), isCover, attr);
+                if (isCover) {
+                    await fill(input, '100');
+                    assert.ok(await ok.isEnabled(), attr);
+                }
+            }
+        }
+        await ok.click();
+    }
+    await openSettings(page, 'extra');
+    const alarms = ['Wind1', 'Wind2', 'Rain', 'Frost', 'Fire'].map(name => `alarm${name}Level`);
+    for (const attr of alarms) {
+        await fill(cell(page, attr).locator('input'), '255');
+        assert.equal(await cell(page, attr).locator('.help').innerText(), 'Empfohlenes Maximum: 100');
+    }
+    const saved = await save(page);
+    assert.ok(alarms.every(attr => saved[attr] === 255));
+    for (const [index, value] of ['100', '255', '255'].entries()) {
+        for (const attr of Object.values(LEVELS).flat()) {
+            assert.strictEqual(saved.events[index][attr], value, `${index} ${attr}`);
+        }
+    }
+
+    // the same values are not allowed any more when a cover is selected
+    await goto(page, 'shutters');
+    const entity = page.locator('li.config-row').nth(1).locator('.entity-field input, [data-attr="name"] input').first();
+    await fill(entity, 'cover.bedroom');
+    const count = (await calls(page, 'shuttercontrol/config/save')).length;
+    await action(page, 'save').click();
+    await page.locator('dialog [data-attr="heightUp"]').waitFor();
+    assert.equal((await calls(page, 'shuttercontrol/config/save')).length, count);
 };
 
 tests['dialog: contact values from the sensor and free text'] = async open => {
