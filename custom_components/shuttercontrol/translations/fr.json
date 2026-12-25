@@ -1,0 +1,123 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Période de Noël active"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Fermer tous les volets"
+      },
+      "open_all": {
+        "name": "Ouvrir tous les volets"
+      },
+      "close_living": {
+        "name": "Fermer les volets de la zone de séjour"
+      },
+      "open_living": {
+        "name": "Ouvrir les volets de la zone de séjour"
+      },
+      "close_sleep": {
+        "name": "Fermer les volets de la zone nuit"
+      },
+      "open_sleep": {
+        "name": "Ouvrir les volets de la zone nuit"
+      },
+      "close_children": {
+        "name": "Fermer les volets de la zone enfants"
+      },
+      "open_children": {
+        "name": "Ouvrir les volets de la zone enfants"
+      },
+      "sun_protect": {
+        "name": "Protection solaire pour tous les volets"
+      },
+      "sun_protect_sleep": {
+        "name": "Protection solaire zone nuit"
+      },
+      "sun_protect_living": {
+        "name": "Protection solaire zone de séjour"
+      },
+      "sun_protect_children": {
+        "name": "Protection solaire zone enfants"
+      },
+      "auto_all": {
+        "name": "Mettre tous les volets en mode automatique"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Dernière action automatique"
+      },
+      "auto_level": {
+        "name": "Position définie par l'automatisme"
+      },
+      "up_time_sleep": {
+        "name": "Heure de montée zone nuit"
+      },
+      "up_time_children": {
+        "name": "Heure de montée zone enfants"
+      },
+      "up_time_living": {
+        "name": "Heure de montée zone de séjour"
+      },
+      "down_time_sleep": {
+        "name": "Heure de descente zone nuit"
+      },
+      "down_time_children": {
+        "name": "Heure de descente zone enfants"
+      },
+      "down_time_living": {
+        "name": "Heure de descente zone de séjour"
+      },
+      "sunrise": {
+        "name": "Lever du soleil"
+      },
+      "sunset": {
+        "name": "Coucher du soleil"
+      },
+      "golden_hour": {
+        "name": "Heure dorée"
+      },
+      "golden_hour_end": {
+        "name": "Fin de l'heure dorée"
+      },
+      "elevation": {
+        "name": "Élévation actuelle du soleil"
+      },
+      "azimut": {
+        "name": "Azimut actuel du soleil"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Montée automatique"
+      },
+      "auto_down": {
+        "name": "Descente automatique"
+      },
+      "auto_sun": {
+        "name": "Protection solaire automatique"
+      },
+      "holiday": {
+        "name": "Jour férié / vacances"
+      },
+      "schoolfree": {
+        "name": "Vacances scolaires"
+      },
+      "xmas": {
+        "name": "Mode Noël"
+      },
+      "auto_living": {
+        "name": "Mode automatique zone de séjour"
+      },
+      "auto_sleep": {
+        "name": "Mode automatique zone nuit"
+      },
+      "auto_children": {
+        "name": "Mode automatique zone enfants"
+      }
+    }
+  }
+}

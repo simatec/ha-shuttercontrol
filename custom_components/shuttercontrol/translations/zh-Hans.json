@@ -1,0 +1,123 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "圣诞期间已激活"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "关闭所有卷帘"
+      },
+      "open_all": {
+        "name": "打开所有卷帘"
+      },
+      "close_living": {
+        "name": "关闭客厅区域卷帘"
+      },
+      "open_living": {
+        "name": "打开客厅区域卷帘"
+      },
+      "close_sleep": {
+        "name": "关闭卧室区域卷帘"
+      },
+      "open_sleep": {
+        "name": "打开卧室区域卷帘"
+      },
+      "close_children": {
+        "name": "关闭儿童区域卷帘"
+      },
+      "open_children": {
+        "name": "打开儿童区域卷帘"
+      },
+      "sun_protect": {
+        "name": "所有卷帘遮阳"
+      },
+      "sun_protect_sleep": {
+        "name": "卧室区域遮阳"
+      },
+      "sun_protect_living": {
+        "name": "客厅区域遮阳"
+      },
+      "sun_protect_children": {
+        "name": "儿童区域遮阳"
+      },
+      "auto_all": {
+        "name": "所有卷帘设为自动模式"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "最后一次自动操作"
+      },
+      "auto_level": {
+        "name": "自动设置的位置"
+      },
+      "up_time_sleep": {
+        "name": "卧室区域上升时间"
+      },
+      "up_time_children": {
+        "name": "儿童区域上升时间"
+      },
+      "up_time_living": {
+        "name": "客厅区域上升时间"
+      },
+      "down_time_sleep": {
+        "name": "卧室区域下降时间"
+      },
+      "down_time_children": {
+        "name": "儿童区域下降时间"
+      },
+      "down_time_living": {
+        "name": "客厅区域下降时间"
+      },
+      "sunrise": {
+        "name": "日出"
+      },
+      "sunset": {
+        "name": "日落"
+      },
+      "golden_hour": {
+        "name": "黄金时刻"
+      },
+      "golden_hour_end": {
+        "name": "黄金时刻结束"
+      },
+      "elevation": {
+        "name": "当前太阳高度角"
+      },
+      "azimut": {
+        "name": "当前太阳方位角"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "自动上升"
+      },
+      "auto_down": {
+        "name": "自动下降"
+      },
+      "auto_sun": {
+        "name": "自动遮阳"
+      },
+      "holiday": {
+        "name": "节假日 / 假期"
+      },
+      "schoolfree": {
+        "name": "学校假期"
+      },
+      "xmas": {
+        "name": "圣诞模式"
+      },
+      "auto_living": {
+        "name": "客厅区域自动模式"
+      },
+      "auto_sleep": {
+        "name": "卧室区域自动模式"
+      },
+      "auto_children": {
+        "name": "儿童区域自动模式"
+      }
+    }
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Periodo navideño activo"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Cerrar todas las persianas"
+      },
+      "open_all": {
+        "name": "Abrir todas las persianas"
+      },
+      "close_living": {
+        "name": "Cerrar persianas de la zona de estar"
+      },
+      "open_living": {
+        "name": "Abrir persianas de la zona de estar"
+      },
+      "close_sleep": {
+        "name": "Cerrar persianas de la zona de dormir"
+      },
+      "open_sleep": {
+        "name": "Abrir persianas de la zona de dormir"
+      },
+      "close_children": {
+        "name": "Cerrar persianas de la zona infantil"
+      },
+      "open_children": {
+        "name": "Abrir persianas de la zona infantil"
+      },
+      "sun_protect": {
+        "name": "Protección solar para todas las persianas"
+      },
+      "sun_protect_sleep": {
+        "name": "Protección solar zona de dormir"
+      },
+      "sun_protect_living": {
+        "name": "Protección solar zona de estar"
+      },
+      "sun_protect_children": {
+        "name": "Protección solar zona infantil"
+      },
+      "auto_all": {
+        "name": "Poner todas las persianas en modo automático"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Última acción automática"
+      },
+      "auto_level": {
+        "name": "Posición fijada por la automatización"
+      },
+      "up_time_sleep": {
+        "name": "Hora de subida zona de dormir"
+      },
+      "up_time_children": {
+        "name": "Hora de subida zona infantil"
+      },
+      "up_time_living": {
+        "name": "Hora de subida zona de estar"
+      },
+      "down_time_sleep": {
+        "name": "Hora de bajada zona de dormir"
+      },
+      "down_time_children": {
+        "name": "Hora de bajada zona infantil"
+      },
+      "down_time_living": {
+        "name": "Hora de bajada zona de estar"
+      },
+      "sunrise": {
+        "name": "Amanecer"
+      },
+      "sunset": {
+        "name": "Atardecer"
+      },
+      "golden_hour": {
+        "name": "Hora dorada"
+      },
+      "golden_hour_end": {
+        "name": "Fin de la hora dorada"
+      },
+      "elevation": {
+        "name": "Elevación solar actual"
+      },
+      "azimut": {
+        "name": "Azimut solar actual"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Subida automática"
+      },
+      "auto_down": {
+        "name": "Bajada automática"
+      },
+      "auto_sun": {
+        "name": "Protección solar automática"
+      },
+      "holiday": {
+        "name": "Festivo / vacaciones"
+      },
+      "schoolfree": {
+        "name": "Vacaciones escolares"
+      },
+      "xmas": {
+        "name": "Modo Navidad"
+      },
+      "auto_living": {
+        "name": "Modo automático zona de estar"
+      },
+      "auto_sleep": {
+        "name": "Modo automático zona de dormir"
+      },
+      "auto_children": {
+        "name": "Modo automático zona infantil"
+      }
+    }
+  }
+}

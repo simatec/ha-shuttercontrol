@@ -1,0 +1,28 @@
+{
+  "domain": "shuttercontrol",
+  "name": "ShutterControl",
+  "after_dependencies": [
+    "calendar",
+    "cover",
+    "input_number",
+    "number",
+    "workday"
+  ],
+  "codeowners": [
+    "@simatec"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/simatec/ha-shuttercontrol",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/simatec/ha-shuttercontrol/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

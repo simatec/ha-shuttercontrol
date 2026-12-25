@@ -1,0 +1,123 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Kerstperiode actief"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Alle rolluiken sluiten"
+      },
+      "open_all": {
+        "name": "Alle rolluiken openen"
+      },
+      "close_living": {
+        "name": "Rolluiken woongedeelte sluiten"
+      },
+      "open_living": {
+        "name": "Rolluiken woongedeelte openen"
+      },
+      "close_sleep": {
+        "name": "Rolluiken slaapgedeelte sluiten"
+      },
+      "open_sleep": {
+        "name": "Rolluiken slaapgedeelte openen"
+      },
+      "close_children": {
+        "name": "Rolluiken kindergedeelte sluiten"
+      },
+      "open_children": {
+        "name": "Rolluiken kindergedeelte openen"
+      },
+      "sun_protect": {
+        "name": "Zonwering voor alle rolluiken"
+      },
+      "sun_protect_sleep": {
+        "name": "Zonwering slaapgedeelte"
+      },
+      "sun_protect_living": {
+        "name": "Zonwering woongedeelte"
+      },
+      "sun_protect_children": {
+        "name": "Zonwering kindergedeelte"
+      },
+      "auto_all": {
+        "name": "Alle rolluiken op automatisch"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Laatste automatische actie"
+      },
+      "auto_level": {
+        "name": "Door de automatisering ingestelde positie"
+      },
+      "up_time_sleep": {
+        "name": "Tijd omhoog slaapgedeelte"
+      },
+      "up_time_children": {
+        "name": "Tijd omhoog kindergedeelte"
+      },
+      "up_time_living": {
+        "name": "Tijd omhoog woongedeelte"
+      },
+      "down_time_sleep": {
+        "name": "Tijd omlaag slaapgedeelte"
+      },
+      "down_time_children": {
+        "name": "Tijd omlaag kindergedeelte"
+      },
+      "down_time_living": {
+        "name": "Tijd omlaag woongedeelte"
+      },
+      "sunrise": {
+        "name": "Zonsopgang"
+      },
+      "sunset": {
+        "name": "Zonsondergang"
+      },
+      "golden_hour": {
+        "name": "Gouden uur"
+      },
+      "golden_hour_end": {
+        "name": "Einde gouden uur"
+      },
+      "elevation": {
+        "name": "Huidige zonnehoogte"
+      },
+      "azimut": {
+        "name": "Huidig zonneazimut"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Automatisch omhoog"
+      },
+      "auto_down": {
+        "name": "Automatisch omlaag"
+      },
+      "auto_sun": {
+        "name": "Automatische zonwering"
+      },
+      "holiday": {
+        "name": "Feestdag / vakantie"
+      },
+      "schoolfree": {
+        "name": "Schoolvakantie"
+      },
+      "xmas": {
+        "name": "Kerstmodus"
+      },
+      "auto_living": {
+        "name": "Automatische modus woongedeelte"
+      },
+      "auto_sleep": {
+        "name": "Automatische modus slaapgedeelte"
+      },
+      "auto_children": {
+        "name": "Automatische modus kindergedeelte"
+      }
+    }
+  }
+}

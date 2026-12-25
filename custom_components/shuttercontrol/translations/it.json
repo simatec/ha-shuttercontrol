@@ -1,0 +1,123 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Periodo natalizio attivo"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Chiudi tutte le tapparelle"
+      },
+      "open_all": {
+        "name": "Apri tutte le tapparelle"
+      },
+      "close_living": {
+        "name": "Chiudi le tapparelle della zona giorno"
+      },
+      "open_living": {
+        "name": "Apri le tapparelle della zona giorno"
+      },
+      "close_sleep": {
+        "name": "Chiudi le tapparelle della zona notte"
+      },
+      "open_sleep": {
+        "name": "Apri le tapparelle della zona notte"
+      },
+      "close_children": {
+        "name": "Chiudi le tapparelle della zona bambini"
+      },
+      "open_children": {
+        "name": "Apri le tapparelle della zona bambini"
+      },
+      "sun_protect": {
+        "name": "Protezione solare per tutte le tapparelle"
+      },
+      "sun_protect_sleep": {
+        "name": "Protezione solare zona notte"
+      },
+      "sun_protect_living": {
+        "name": "Protezione solare zona giorno"
+      },
+      "sun_protect_children": {
+        "name": "Protezione solare zona bambini"
+      },
+      "auto_all": {
+        "name": "Imposta tutte le tapparelle in automatico"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Ultima azione automatica"
+      },
+      "auto_level": {
+        "name": "Posizione impostata dall'automazione"
+      },
+      "up_time_sleep": {
+        "name": "Orario di salita zona notte"
+      },
+      "up_time_children": {
+        "name": "Orario di salita zona bambini"
+      },
+      "up_time_living": {
+        "name": "Orario di salita zona giorno"
+      },
+      "down_time_sleep": {
+        "name": "Orario di discesa zona notte"
+      },
+      "down_time_children": {
+        "name": "Orario di discesa zona bambini"
+      },
+      "down_time_living": {
+        "name": "Orario di discesa zona giorno"
+      },
+      "sunrise": {
+        "name": "Alba"
+      },
+      "sunset": {
+        "name": "Tramonto"
+      },
+      "golden_hour": {
+        "name": "Ora d'oro"
+      },
+      "golden_hour_end": {
+        "name": "Fine dell'ora d'oro"
+      },
+      "elevation": {
+        "name": "Elevazione solare attuale"
+      },
+      "azimut": {
+        "name": "Azimut solare attuale"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Salita automatica"
+      },
+      "auto_down": {
+        "name": "Discesa automatica"
+      },
+      "auto_sun": {
+        "name": "Protezione solare automatica"
+      },
+      "holiday": {
+        "name": "Festivo / vacanza"
+      },
+      "schoolfree": {
+        "name": "Vacanze scolastiche"
+      },
+      "xmas": {
+        "name": "Modalità Natale"
+      },
+      "auto_living": {
+        "name": "Modalità automatica zona giorno"
+      },
+      "auto_sleep": {
+        "name": "Modalità automatica zona notte"
+      },
+      "auto_children": {
+        "name": "Modalità automatica zona bambini"
+      }
+    }
+  }
+}

@@ -1,0 +1,170 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ShutterControl einrichten",
+        "description": "ShutterControl fährt deine Rollläden nach Zeit, Sonnenstand, Temperatur, Helligkeit, Fensterkontakten und Alarmen.\n\nRollläden, Zeiten und alle weiteren Einstellungen werden danach in der Seitenleiste unter **ShutterControl** konfiguriert. Die folgenden Felder sind optional und können später geändert werden.",
+        "data": {
+          "publicHolInstance": "Feiertage",
+          "publicHolInvert": "Die Entität ist ein Arbeitstag-Sensor"
+        },
+        "data_description": {
+          "publicHolInstance": "Ein Kalender mit Feiertagen oder ein Binärsensor, der an Feiertagen an ist. An diesen Tagen gelten die Zeiten des Wochenendes.",
+          "publicHolInvert": "Für den Binärsensor der Integration Werktag (Workday) einschalten (an = Arbeitstag)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl ist bereits eingerichtet",
+      "single_instance_allowed": "ShutterControl ist bereits eingerichtet. Es ist nur eine Instanz möglich."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Allgemeine Einstellungen von ShutterControl",
+        "description": "Hier werden nur einige allgemeine Einstellungen geändert. Rollläden, Zeiten, Sonnenschutz, Alarme und alle weiteren Einstellungen befinden sich in der Seitenleiste unter **ShutterControl**.",
+        "data": {
+          "publicHolInstance": "Feiertage",
+          "publicHolInvert": "Die Entität ist ein Arbeitstag-Sensor",
+          "latitude": "Breitengrad",
+          "longitude": "Längengrad",
+          "satIsWeek": "Samstag ist ein Arbeitstag",
+          "blockManuMode": "Automatik nach manueller Fahrt auf eine konfigurierte Position beibehalten",
+          "currentShutterState": "Position nach einer Fahrt prüfen",
+          "currentShutterStateTime": "Wartezeit bis zur Prüfung der Position",
+          "shutterStateRound": "Positionen runden auf"
+        },
+        "data_description": {
+          "publicHolInstance": "Ein Kalender mit Feiertagen oder ein Binärsensor, der an Feiertagen an ist",
+          "publicHolInvert": "Für den Binärsensor der Integration Werktag (Workday) einschalten (an = Arbeitstag)",
+          "latitude": "Leer lassen, um den Standort von Home Assistant zu verwenden",
+          "longitude": "Leer lassen, um den Standort von Home Assistant zu verwenden",
+          "currentShutterStateTime": "Muss länger sein als die vollständige Fahrt des langsamsten Rollladens",
+          "shutterStateRound": "Gleicht Rollläden aus, die nicht genau an der angeforderten Position anhalten"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Weihnachtszeit aktiv"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Alle Rollläden schließen"
+      },
+      "open_all": {
+        "name": "Alle Rollläden öffnen"
+      },
+      "close_living": {
+        "name": "Rollläden Wohnbereich schließen"
+      },
+      "open_living": {
+        "name": "Rollläden Wohnbereich öffnen"
+      },
+      "close_sleep": {
+        "name": "Rollläden Schlafbereich schließen"
+      },
+      "open_sleep": {
+        "name": "Rollläden Schlafbereich öffnen"
+      },
+      "close_children": {
+        "name": "Rollläden Kinderbereich schließen"
+      },
+      "open_children": {
+        "name": "Rollläden Kinderbereich öffnen"
+      },
+      "sun_protect": {
+        "name": "Sonnenschutz für alle Rollläden"
+      },
+      "sun_protect_sleep": {
+        "name": "Sonnenschutz Schlafbereich"
+      },
+      "sun_protect_living": {
+        "name": "Sonnenschutz Wohnbereich"
+      },
+      "sun_protect_children": {
+        "name": "Sonnenschutz Kinderbereich"
+      },
+      "auto_all": {
+        "name": "Alle Rollläden auf Automatik"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Letzte automatische Aktion"
+      },
+      "auto_level": {
+        "name": "Von der Automatik gesetzte Position"
+      },
+      "up_time_sleep": {
+        "name": "Hochfahrzeit Schlafbereich"
+      },
+      "up_time_children": {
+        "name": "Hochfahrzeit Kinderbereich"
+      },
+      "up_time_living": {
+        "name": "Hochfahrzeit Wohnbereich"
+      },
+      "down_time_sleep": {
+        "name": "Runterfahrzeit Schlafbereich"
+      },
+      "down_time_children": {
+        "name": "Runterfahrzeit Kinderbereich"
+      },
+      "down_time_living": {
+        "name": "Runterfahrzeit Wohnbereich"
+      },
+      "sunrise": {
+        "name": "Sonnenaufgang"
+      },
+      "sunset": {
+        "name": "Sonnenuntergang"
+      },
+      "golden_hour": {
+        "name": "Goldene Stunde"
+      },
+      "golden_hour_end": {
+        "name": "Ende goldene Stunde"
+      },
+      "elevation": {
+        "name": "Aktuelle Sonnenhöhe"
+      },
+      "azimut": {
+        "name": "Aktueller Sonnenstand (Azimut)"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Automatisch hoch"
+      },
+      "auto_down": {
+        "name": "Automatisch runter"
+      },
+      "auto_sun": {
+        "name": "Automatischer Sonnenschutz"
+      },
+      "holiday": {
+        "name": "Feiertag / Urlaub"
+      },
+      "schoolfree": {
+        "name": "Schulfrei"
+      },
+      "xmas": {
+        "name": "Weihnachtsmodus"
+      },
+      "auto_living": {
+        "name": "Automatik Wohnbereich"
+      },
+      "auto_sleep": {
+        "name": "Automatik Schlafbereich"
+      },
+      "auto_children": {
+        "name": "Automatik Kinderbereich"
+      }
+    }
+  }
+}
