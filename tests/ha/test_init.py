@@ -137,7 +137,9 @@ async def test_sensors(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     assert state(hass, "sensor", "shutters.autoLevel.Kitchen") == "unknown"
 
 
-async def test_deleted_shutter(hass: HomeAssistant, stub_core: type[StubCore]) -> None:
+async def test_deleted_shutter(
+    hass: HomeAssistant, stub_core: type[StubCore], caplog: pytest.LogCaptureFixture
+) -> None:
     """Device and entities of a deleted shutter disappear."""
     entry = await setup(hass, make_entry(shutter(), shutter("Bath room", "cover.bath")))
     assert entity_id(hass, "switch", "shutters.autoUp.Bath_room")
@@ -146,6 +148,7 @@ async def test_deleted_shutter(hass: HomeAssistant, stub_core: type[StubCore]) -
     await hass.async_block_till_done()
     assert entity_id(hass, "switch", "shutters.autoUp.Bath_room") is None
     assert find_device(hass, "shutter_Bath_room") is None
+    assert "Detected that custom integration" not in caplog.text  # deprecated calls
     assert entity_id(hass, "switch", "shutters.autoUp.Kitchen")
 
     # a state deleted by the core

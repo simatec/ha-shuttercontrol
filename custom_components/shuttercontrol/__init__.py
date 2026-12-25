@@ -125,4 +125,4 @@ def _update_devices(hass: HomeAssistant, entry: ShuttercontrolConfigEntry, versi
         valid.add(device.id)
     for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
         if device.id not in valid:
-            registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+            registry.async_remove_device(device.id)
