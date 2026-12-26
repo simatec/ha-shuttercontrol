@@ -451,7 +451,7 @@ Please note:
 
 From the highest to the lowest priority:
 
-1. **Buttons and manual drives.** Buttons ignore the window, the automatic switches, summer, Christmas and the alarms for wind, rain and fire. When closing, they respect frost
+1. **Buttons and manual drives.** Buttons ignore the window, the automatic switches, summer, Christmas and the alarms for wind and rain. When closing, they respect frost. During a fire alarm only opening works
 2. **Fire alarm.** Blocks all automatic drives and all other alarms
 3. **Other alarms.** Automatic drives during an alarm are remembered and made up for afterwards
 4. **Open window.** Blocks automatic drives, depending on **Use automatic control even when the window / door is open (lock-out protection)**
@@ -489,7 +489,7 @@ The switch **Christmas time** turns on at the beginning of the period and off at
 
 While it is on, all scheduled closings of shutters with **Use a separate position at Christmas time** go to **Position at Christmas time** instead of **Position when closed**. Buttons and the late closing are not affected.
 
-The Christmas position also replaces the frost position. If you use the frost alarm, set the Christmas position high enough or turn off **Use a separate position at Christmas time**.
+During a frost alarm the **Alarm frost position** also applies at Christmas time. Afterwards the shutter moves to the Christmas position.
 
 ## Sun protection
 
@@ -697,14 +697,15 @@ If your weather station only reports a wind speed, create a helper of the type *
 | Alarm | At the start | At the end |
 |---|---|---|
 | Wind 1, wind 2, rain | Moves to the position of the alarm, even with an open window or in manual mode | Moves to the position that applies by now |
-| Frost | Moves a completely closed shutter with a closed window to the frost position, so that it does not freeze to the sill. Closings during the frost also only go to this position | Closes completely if it should be closed |
+| Frost | Moves a completely closed shutter with a closed window to the frost position, so that it does not freeze to the sill. Closings during the frost also only go to this position | Closes completely or to the Christmas position if it should be closed |
 | Fire | Moves to the position of the alarm. Has priority over all other alarms and automatic drives | **Stays there.** The automatic of the shutter pauses until you use a button or move it by hand, or until 02:30 |
 
 - An alarm reacts when the entity **changes**
 - If wind and rain are active together, the alarm that started last applies. If one of them ends, the shutter moves to the position of the one that is still active
-- Automatic drives during an alarm are not lost. The shutter makes up for them at the end. Exceptions: after a fire alarm nothing is made up for, opening with the type **End of golden hour** is skipped, and opening with the light sensor follows with the next brightness value
+- Automatic drives during an alarm are not lost. The shutter makes up for them at the end. Exceptions: after a fire alarm nothing is made up for, and opening with the light sensor follows with the next brightness value
 - If the window is still open when a wind or rain alarm ends, the shutter moves to **Position when opening the window or door** and makes up for the rest when the window is closed. If **Drive to the position after the window has been closed** is off, it stays at the position of the alarm until the next drive
-- The Christmas position replaces the frost position, see [Christmas](#christmas-1)
+- An alarm only moves shutters for which it is turned on
+- During a fire alarm no button closes a shutter or moves it to the sun protection. This applies to all shutters, even if the fire alarm is not turned on for them. You can still use the slider of a single shutter
 
 > **Warning:** ShutterControl is not a safety system. Do not rely on it alone for fire protection or for the protection of awnings against wind.
 

@@ -53,6 +53,10 @@ async def shutter_golden_hour(
                                     shutter_height = parse_float(shutter_settings[s]["heightUp"])
                                     shutter_settings[s]["currentAction"] = "up"
 
+                                # position to return to after an alarm
+                                shutter_settings[s]["alarmTriggerLevel"] = shutter_height
+                                shutter_settings[s]["alarmTriggerAction"] = shutter_settings[s]["currentAction"]
+
                                 if not pending_alarm:
                                     trigger_state = (
                                         await adapter.get_foreign_state(shutter_settings[s]["triggerID"])
@@ -277,7 +281,6 @@ async def shutter_golden_hour(
                             if (
                                 loose_eq(status_alarm_frost, True)
                                 and loose_eq(shutter_settings[s]["enableAlarmFrost"], True)
-                                and down_action != "Xmas"
                             ):
                                 target_level = parse_float(adapter.config["alarmFrostLevel"])
                                 down_action = "frost"

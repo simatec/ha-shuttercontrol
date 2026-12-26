@@ -451,7 +451,7 @@ Bitte beachte:
 
 Vom höchsten zum niedrigsten Vorrang:
 
-1. **Buttons und manuelle Fahrten.** Buttons beachten weder Fenster, Automatikschalter, Sommer und Weihnachten noch die Alarme für Wind, Regen und Feuer. Beim Schließen beachten sie Frost
+1. **Buttons und manuelle Fahrten.** Buttons beachten weder Fenster, Automatikschalter, Sommer und Weihnachten noch die Alarme für Wind und Regen. Beim Schließen beachten sie Frost. Während eines Feueralarms funktioniert nur das Öffnen
 2. **Feueralarm.** Sperrt alle automatischen Fahrten und alle anderen Alarme
 3. **Andere Alarme.** Automatische Fahrten während eines Alarms werden gemerkt und danach nachgeholt
 4. **Offenes Fenster.** Sperrt automatische Fahrten, je nach **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)**
@@ -489,7 +489,7 @@ Der Schalter **Weihnachtszeit** geht am Anfang des Zeitraums an und am Ende aus.
 
 Solange er an ist, fahren Rollläden mit **Zur Weihnachtszeit eine eigene Position verwenden** beim Schließen nach Zeitplan auf **Position zur Weihnachtszeit** statt auf **Position geschlossen**. Buttons und das späte Schließen sind davon nicht betroffen.
 
-Die Weihnachtsposition ersetzt auch die Position bei Frost. Verwendest du den Frostalarm, stelle die Weihnachtsposition hoch genug ein oder schalte **Zur Weihnachtszeit eine eigene Position verwenden** aus.
+Während eines Frostalarms gilt auch in der Weihnachtszeit die **Position bei Frostalarm**. Danach fährt der Rollladen auf die Weihnachtsposition.
 
 ## Sonnenschutz
 
@@ -697,14 +697,15 @@ Meldet deine Wetterstation nur eine Windgeschwindigkeit, lege unter **Einstellun
 | Alarm | Am Anfang | Am Ende |
 |---|---|---|
 | Wind 1, Wind 2, Regen | Fährt auf die Position des Alarms, auch bei offenem Fenster oder im manuellen Modus | Fährt auf die Position, die inzwischen gilt |
-| Frost | Fährt einen ganz geschlossenen Rollladen bei geschlossenem Fenster auf die Position bei Frost, damit er nicht festfriert. Auch beim Schließen während des Frosts fährt er nur auf diese Position | Schließt ganz, wenn er geschlossen sein soll |
+| Frost | Fährt einen ganz geschlossenen Rollladen bei geschlossenem Fenster auf die Position bei Frost, damit er nicht festfriert. Auch beim Schließen während des Frosts fährt er nur auf diese Position | Schließt ganz oder bis zur Weihnachtsposition, wenn er geschlossen sein soll |
 | Feuer | Fährt auf die Position des Alarms. Hat Vorrang vor allen anderen Alarmen und automatischen Fahrten | **Bleibt dort.** Die Automatik des Rollladens pausiert, bis du einen Button verwendest oder ihn von Hand bewegst oder bis 02:30 Uhr |
 
 - Ein Alarm reagiert, wenn sich die Entität **ändert**
 - Sind Wind und Regen gleichzeitig aktiv, gilt der Alarm, der zuletzt begonnen hat. Endet einer davon, fährt der Rollladen auf die Position des Alarms, der noch aktiv ist
-- Automatische Fahrten während eines Alarms gehen nicht verloren. Der Rollladen holt sie am Ende nach. Ausnahmen: Nach einem Feueralarm wird nichts nachgeholt, das Öffnen mit der Art **Ende der goldenen Stunde** entfällt, und das Öffnen mit dem Helligkeitssensor folgt mit dem nächsten Helligkeitswert
+- Automatische Fahrten während eines Alarms gehen nicht verloren. Der Rollladen holt sie am Ende nach. Ausnahmen: Nach einem Feueralarm wird nichts nachgeholt, und das Öffnen mit dem Helligkeitssensor folgt mit dem nächsten Helligkeitswert
 - Ist das Fenster am Ende eines Wind- oder Regenalarms noch offen, fährt der Rollladen auf **Position bei offenem Fenster** und holt den Rest nach, wenn das Fenster geschlossen wird. Ist **Position nach dem Schließen des Fensters anfahren** aus, bleibt er bis zur nächsten Fahrt auf der Position des Alarms
-- Die Weihnachtsposition ersetzt die Position bei Frost, siehe [Weihnachten](#weihnachten-1)
+- Ein Alarm bewegt nur Rollläden, bei denen er eingeschaltet ist
+- Während eines Feueralarms schließt kein Button einen Rollladen und keiner fährt ihn in den Sonnenschutz. Das gilt für alle Rollläden, auch ohne eingeschalteten Feueralarm. Den Schieberegler eines einzelnen Rollladens kannst du weiter verwenden
 
 > **Warnung:** ShutterControl ist kein Sicherheitssystem. Verlass dich beim Brandschutz oder beim Schutz von Markisen vor Wind nicht allein darauf.
 

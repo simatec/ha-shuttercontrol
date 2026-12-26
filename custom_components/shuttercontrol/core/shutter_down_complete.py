@@ -66,7 +66,6 @@ async def shutter_down_complete(adapter: Any, delay_down: float, shutter_setting
                             if (
                                 loose_eq(status_alarm_frost, True)
                                 and loose_eq(shutter_settings[s]["enableAlarmFrost"], True)
-                                and down_action != "Xmas"
                             ):
                                 target_level = parse_float(adapter.config["alarmFrostLevel"])
                                 down_action = "frost"
