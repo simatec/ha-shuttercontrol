@@ -15,7 +15,13 @@ from .const import DOCUMENTATION_URL, DOMAIN, MANUFACTURER, NAME, SIGNAL_STATE
 from .core.adapter import Shuttercontrol
 from .core.types import State
 from .hass_host import HassHost, async_remove_store
-from .panel import async_get_version, async_register_panel, async_register_static_path, async_remove_panel
+from .panel import (
+    async_follow_language,
+    async_get_version,
+    async_register_panel,
+    async_register_static_path,
+    async_remove_panel,
+)
 from .settings import shutter_ids
 from .states import is_deleted_area_state
 from .websocket_api import async_register_commands
@@ -36,6 +42,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up what lives as long as Home Assistant: the websocket commands and the files of the panel."""
     async_register_commands(hass)
     await async_register_static_path(hass)
+    async_follow_language(hass)
     return True
 
 

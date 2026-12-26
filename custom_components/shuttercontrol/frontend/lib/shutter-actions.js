@@ -1,0 +1,57 @@
+/**
+ * Changes of the list of shutters, used by the list and by the settings of a shutter.
+ */
+import { toStr } from './dom.js';
+import { getNewShutter } from './config-defs.js';
+import { confirmDialog } from './dialogs.js';
+import { entityName } from './ha.js';
+import { clone } from './store.js';
+
+/** Name for a shutter with this entity */
+export function nameOfEntity(ctx, id, index) {
+    const state = ctx.hass?.states?.[id];
+    const name = state ? entityName(state) : '';
+    return name && name !== id ? name : `${ctx.t('Shutter')}${index + 1}`;
+}
+
+/** Adds a shutter with the default values and starts with the selection of its entity, like the adapter does */
+export function addShutter(ctx) {
+    const { store, t } = ctx;
+    const index = store.shutters.length;
+    store.setShutters([...store.shutters, getNewShutter(`${t('Shutter')}${index + 1}`, store.draft)]);
+    ctx.editShutter(index, { isNew: true });
+}
+
+/** Adds a copy below the shutter and shows its settings */
+export function copyShutter(ctx, index) {
+    const { store, t } = ctx;
+    const copy = clone(store.shutters[index]);
+    copy.shutterName = `${copy.shutterName} (${t('copy')})`;
+    const shutters = [...store.shutters];
+    shutters.splice(index + 1, 0, copy);
+    store.setShutters(shutters);
+    ctx.editShutter(index + 1, { attr: 'shutterName' });
+}
+
+/** Moves a shutter to another position */
+export function moveShutter(ctx, from, to) {
+    const shutters = [...ctx.store.shutters];
+    const [shutter] = shutters.splice(from, 1);
+    shutters.splice(to, 0, shutter);
+    ctx.store.setShutters(shutters);
+}
+
+/** Deletes a shutter after a question. Resolves with false if the user canceled. */
+export async function deleteShutter(ctx, index) {
+    const { store, t } = ctx;
+    const ok = await confirmDialog(ctx, {
+        title: t('Delete shutter'),
+        text: t('Do you really want to delete the shutter "%s"?', toStr(store.shutters[index].shutterName)),
+        ok: t('Delete'),
+        danger: true,
+    });
+    if (ok) {
+        store.setShutters(store.shutters.filter((_, i) => i !== index));
+    }
+    return ok;
+}

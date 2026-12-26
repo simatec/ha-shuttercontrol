@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Konfiguracja ShutterControl",
-        "description": "ShutterControl steruje roletami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nRolety, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **ShutterControl**. Poniższe pola są opcjonalne i można je później zmienić.",
+        "description": "ShutterControl steruje roletami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nRolety, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **Sterowanie roletami**. Poniższe pola są opcjonalne i można je później zmienić.",
         "data": {
           "publicHolInstance": "Dni świąteczne",
           "publicHolInvert": "Encja jest czujnikiem dnia roboczego"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Ustawienia ogólne ShutterControl",
-        "description": "Tutaj zmienia się tylko kilka ustawień ogólnych. Rolety, godziny, ochrona przed słońcem, alarmy i wszystkie pozostałe ustawienia znajdują się na pasku bocznym w **ShutterControl**.",
+        "description": "Tutaj zmienia się tylko kilka ustawień ogólnych. Rolety, godziny, ochrona przed słońcem, alarmy i wszystkie pozostałe ustawienia znajdują się na pasku bocznym w **Sterowanie roletami**.",
         "data": {
           "publicHolInstance": "Dni świąteczne",
           "publicHolInvert": "Encja jest czujnikiem dnia roboczego",

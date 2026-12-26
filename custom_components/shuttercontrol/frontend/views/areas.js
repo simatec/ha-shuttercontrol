@@ -1,49 +1,170 @@
 /**
- * Tools of the tab "Time settings" to add, move and delete own areas.
+ * The page "Areas": times and automatic of the areas; own areas can be added, moved and deleted.
  */
-import { areaText, createArea, getAreas, MAX_AREAS, moveShutters, shuttersOfArea } from '../lib/areas.js';
-import { ask } from '../lib/dialogs.js';
-import { button, h, setText, toStr, uid } from '../lib/dom.js';
+import { areaText, createArea, getAreas, getSetting, MAX_AREAS, moveShutters, shuttersOfArea } from '../lib/areas.js';
+import { ask, menuButton } from '../lib/dialogs.js';
+import { button, expansionCard, h, setText, toStr, uid } from '../lib/dom.js';
+import { createFields, focusField, selectInput, settingsRow } from '../lib/fields.js';
+import { areaFields, isOnlyTime, TIME_COLUMNS } from '../lib/config-defs.js';
 
-export function createAreaTools(ctx) {
-    const { t, store } = ctx;
-    const areas = () => store.draft.areas || [];
-    const indexOf = area => areas().findIndex(entry => entry.id === area.id);
-    const sectionOf = (view, id) => view.sections.find(section => section.id === `_${id}`)?.el;
+export class AreasView {
+    /**
+     * @param {object} ctx context of the panel
+     * @param {object} model access to the settings, see fields.js
+     */
+    constructor(ctx, model) {
+        this.ctx = ctx;
+        this.model = model;
+        const { t } = ctx;
+        this.cards = [];
+        this.list = h('div', { class: 'expansions' });
+        this.hint = h('p', { class: 'note' });
+        this.fab = button(t('Add area'), 'plus', () => this.add(), 'fab add', { 'data-action': 'area-add' });
+        this.el = h('div', { class: 'column' }, this.list, this.hint);
+        this.sync();
+    }
 
-    function add(view) {
+    get ownAreas() {
+        return this.ctx.store.draft.areas || [];
+    }
+
+    indexOf(area) {
+        return this.ownAreas.findIndex(entry => entry.id === area.id);
+    }
+
+    cardOf(id) {
+        return this.cards.find(card => card.id === id);
+    }
+
+    /** Updates everything except the values of the inputs. The cards of the areas are kept when the list changes. */
+    sync() {
+        const { t, store } = this.ctx;
+        const areas = getAreas(store.draft);
+        const ids = areas.map(area => area.id).join();
+        if (ids !== this.ids) {
+            this.ids = ids;
+            this.cards = areas.map(area => this.cardOf(area.id) || this.createCard(area));
+            this.list.replaceChildren(...this.cards.map(card => card.el));
+        }
+        this.cards.forEach(card => card.sync());
+        const full = this.ownAreas.length >= MAX_AREAS;
+        this.fab.disabled = full;
+        setText(this.hint, t(full ? 'At most 20 own areas are possible' : 'area hint'));
+    }
+
+    createCard(area) {
+        const { ctx, model } = this;
+        const { t, store } = ctx;
+        const name = h('div', { class: 'expansion-title' });
+        const times = h('div', { class: 'help' });
+        const fields = createFields(ctx, areaFields(area), model, { place: (field, control) => this.placeField(field, control) });
+        const timeRows = [...new Set(fields.rows.filter(row => row.dataset.type === 'time').map(row => row.timeRow))];
+        const table = h(
+            'div',
+            { class: 'times' },
+            h('span', { class: 'corner' }),
+            TIME_COLUMNS.map(column => h('span', { class: 'times-head' }, t(column.title))),
+            timeRows.map(row => row.el),
+        );
+        const others = fields.rows.filter(row => row.dataset.type !== 'time');
+        const el = expansionCard(ctx, {
+            id: area.id,
+            icon: area.icon,
+            title: name,
+            subtitle: times,
+            menu: area.own ? menuButton(ctx, () => this.menuItems(area), { 'data-action': 'area-menu' }) : null,
+            content: [others.slice(0, 2), table, others.slice(2)],
+        });
+        const sync = () => {
+            const { draft } = store;
+            const onlyTime = isOnlyTime(draft, area);
+            fields.sync();
+            for (const row of timeRows) {
+                row.sync(onlyTime);
+            }
+            setText(name, areaText(t, draft, area, 'name'));
+            const time = key => toStr(getSetting(draft, area.attrs[`W_${key}`]));
+            const up = onlyTime ? time('shutterUpMax') : `${time('shutterUpMin')} – ${time('shutterUpMax')}`;
+            const count = shuttersOfArea(store.shutters, area.id).length;
+            setText(times, [t('opens %s', up), t('closes %s', time('shutterDown')), t('%s shutters', count)].join(' · '));
+        };
+        return { id: area.id, el, sync };
+    }
+
+    /** The times are a table, everything else has its own row */
+    placeField(field, control) {
+        if (!field.row) {
+            return settingsRow(control);
+        }
+        const { t } = this.ctx;
+        // the label contains row and column, both are already visible as headers
+        control.label.className = 'visually-hidden';
+        const cell = h('div', { class: 'time-cell' }, control.label, control.el, control.help);
+        if (field.attr.includes('WE_')) {
+            cell.timeRow = this.lastTimeRow;
+            cell.timeRow.el.append(cell);
+        } else {
+            const label = h('span', { class: 'time-label', 'aria-hidden': 'true' });
+            cell.timeRow = {
+                el: h('div', { class: 'time-row' }, label, cell),
+                sync(onlyTime) {
+                    this.el.hidden = !!field.row.visible && !field.row.visible(onlyTime);
+                    setText(label, t(field.row.title(onlyTime)));
+                },
+            };
+            this.lastTimeRow = cell.timeRow;
+        }
+        return cell;
+    }
+
+    menuItems(area) {
+        const { t } = this.ctx;
+        const index = this.indexOf(area);
+        return [
+            { id: 'area-up', label: t('Move up'), icon: 'arrow-up', disabled: index <= 0, action: () => this.move(area, -1) },
+            {
+                id: 'area-down',
+                label: t('Move down'),
+                icon: 'arrow-down',
+                disabled: index >= this.ownAreas.length - 1,
+                action: () => this.move(area, 1),
+            },
+            null,
+            { id: 'area-delete', label: t('Delete'), icon: 'delete', danger: true, action: () => void this.remove(area) },
+        ];
+    }
+
+    add() {
+        const { t, store } = this.ctx;
         const area = createArea(t, store.draft, store.saved);
-        store.set('areas', [...areas(), area]);
-        const el = sectionOf(view, area.id);
+        store.set('areas', [...this.ownAreas, area]);
+        const { el } = this.cardOf(area.id);
         el.open = true;
-        el.scrollIntoView({ block: 'nearest' });
+        el.scrollIntoView({ block: 'center' });
         const name = el.querySelector('input');
         name.focus();
         name.select();
     }
 
-    function move(view, area, direction) {
-        const list = [...areas()];
-        const index = indexOf(area);
+    move(area, direction) {
+        const list = [...this.ownAreas];
+        const index = this.indexOf(area);
         const target = index + direction;
-        if (target < 0 || target >= list.length) {
-            return;
-        }
         [list[index], list[target]] = [list[target], list[index]];
-        store.set('areas', list);
-        const actions = sectionOf(view, area.id).querySelector('.area-actions');
-        const same = actions.querySelector(`[data-action="area-${direction < 0 ? 'up' : 'down'}"]`);
-        (same.disabled ? actions.querySelector('button:not(:disabled)') : same).focus();
-        actions.scrollIntoView({ block: 'nearest' });
+        this.ctx.store.set('areas', list);
+        const { el } = this.cardOf(area.id);
+        el.scrollIntoView({ block: 'nearest' });
+        el.querySelector('[data-action="area-menu"]').focus();
     }
 
-    async function remove(view, area) {
+    async remove(area) {
+        const { ctx } = this;
+        const { t, store } = ctx;
         const name = areaText(t, store.draft, area, 'name');
         const used = shuttersOfArea(store.shutters, area.id).map(index => toStr(store.shutters[index].shutterName) || `#${index + 1}`);
         const id = uid('target');
-        const target = h(
-            'select',
-            { id, class: 'input' },
+        const target = selectInput(
+            { id },
             h('option', { value: 'off' }, t('off')),
             getAreas(store.draft)
                 .filter(other => other.id !== area.id)
@@ -59,61 +180,31 @@ export function createAreaTools(ctx) {
                           { class: 'area-usage' },
                           h('p', null, t('These shutters use the area:')),
                           h('ul', null, used.map(shutter => h('li', null, shutter))),
-                          h(
-                              'div',
-                              { class: 'field' },
-                              h('label', { for: id }, t('Type of control of these shutters after that')),
-                              h('div', { class: 'input-row' }, target),
-                          ),
+                          h('div', null, h('label', { for: id }, t('Type of control of these shutters after that')), target.el),
                       )
                     : null,
             ],
             buttons: [
                 { label: t('Cancel'), value: false },
-                { label: t('Delete area'), icon: 'Delete', value: true, className: 'danger' },
+                { label: t('Delete'), value: true, className: 'filled danger' },
             ],
         });
         if (ok) {
             // first the shutters, so they never refer to an area that does not exist
             if (used.length) {
-                store.setShutters(moveShutters(store.shutters, area.id, target.value));
+                store.setShutters(moveShutters(store.shutters, area.id, target.select.value));
             }
-            store.set('areas', areas().filter(entry => entry.id !== area.id));
-            view.footer.focus();
+            store.set('areas', this.ownAreas.filter(entry => entry.id !== area.id));
+            this.fab.focus();
         }
     }
 
-    return {
-        /** Buttons at the end of the section of an own area */
-        createActions(area, view) {
-            const up = button(t('Move up'), 'ArrowUpward', () => move(view, area, -1), '', { 'data-action': 'area-up' });
-            const down = button(t('Move down'), 'ArrowDownward', () => move(view, area, 1), '', { 'data-action': 'area-down' });
-            const del = button(t('Delete area'), 'Delete', () => void remove(view, area), 'danger-text', {
-                'data-action': 'area-delete',
-            });
-            return {
-                el: h('div', { class: 'area-actions' }, up, down, del),
-                sync: () => {
-                    const index = indexOf(area);
-                    up.disabled = index <= 0;
-                    down.disabled = index >= areas().length - 1;
-                },
-            };
-        },
-
-        /** Button to add an area and a hint below the sections */
-        createFooter(view) {
-            const addButton = button(t('Add area'), 'Add', () => add(view), 'primary', { 'data-action': 'area-add' });
-            const hint = h('p', { class: 'muted' });
-            return {
-                el: h('div', { class: 'area-footer' }, addButton, hint),
-                sync: () => {
-                    const full = areas().length >= MAX_AREAS;
-                    addButton.disabled = full;
-                    setText(hint, t(full ? 'At most 20 own areas are possible' : 'area hint'));
-                },
-                focus: () => addButton.focus(),
-            };
-        },
-    };
+    /** Opens the area of a field and sets the focus */
+    reveal({ attr }) {
+        const card = this.cards.find(({ el }) => el.querySelector(`[data-attr="${attr}"]`));
+        if (card) {
+            card.el.open = true;
+            focusField(card.el, attr);
+        }
+    }
 }

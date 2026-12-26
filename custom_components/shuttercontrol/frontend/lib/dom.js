@@ -1,7 +1,7 @@
 /**
  * Small DOM helpers. All texts are written with text nodes, so user strings are never parsed as HTML.
  */
-import { ICONS, LOGO_PATHS } from './icons.js';
+import { ICONS } from './icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -50,34 +50,15 @@ function append(el, children) {
     }
 }
 
-/** Icon as inline SVG, drawn in the current text color */
+/** Material Design Icon as inline SVG, drawn in the current text color */
 export function icon(name, className = '') {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('class', `icon ${className}`.trim());
     svg.setAttribute('aria-hidden', 'true');
-    for (const d of ICONS[name] || []) {
-        const path = document.createElementNS(SVG_NS, 'path');
-        path.setAttribute('d', d);
-        svg.append(path);
-    }
-    return svg;
-}
-
-/** Logo of the adapter */
-export function logo() {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 80 80');
-    svg.setAttribute('class', 'logo');
-    svg.setAttribute('aria-hidden', 'true');
-    const group = document.createElementNS(SVG_NS, 'g');
-    group.setAttribute('transform', 'translate(0,80) scale(0.1,-0.1)');
-    for (const d of LOGO_PATHS) {
-        const path = document.createElementNS(SVG_NS, 'path');
-        path.setAttribute('d', d);
-        group.append(path);
-    }
-    svg.append(group);
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', ICONS[name]);
+    svg.append(path);
     return svg;
 }
 
@@ -91,7 +72,7 @@ export function iconButton(iconName, label, onclick, props = {}) {
     );
 }
 
-/** Button with a text and an optional icon */
+/** Button with a text and an optional icon. Classes: `filled`, `tonal`, `danger` (default: text only), `fab`. */
 export function button(label, iconName, onclick, className = '', props = {}) {
     return h(
         'button',
@@ -135,4 +116,26 @@ export function toStr(value) {
         return String(value);
     }
     return '';
+}
+
+/**
+ * Card that can be expanded. The open cards are remembered in `ctx.openCards`, so they stay open when the pages are
+ * built again.
+ *
+ * @param {object} ctx context of the panel
+ * @param {{ id: string, icon: string, title: Node, subtitle: Node, menu?: Node, content: any }} options
+ */
+export function expansionCard(ctx, { id, icon: iconName, title, subtitle, menu, content }) {
+    const el = h(
+        'details',
+        {
+            class: 'card expansion',
+            'data-section': id,
+            '.open': ctx.openCards.has(id),
+            ontoggle: () => (el.open ? ctx.openCards.add(id) : ctx.openCards.delete(id)),
+        },
+        h('summary', null, icon(iconName), h('div', { class: 'expansion-head' }, title, subtitle), menu, icon('chevron-down', 'chevron')),
+        h('div', { class: 'card-body' }, content),
+    );
+    return el;
 }

@@ -1,21 +1,21 @@
 /**
  * Configuration in the editor: the saved configuration, the draft of the user, checks, export and import.
  */
-import { cleanAreas, getSetting, MAX_AREAS, NEW_AREA, setSetting } from './areas.js';
+import { cleanAreas, getAreas, getSetting, MAX_AREAS, NEW_AREA, setSetting } from './areas.js';
 import { isTrue, toStr } from './dom.js';
 import { domainOf, LEVEL_DOMAINS } from './ha.js';
 import {
+    areaFields,
     checkField,
     deviceName,
     EXTRA_KEYS,
-    extraSections,
     getNewShutter,
     padTime,
     RUNTIME_FIELDS,
+    SETTINGS_SECTIONS,
     settingsFields,
     SHUTTER_ENTITY_FIELDS,
     SHUTTER_TABS,
-    timeSections,
 } from './config-defs.js';
 
 const SHUTTER_FIELDS = SHUTTER_TABS.flatMap(tab => tab.sections.flatMap(section => section.fields));
@@ -70,6 +70,13 @@ export class ConfigStore {
         this.savedJson = '';
         /** Called after every change of the draft */
         this.onChange = () => {};
+        /** Access to the settings of the instance for the fields, see fields.js */
+        this.model = {
+            get: () => this.draft,
+            value: attr => getSetting(this.draft, attr),
+            set: (attr, value) => this.set(attr, value),
+            globals: () => this.draft,
+        };
     }
 
     get loaded() {
@@ -178,7 +185,7 @@ export class ConfigStore {
      * All problems that prevent saving.
      *
      * @returns {{ page: string, index?: number, attr: string, label: string | Function, key: string,
-     *   name?: string, area?: object }[]}
+     *   value?: number, name?: string, area?: object }[]}
      */
     validate() {
         const problems = [];
@@ -196,39 +203,37 @@ export class ConfigStore {
                 if (!field.visible || field.visible(shutter)) {
                     const check = checkField(field, shutter[field.attr], shutter, this.draft);
                     if (check?.blocking) {
-                        problems.push({ page: 'shutters', index, attr: field.attr, label: field.label, key: check.key, name });
+                        problems.push({ page: 'shutters', index, attr: field.attr, label: field.label, key: check.key, value: check.value, name });
                     }
                 }
             }
         });
-        for (const [page, sections] of [
-            ['time', timeSections(this.draft)],
-            ['extra', extraSections(this.draft)],
+        for (const [page, fields] of [
+            ['areas', getAreas(this.draft).flatMap(areaFields)],
+            ['settings', SETTINGS_SECTIONS.flatMap(section => section.fields)],
         ]) {
-            for (const section of sections) {
-                for (const field of section.fields) {
-                    if (field.visible && !field.visible(this.draft)) {
-                        continue;
-                    }
-                    const value = getSetting(this.draft, field.attr);
-                    const check = checkField(field, value, this.draft);
-                    // of two areas with the same name only the changed one is reported
-                    const unchanged =
-                        field.type === 'areaName' &&
-                        value === getSetting(this.saved, field.attr) &&
-                        !checkField(field, value, this.saved);
-                    if (check?.blocking && !unchanged) {
-                        problems.push({ page, attr: field.attr, label: field.label, key: check.key, area: field.area });
-                    }
+            for (const field of fields) {
+                if (field.visible && !field.visible(this.draft)) {
+                    continue;
+                }
+                const value = getSetting(this.draft, field.attr);
+                const check = checkField(field, value, this.draft);
+                // of two areas with the same name only the changed one is reported
+                const unchanged =
+                    field.type === 'areaName' &&
+                    value === getSetting(this.saved, field.attr) &&
+                    !checkField(field, value, this.saved);
+                if (check?.blocking && !unchanged) {
+                    problems.push({ page, attr: field.attr, label: field.label, key: check.key, value: check.value, area: field.area });
                 }
             }
         }
         const { areas = [] } = this.draft;
         if (areas.length > MAX_AREAS) {
             problems.push({
-                page: 'time',
+                page: 'areas',
                 attr: `${areas[MAX_AREAS].id}.name`,
-                label: 'Name of the area',
+                label: 'Name',
                 key: 'At most 20 own areas are possible',
             });
         }

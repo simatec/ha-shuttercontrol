@@ -1,155 +1,127 @@
 /**
- * Creates the inputs of the configuration out of the field descriptions in config-defs.js.
+ * Creates the inputs of the configuration out of the field descriptions in config-defs.js: rows with the label and a
+ * help text on the left side and the input on the right side, like the settings of Home Assistant.
  */
 import { createEntityField } from './entity-field.js';
 import { areaText, MAX_AREA_NAME } from './areas.js';
 import { checkField, labelText, padTime } from './config-defs.js';
-import { describeValue, domainOf, entityName, entityValue, formatState } from './ha.js';
-import { h, isTrue, setText, toStr, uid } from './dom.js';
+import { describeValue, domainOf, entityValue, formatState } from './ha.js';
+import { h, icon, isTrue, setText, switchInput, toStr, uid } from './dom.js';
 
 const OTHER = '__other__';
 
-/** Number and unit next to each other, help or error below */
-function wrapField(field, label, id, control, help) {
-    return h(
-        'div',
-        { class: 'field' },
-        h('label', { for: id }, label),
-        h('div', { class: 'input-row' }, control, field.unit ? h('span', { class: 'unit', 'aria-hidden': 'true' }, field.unit) : null),
-        help,
-    );
+/** Select with the arrow of Home Assistant */
+export function selectInput(props, ...options) {
+    const select = h('select', { ...props, class: 'input' }, options);
+    return { select, el: h('div', { class: 'select-field' }, select, icon('menu-down', 'caret')) };
 }
 
 /**
- * Creates one field.
+ * Creates one field: `el` is the input, `label` and `help` are placed by the caller.
  *
  * @param {object} ctx context of the panel
  * @param {object} field description
  * @param {{ get: () => object, value: (attr: string) => any, set: (attr: string, value: any) => void,
  *   globals: () => object }} model `get` returns the settings, `value` one of them, `globals` the configuration
- * @returns {{ el: HTMLElement, field: object, sync: () => void }} `sync` updates errors and hints, not the value
+ * @returns {{ el: HTMLElement, label: HTMLElement, help: HTMLElement, sync: () => void }} `sync` updates label, errors
+ *   and hints, not the value
  */
-export function createField(ctx, field, model) {
+function createControl(ctx, field, model) {
     const { t } = ctx;
-    const getLabel = () => labelText(t, field.label, model.globals());
-    const label = getLabel();
     const id = uid('field');
-    const value = model.value(field.attr);
+    const label = h('label', { for: id, id: `${id}-label` });
+    const help = h('div', { class: 'help', id: `${id}-help` });
+    const base = { id, 'aria-describedby': `${id}-help` };
+    const value = () => model.value(field.attr);
+
+    /** Shows the label and the problem of the value or the hint. Returns the problem. */
+    const update = hint => {
+        setText(label, labelText(t, field.label, model.globals()));
+        const problem = checkField(field, value(), model.get(), model.globals());
+        const text = problem && (problem.value === undefined ? t(problem.key) : `${t(problem.key)}: ${problem.value}`);
+        setText(help, text || hint || (field.help ? t(field.help) : ''));
+        help.classList.toggle('error', !!problem?.blocking);
+        help.classList.toggle('warn', !!problem && !problem.blocking);
+        return problem;
+    };
+    const markInvalid = (el, problem) => el.setAttribute('aria-invalid', problem?.blocking ? 'true' : 'false');
 
     if (field.type === 'checkbox') {
-        const input = h('input', {
-            id,
-            type: 'checkbox',
-            '.checked': isTrue(value),
-            onchange: () => model.set(field.attr, input.checked),
-        });
-        const el = h('div', { class: 'field check-field' }, h('label', { class: 'check', for: id }, input, h('span', null, label)));
-        return { el, field, sync: () => setText(el.querySelector('span'), getLabel()) };
+        const input = switchInput(null, isTrue(value()), () => model.set(field.attr, input.checked), base);
+        return { el: input, label, help, sync: () => update() };
     }
 
     if (field.type === 'entity') {
-        const { el, setLabel } = createEntityField(ctx, {
-            label,
-            value: toStr(value),
+        const picker = createEntityField(ctx, {
+            id,
+            labelId: label.id,
+            helpId: help.id,
             kind: field.kind,
-            help: field.help ? t(field.help) : '',
-            check: entityId => checkField(field, entityId),
-            onInput: entityId => model.set(field.attr, entityId),
+            value: () => toStr(value()),
+            onSelect: entityId => (field.onSelect || (val => model.set(field.attr, val)))(entityId),
         });
-        return { el, field, sync: () => setLabel(getLabel()) };
+        const sync = () => {
+            const state = ctx.hass?.states?.[toStr(value())];
+            const current = state && `${t('Current value')}: ${describeValue(ctx.hass, state)}`;
+            const missing = !state && value() ? t('Entity not found') : '';
+            const problem = update([field.help && t(field.help), current || missing].filter(Boolean).join(' · '));
+            help.classList.toggle('warn', !!missing && !problem);
+            markInvalid(picker.el.firstChild, problem);
+            picker.sync();
+        };
+        ctx.watch(picker.el, { ids: () => [toStr(value())], update: sync });
+        return { el: picker.el, label, help, sync, open: picker.open };
     }
 
     if (field.type === 'select') {
         const options = typeof field.options === 'function' ? field.options(model.globals()) : field.options;
         const isNumber = typeof options[0].value === 'number';
-        const current = toStr(value);
+        const current = toStr(value());
         const known = options.some(opt => String(opt.value) === current);
-        // always there in the sections of the areas, so the input is on the same line as the name next to it
-        const help = field.strict || field.area ? h('div', { class: 'help', id: `${id}-help` }) : null;
-        const input = h(
-            'select',
-            {
-                id,
-                class: 'input',
-                'aria-describedby': help?.id,
-                onchange: () => model.set(field.attr, isNumber ? Number(input.value) : input.value),
-            },
+        const { select, el } = selectInput(
+            { ...base, onchange: () => model.set(field.attr, isNumber ? Number(select.value) : select.value) },
             options.map(opt => h('option', { value: opt.value }, labelText(t, opt.label, model.globals()))),
             // a value of an older configuration stays selectable
             known ? null : h('option', { value: current }, current),
         );
-        input.value = current;
-        const el = wrapField(field, label, id, input, help);
-        const sync = () => {
-            setText(el.querySelector('label'), getLabel());
-            options.forEach((opt, i) => setText(input.options[i], labelText(t, opt.label, model.globals())));
-            if (help) {
-                const check = checkField(field, model.value(field.attr), model.get(), model.globals());
-                setText(help, check ? t(check.key) : '');
-                help.classList.toggle('error', !!check);
-                input.setAttribute('aria-invalid', check ? 'true' : 'false');
-            }
-        };
-        sync();
-        return { el, field, sync };
+        select.value = current;
+        const sync = () => markInvalid(select, update());
+        return { el, label, help, sync };
     }
 
     if (field.type === 'sensorValue') {
-        return createSensorValueField(ctx, field, model);
+        return { label, help, ...createSensorValue(ctx, field, model, base, label, update) };
     }
 
-    // inputs with a text: number, time, date, coordinate
-    const help = h('div', { class: 'help', id: `${id}-help` });
+    // inputs with a text: number, time, date, coordinate, name
     const input = h('input', {
-        id,
+        ...base,
         class: 'input',
-        'aria-describedby': `${id}-help`,
         ...inputAttributes(field),
-        '.value': field.type === 'time' ? padTime(value) : toStr(value),
-        oninput: () => {
-            model.set(field.attr, readValue(field, input));
-            sync();
-        },
+        '.value': field.type === 'time' ? padTime(value()) : toStr(value()),
+        oninput: () => model.set(field.attr, readValue(field, input)),
     });
-
-    function sync() {
-        const current = model.value(field.attr);
-        let check = checkField(field, current, model.get(), model.globals());
-        if (input.validity.badInput) {
-            check = { key: 'Invalid number', blocking: true };
-        }
-        const blocking = !!check?.blocking;
-        let text = field.help ? t(field.help) : '';
-        if (check) {
-            text = check.value === undefined ? t(check.key) : `${t(check.key)}: ${check.value}`;
-        } else if (field.globalDefault && toStr(current) === '') {
-            const global = toStr(model.globals()[field.globalDefault]);
-            text = `${t('empty: global value')} (${global} ${field.unit})`;
-        }
+    const sync = () => {
+        let hint = '';
         if (field.globalDefault) {
             input.placeholder = toStr(model.globals()[field.globalDefault]);
+            if (toStr(value()) === '') {
+                hint = `${t('empty: global value')} (${input.placeholder} ${field.unit})`;
+            }
         }
         if (field.type === 'areaName' && !field.area.own) {
             input.placeholder = areaText(t, {}, field.area, 'name');
         }
         if (field.type === 'coordinate') {
-            const home = ctx.hass?.config?.[field.attr];
-            input.placeholder = home === undefined || home === null ? '' : String(home);
+            input.placeholder = String(ctx.hass?.config?.[field.attr] ?? '');
         }
-        setText(help, text);
-        help.classList.toggle('error', blocking);
-        help.classList.toggle('warn', !!check && !blocking);
-        input.setAttribute('aria-invalid', blocking ? 'true' : 'false');
-        el.classList.toggle('has-error', blocking);
-    }
-
-    const el = wrapField(field, label, id, input, help);
-    sync();
+        markInvalid(input, update(hint));
+    };
     return {
-        el,
-        field,
+        el: field.unit ? h('div', { class: 'unit-field' }, input, h('span', { class: 'unit', 'aria-hidden': 'true' }, field.unit)) : input,
+        label,
+        help,
         sync,
-        invalid: () => input.validity.badInput,
         setValue: text => {
             input.value = text;
             sync();
@@ -174,6 +146,10 @@ function inputAttributes(field) {
 
 /** Value in the type the adapter stores: numbers of a shutter as string, the global ones as number */
 function readValue(field, input) {
+    if (field.type === 'number' && input.validity.badInput) {
+        // the browser does not tell what was entered, this value is reported as problem
+        return '?';
+    }
     if (field.type === 'number' && !field.asString) {
         const num = parseFloat(input.value);
         return Number.isNaN(num) ? '' : num;
@@ -188,15 +164,10 @@ function readValue(field, input) {
  * Value of the window contact in a certain state. Besides the values of the adapter, the values of the selected
  * sensor are offered and any other text can be entered: the sensors of Home Assistant can have states like `tilted`.
  */
-function createSensorValueField(ctx, field, model) {
+function createSensorValue(ctx, field, model, base, label, update) {
     const { t } = ctx;
-    const id = uid('field');
-    const label = t(field.label);
-    const help = h('div', { class: 'help', id: `${id}-help` });
-    const select = h('select', {
-        id,
-        class: 'input',
-        'aria-describedby': `${id}-help`,
+    const { select, el: selectEl } = selectInput({
+        ...base,
         onchange: () => {
             if (select.value === OTHER) {
                 other.hidden = false;
@@ -211,7 +182,7 @@ function createSensorValueField(ctx, field, model) {
     const other = h('input', {
         type: 'text',
         class: 'input',
-        'aria-label': `${label}: ${t('Other value')}`,
+        'aria-labelledby': label.id,
         placeholder: t('Other value'),
         autocomplete: 'off',
         autocapitalize: 'off',
@@ -264,26 +235,22 @@ function createSensorValueField(ctx, field, model) {
             select.value = value;
         }
         other.hidden = true;
-        sync();
+        showState();
     }
 
-    function sync() {
+    function showState() {
         const state = sensor();
-        setText(help, state ? `${t('Current value')}: ${describeValue(ctx.hass, state)}` : '');
-        help.title = state ? entityName(state) : '';
+        update(state ? `${t('Current value')}: ${describeValue(ctx.hass, state)}` : '');
     }
 
-    const el = wrapField(field, label, id, select, help);
-    select.after(other);
-    render();
+    const el = h('div', { class: 'stack' }, selectEl, other);
     ctx.watch(el, {
         ids: () => [toStr(model.get()[field.source])],
-        update: () => (ctx.isFocused(select) || ctx.isFocused(other) ? sync() : render()),
+        update: () => (ctx.isFocused(select) || ctx.isFocused(other) ? showState() : render()),
     });
-    let source = model.get()[field.source];
+    let source;
     return {
         el,
-        field,
         sync: () => {
             if (source !== model.get()[field.source]) {
                 source = model.get()[field.source];
@@ -293,35 +260,44 @@ function createSensorValueField(ctx, field, model) {
     };
 }
 
+/** Row with label and help on the left side and the input on the right side */
+export function settingsRow({ label, help, el }, props = {}) {
+    return h('div', { class: 'row', ...props }, h('div', { class: 'row-text' }, label, help), h('div', { class: 'row-control' }, el));
+}
+
 /**
- * Creates a section of fields in a grid with three columns.
+ * Creates the rows of several fields.
  *
- * @returns {{ el: HTMLElement, sync: () => void, fields: object[] }}
+ * @param {Record<string, (field: object) => { el: HTMLElement, sync?: () => void }>} custom rows for own types
+ * @param {(field: object, control: object) => HTMLElement} place creates the element of a field, default: a row
+ * @returns {{ rows: HTMLElement[], sync: () => void, controls: Map<string, object> }}
  */
-export function createFieldGrid(ctx, fields, model, custom = {}) {
+export function createFields(ctx, fields, model, { custom = {}, place = (field, control) => settingsRow(control) } = {}) {
     const entries = fields.map(field => {
-        const control = custom[field.type] ? custom[field.type](field) : createField(ctx, field, model);
-        const cell = h('div', { class: `cell${field.full ? ' full' : ''}`, 'data-attr': field.attr }, control.el);
-        const br = field.newLine ? h('div', { class: 'new-line' }) : null;
-        return { field, control, cell, br };
+        const isCustom = field.type in custom;
+        const control = isCustom ? custom[field.type](field) : createControl(ctx, field, model);
+        const row = isCustom ? control.el : place(field, control);
+        row.dataset.attr = field.attr;
+        row.dataset.type = field.type;
+        return { field, control, row };
     });
     const sync = () => {
-        const data = model.get();
-        for (const { field, control, cell, br } of entries) {
-            const visible = !field.visible || field.visible(data);
-            cell.hidden = !visible;
-            if (br) {
-                br.hidden = !visible || !(typeof field.newLine === 'function' ? field.newLine(data) : field.newLine);
-            }
+        for (const { field, control, row } of entries) {
+            row.hidden = !!field.visible && !field.visible(model.get());
             control.sync?.();
         }
     };
-    const el = h('div', { class: 'grid' }, entries.map(({ br, cell }) => [br, cell]));
     sync();
     return {
-        el,
+        rows: entries.map(entry => entry.row),
         sync,
-        hasInvalidInput: () => entries.some(({ control, cell }) => !cell.hidden && control.invalid?.()),
         controls: new Map(entries.map(entry => [entry.field.attr, entry.control])),
     };
+}
+
+/** Shows a field to the user and sets the focus */
+export function focusField(root, attr) {
+    const row = root.querySelector(`[data-attr="${attr}"]`);
+    row?.scrollIntoView({ block: 'center' });
+    row?.querySelector('input, select, button')?.focus();
 }

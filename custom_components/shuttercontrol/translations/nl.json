@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "ShutterControl instellen",
-        "description": "ShutterControl beweegt je rolluiken op basis van tijd, zonnestand, temperatuur, helderheid, raamcontacten en alarmen.\n\nRolluiken, tijden en alle andere instellingen configureer je daarna in de zijbalk onder **ShutterControl**. De onderstaande velden zijn optioneel en kunnen later worden gewijzigd.",
+        "description": "ShutterControl beweegt je rolluiken op basis van tijd, zonnestand, temperatuur, helderheid, raamcontacten en alarmen.\n\nRolluiken, tijden en alle andere instellingen configureer je daarna in de zijbalk onder **Rolluikbediening**. De onderstaande velden zijn optioneel en kunnen later worden gewijzigd.",
         "data": {
           "publicHolInstance": "Feestdagen",
           "publicHolInvert": "De entiteit is een werkdagsensor"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Algemene instellingen van ShutterControl",
-        "description": "Hier wijzig je alleen enkele algemene instellingen. Rolluiken, tijden, zonwering, alarmen en alle andere instellingen vind je in de zijbalk onder **ShutterControl**.",
+        "description": "Hier wijzig je alleen enkele algemene instellingen. Rolluiken, tijden, zonwering, alarmen en alle andere instellingen vind je in de zijbalk onder **Rolluikbediening**.",
         "data": {
           "publicHolInstance": "Feestdagen",
           "publicHolInvert": "De entiteit is een werkdagsensor",

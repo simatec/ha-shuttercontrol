@@ -4,18 +4,19 @@
  * Plain ES modules without build step and without external requests. Home Assistant sets the properties
  * `hass`, `narrow`, `route` and `panel`.
  */
-import { button, h, icon, iconButton, logo, setText } from './lib/dom.js';
-import { ownAreaName } from './lib/areas.js';
-import { extraSections, labelText, timeSections } from './lib/config-defs.js';
-import { ask, confirmDialog, toast } from './lib/dialogs.js';
+import { button, h, icon, iconButton, setText } from './lib/dom.js';
+import { areaText } from './lib/areas.js';
+import { labelText, SETTINGS_SECTIONS } from './lib/config-defs.js';
+import { ask, confirmDialog, menuButton, toast } from './lib/dialogs.js';
 import { ConfigStore } from './lib/store.js';
 import { loadTranslator, resolveLanguage } from './lib/i18n.js';
+import { createPage } from './lib/page.js';
 import { STYLES } from './lib/styles.js';
-import { createAreaTools } from './views/areas.js';
+import { AreasView } from './views/areas.js';
+import { EditorView } from './views/editor.js';
 import { OverviewView } from './views/overview.js';
 import { SettingsView } from './views/settings.js';
 import { ShuttersView } from './views/shutters.js';
-import { moveTab } from './views/shutter-dialog.js';
 import { openExportDialog, openImportDialog } from './views/transfer.js';
 
 const SPONSOR_URL = 'https://github.com/sponsors/simatec';
@@ -24,12 +25,15 @@ const WIKI_URL = 'https://github.com/simatec/ioBroker.shuttercontrol/wiki';
 const README_URL = 'https://github.com/simatec/ha-shuttercontrol#readme';
 
 const PAGES = [
-    { id: 'overview', label: 'Overview', icon: 'Tune' },
-    { id: 'shutters', label: 'Shutters', icon: 'Blinds' },
-    { id: 'time', label: 'Time Settings', icon: 'AccessTime' },
-    { id: 'extra', label: 'Extra Settings', icon: 'Settings' },
+    { id: 'overview', label: 'Overview', icon: 'view-dashboard' },
+    { id: 'shutters', label: 'Shutters', icon: 'window-shutter' },
+    { id: 'areas', label: 'Areas', icon: 'floor-plan' },
+    { id: 'settings', label: 'Settings', icon: 'cog' },
 ];
 const PAGE_KEY = 'Shuttercontrol.page';
+
+/** Entry of the browser history while the settings of a shutter are shown, so "back" closes them */
+const EDITOR_STATE = { shuttercontrol: 'editor' };
 
 /** Unsaved changes of a closed panel. Home Assistant removes the element when another page is opened. */
 let stash = null;
@@ -40,10 +44,13 @@ class ShuttercontrolPanel extends HTMLElement {
         this.attachShadow({ mode: 'open' });
         this._hass = null;
         this._narrow = false;
-        this.live = { values: {}, running: false };
+        /** `received` is true as soon as the backend sent the states */
+        this.live = { values: {}, running: false, received: false };
         this.store = new ConfigStore();
         this.store.onChange = () => this.onConfigChange();
         this.views = {};
+        /** The settings of a shutter, shown instead of the pages */
+        this.editor = null;
         this.watchers = new Set();
         this.saving = false;
         this.page = 'overview';
@@ -61,6 +68,8 @@ class ShuttercontrolPanel extends HTMLElement {
             store: this.store,
             root: this.shadowRoot,
             layer: null,
+            /** IDs of the open cards, see expansionCard() */
+            openCards: new Set(),
             lang: 'en',
             t: key => key,
             get hass() {
@@ -69,9 +78,12 @@ class ShuttercontrolPanel extends HTMLElement {
             watch: (el, watcher) => this.watchers.add({ el, seen: new Map(), ...watcher }),
             isFocused: el => this.shadowRoot.activeElement === el,
             goto: page => this.showPage(page),
+            editShutter: (index, options) => this.openEditor(index, options),
+            closeEditor: () => this.closeEditor(),
         };
         this.onBeforeUnload = this.onBeforeUnload.bind(this);
         this.onDocumentClick = this.onDocumentClick.bind(this);
+        this.onPopState = this.onPopState.bind(this);
     }
 
     /* -------------------------------------------------------------- properties of Home Assistant */
@@ -88,9 +100,6 @@ class ShuttercontrolPanel extends HTMLElement {
         }
         if (resolveLanguage(hass.language) !== this.ctx.lang && this.rendered) {
             void this.changeLanguage();
-        }
-        if (old.themes !== hass.themes) {
-            this.updateTheme();
         }
         if (old.dockedSidebar !== hass.dockedSidebar || old.kioskMode !== hass.kioskMode) {
             this.updateMenuButton();
@@ -134,6 +143,7 @@ class ShuttercontrolPanel extends HTMLElement {
     connectedCallback() {
         window.addEventListener('beforeunload', this.onBeforeUnload);
         window.addEventListener('click', this.onDocumentClick, true);
+        window.addEventListener('popstate', this.onPopState);
         if (this._hass) {
             void this.start();
         }
@@ -142,6 +152,7 @@ class ShuttercontrolPanel extends HTMLElement {
     disconnectedCallback() {
         window.removeEventListener('beforeunload', this.onBeforeUnload);
         window.removeEventListener('click', this.onDocumentClick, true);
+        window.removeEventListener('popstate', this.onPopState);
         this.views.overview?.flush();
         this.unsubscribe();
         this.started = false;
@@ -160,7 +171,6 @@ class ShuttercontrolPanel extends HTMLElement {
             }
             this.render();
         }
-        this.updateTheme();
         void this.subscribe();
         await this.loadConfig();
     }
@@ -235,8 +245,8 @@ class ShuttercontrolPanel extends HTMLElement {
         }
         if ('running' in message) {
             this.live.running = !!message.running;
+            this.live.received = true;
         }
-        this.updateLed(!!message.states);
         this.views.overview?.update(changed);
         // the entry was reloaded: the configuration may have been changed somewhere else
         if (this.live.running && !wasRunning && this.store.loaded && !this.saving) {
@@ -306,10 +316,10 @@ class ShuttercontrolPanel extends HTMLElement {
                 this.views.overview?.setConfig(this.store.saved);
                 this.syncViews();
             }
-            toast(this.ctx, t('Configuration saved'), 'success');
+            toast(this.ctx, t('Configuration saved'));
             return true;
         } catch (e) {
-            toast(this.ctx, `${t('Saving failed')}: ${e?.message || e?.code || e}`, 'error');
+            toast(this.ctx, `${t('Saving failed')}: ${e?.message || e?.code || e}`, true);
             return false;
         } finally {
             this.saving = false;
@@ -323,7 +333,6 @@ class ShuttercontrolPanel extends HTMLElement {
             title: t('Discard changes'),
             text: t('Do you really want to discard all unsaved changes?'),
             ok: t('Discard'),
-            okIcon: 'Undo',
             danger: true,
         });
         if (ok) {
@@ -366,8 +375,8 @@ class ShuttercontrolPanel extends HTMLElement {
             text: t('The configuration has unsaved changes. What do you want to do?'),
             buttons: [
                 { label: t('Stay'), value: null },
-                { label: t('Discard and leave'), value: 'discard', className: 'danger', icon: 'Undo' },
-                { label: t('Save and leave'), value: 'save', className: 'primary', icon: 'Save' },
+                { label: t('Discard and leave'), value: 'discard', className: 'danger' },
+                { label: t('Save and leave'), value: 'save', className: 'filled' },
             ],
         });
         if (answer === 'discard') {
@@ -385,171 +394,99 @@ class ShuttercontrolPanel extends HTMLElement {
         const { t } = this.ctx;
         this.rendered = true;
         this.watchers.clear();
-        this.menuButton = iconButton('Menu', t('Open the sidebar'), () =>
+        this.menuButton = iconButton('menu', t('Open the sidebar'), () =>
             this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true })),
         );
-        this.led = h('span', { class: 'led', role: 'img' });
-        const open = url => () => window.open(url, '_blank', 'noopener');
-        const links = [
-            { icon: 'Favorite', label: 'PayPal.Me', action: open(DONATE_URL) },
-            { icon: 'School', label: 'Wiki', action: open(WIKI_URL) },
-            { icon: 'Help', label: t('Show adapter documentation'), action: open(README_URL) },
-        ];
-        this.menu = h(
-            'div',
-            { class: 'menu', role: 'menu', hidden: true, onkeydown: e => this.onMenuKey(e) },
-            this.menuItem('SettingsOutlined', t('Open adapter configuration'), () => this.showPage('shutters')),
-            this.menuItem('FileDownload', t('Export configuration'), () => openExportDialog(this.ctx), 'export'),
-            this.menuItem('FileUpload', t('Import configuration'), () => this.openImport(), 'import'),
-            this.menuItem('Favorite', 'GitHub Sponsors', open(SPONSOR_URL)),
-            links.map(link => {
-                const item = this.menuItem(link.icon, link.label, link.action);
-                item.classList.add('small-only');
-                return item;
-            }),
-        );
-        this.moreButton = iconButton('MoreVert', t('More'), () => this.toggleMenu(), {
-            'aria-haspopup': 'menu',
-            'aria-expanded': 'false',
-            'data-action': 'more',
+        this.undoButtons = [];
+        this.pageView = createPage({
+            className: 'main',
+            prefix: 'page',
+            title: t('Shutter control'),
+            start: [this.menuButton],
+            end: [this.createUndoButton(), menuButton(this.ctx, () => this.menuItems(), { 'data-action': 'more' })],
+            tabs: PAGES.map(page => ({ ...page, label: t(page.label) })),
+            onSelect: id => this.showPage(id),
         });
+        this.loading = h('div', { class: 'center' });
+        this.showLoading();
+        this.pageView.content.append(this.loading);
 
-        this.tabs = PAGES.map(page => {
-            const badge = h('span', { class: 'badge', hidden: true });
-            const el = h(
-                'button',
-                {
-                    type: 'button',
-                    role: 'tab',
-                    id: `tab-${page.id}`,
-                    class: 'tab',
-                    'data-page': page.id,
-                    'aria-controls': `page-${page.id}`,
-                    onclick: () => this.showPage(page.id),
-                },
-                icon(page.icon),
-                h('span', null, t(page.label)),
-                badge,
-            );
-            return { id: page.id, el, badge };
-        });
-        this.containers = Object.fromEntries(
-            PAGES.map(page => [
-                page.id,
-                h('div', {
-                    class: 'scroller',
-                    role: 'tabpanel',
-                    id: `page-${page.id}`,
-                    'aria-labelledby': `tab-${page.id}`,
-                    hidden: true,
-                }),
-            ]),
-        );
-        this.loading = h('div', { class: 'loading' }, h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('Loading') }));
-
-        this.saveText = h('span', { class: 'save-text', role: 'status' });
-        this.saveButton = button(t('Save'), 'Save', () => void this.save(), 'primary', { 'data-action': 'save' });
-        this.discardButton = button(t('Discard'), 'Undo', () => void this.discard(), '', { 'data-action': 'discard' });
-        this.saveBar = h('div', { class: 'save-bar', hidden: true }, this.saveText, this.discardButton, this.saveButton);
-
+        this.status = h('span', { class: 'visually-hidden', role: 'status' });
+        this.fabSlot = h('div', { class: 'fab-slot' });
+        this.saveButton = button(t('Save'), 'content-save', () => void this.save(), 'fab', { 'data-action': 'save' });
+        this.fabs = h('div', { class: 'fabs' }, this.fabSlot, this.saveButton);
+        this.editorSlot = h('div', { class: 'editor-slot', hidden: true });
         this.ctx.layer = h('div', { class: 'layer' });
         this.shadowRoot.replaceChildren(
             h('style', null, STYLES),
-            h(
-                'div',
-                { class: 'app' },
-                h(
-                    'header',
-                    { class: 'header' },
-                    this.menuButton,
-                    logo(),
-                    h(
-                        'div',
-                        { class: 'title' },
-                        h('h1', null, 'Shuttercontrol', this.led),
-                        h('div', { class: 'subtitle' }, t('Control and monitoring of Shuttercontrol')),
-                    ),
-                    h('div', { class: 'header-links' }, links.map(link => iconButton(link.icon, link.label, link.action, { class: 'round' }))),
-                    h('div', { class: 'more' }, this.moreButton, this.menu),
-                ),
-                h(
-                    'div',
-                    { class: 'tabs main-tabs', role: 'tablist', onkeydown: e => moveTab(e, this.tabs.map(tab => tab.el)) },
-                    this.tabs.map(tab => tab.el),
-                ),
-                h('main', { class: 'content' }, this.loading, Object.values(this.containers)),
-                this.saveBar,
-            ),
+            h('div', { class: 'app' }, this.pageView.el, this.editorSlot, this.fabs, this.status),
             this.ctx.layer,
         );
-        this.shadowRoot.addEventListener('pointerdown', e => {
-            if (!this.menu.hidden && !e.composedPath().includes(this.menu.parentElement)) {
-                this.toggleMenu(false);
-            }
-        });
-        this.updateTheme();
         this.updateMenuButton();
-        this.updateLed();
         this.showPage(this.page);
+        this.updateSaveBar();
     }
 
-    menuItem(iconName, label, action, id) {
-        return h(
-            'button',
+    /** Discards the changes, only visible if there are any */
+    createUndoButton() {
+        const el = iconButton('undo', this.ctx.t('Discard changes'), () => void this.discard(), { 'data-action': 'discard' });
+        this.undoButtons = this.undoButtons.filter(other => other.isConnected);
+        this.undoButtons.push(el);
+        return el;
+    }
+
+    menuItems() {
+        const { t } = this.ctx;
+        const link = (label, iconName, url) => ({ label, icon: iconName, action: () => window.open(url, '_blank', 'noopener') });
+        return [
             {
-                type: 'button',
-                role: 'menuitem',
-                class: 'menu-item',
-                'data-action': id,
-                onclick: () => {
-                    this.toggleMenu(false);
-                    action();
-                },
+                id: 'export',
+                label: t('Export configuration'),
+                icon: 'export',
+                disabled: !this.store.loaded,
+                action: () => openExportDialog(this.ctx),
             },
-            icon(iconName),
-            h('span', null, label),
-        );
-    }
-
-    toggleMenu(open = this.menu.hidden) {
-        this.menu.hidden = !open;
-        this.moreButton.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) {
-            this.menu.querySelector('button').focus();
-        }
-    }
-
-    onMenuKey(e) {
-        const items = [...this.menu.querySelectorAll('button')].filter(item => item.offsetParent);
-        const index = items.indexOf(this.shadowRoot.activeElement);
-        if (e.key === 'Escape' || e.key === 'Tab') {
-            this.toggleMenu(false);
-            this.moreButton.focus();
-        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            items[(index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
-        }
+            {
+                id: 'import',
+                label: t('Import configuration'),
+                icon: 'import',
+                disabled: !this.store.loaded,
+                action: () => this.openImport(),
+            },
+            null,
+            link(t('Documentation'), 'help-circle', README_URL),
+            link('Wiki', 'book-open-variant', WIKI_URL),
+            link('GitHub Sponsors', 'heart', SPONSOR_URL),
+            link('PayPal', 'hand-heart', DONATE_URL),
+        ];
     }
 
     /** Builds all pages new, e.g. after the draft was replaced */
     createViews() {
         const { ctx } = this;
+        const { model } = this.store;
         this.views.overview?.flush();
         this.watchers.clear();
         this.views = {
             overview: new OverviewView(ctx, this.live),
             shutters: new ShuttersView(ctx),
-            time: new SettingsView(ctx, 'Time Settings', timeSections, createAreaTools(ctx)),
-            extra: new SettingsView(ctx, 'Extra Settings', extraSections),
+            areas: new AreasView(ctx, model),
+            settings: new SettingsView(ctx, model, SETTINGS_SECTIONS),
         };
         for (const [id, view] of Object.entries(this.views)) {
-            const container = this.containers[id];
-            const scroll = container.scrollTop;
-            container.replaceChildren(view.el);
-            container.scrollTop = scroll;
+            this.pageView.setView(id, view.el);
         }
         this.loading.hidden = true;
         this.showPage(this.page);
+        if (this.editor) {
+            // the shutters were replaced: show the same one again
+            const { index, tab } = this.editor;
+            if (index < this.store.shutters.length) {
+                this.showEditor(index, { tab });
+            } else {
+                this.closeEditor();
+            }
+        }
         this.updateSaveBar();
     }
 
@@ -560,16 +497,75 @@ class ShuttercontrolPanel extends HTMLElement {
         } catch {
             // no access to the storage
         }
-        for (const tab of this.tabs) {
-            const active = tab.id === page;
-            tab.el.classList.toggle('active', active);
-            tab.el.setAttribute('aria-selected', active ? 'true' : 'false');
-            tab.el.tabIndex = active ? 0 : -1;
-            this.containers[tab.id].hidden = !active || !this.store.loaded;
-            if (active) {
-                tab.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }
+        this.pageView.show(page);
+        this.updateFabs();
+    }
+
+    /* -------------------------------------------------------------- settings of a shutter */
+
+    /**
+     * Shows the settings of a shutter.
+     *
+     * @param {number} index
+     * @param {{ attr?: string, tab?: string, isNew?: boolean }} options `attr` is the field that gets the focus
+     */
+    openEditor(index, options = {}) {
+        if (!this.editor) {
+            history.pushState(EDITOR_STATE, '');
         }
+        this.showEditor(index, options);
+    }
+
+    showEditor(index, options) {
+        this.editor = new EditorView(this.ctx, index, { ...options, undoButton: this.createUndoButton() });
+        this.editorSlot.replaceChildren(this.editor.el);
+        this.editorSlot.hidden = false;
+        this.pageView.el.hidden = true;
+        this.updateFabs();
+        this.updateSaveBar();
+        this.editor.start(options);
+    }
+
+    /** Back to the list */
+    closeEditor() {
+        if (history.state?.shuttercontrol === EDITOR_STATE.shuttercontrol) {
+            history.back();
+        } else {
+            this.hideEditor();
+        }
+    }
+
+    onPopState(e) {
+        if (this.editor && e.state?.shuttercontrol !== EDITOR_STATE.shuttercontrol) {
+            this.hideEditor();
+        }
+    }
+
+    hideEditor() {
+        if (!this.editor) {
+            return;
+        }
+        const { index } = this.editor;
+        this.editor = null;
+        // e.g. an open list of entities
+        this.ctx.layer.replaceChildren();
+        this.editorSlot.replaceChildren();
+        this.editorSlot.hidden = true;
+        this.pageView.el.hidden = false;
+        this.showPage('shutters');
+        this.views.shutters.focusRow(index);
+    }
+
+    updateFabs() {
+        const fab = this.editor ? null : this.views[this.page]?.fab;
+        this.fabSlot.replaceChildren(...(fab ? [fab] : []));
+        this.fabSlot.hidden = !fab;
+    }
+
+    /* -------------------------------------------------------------- loading and errors */
+
+    showLoading() {
+        this.loading.replaceChildren(h('div', { class: 'spinner', role: 'progressbar', 'aria-label': this.ctx.t('Loading') }));
     }
 
     showLoadError(e) {
@@ -577,27 +573,24 @@ class ShuttercontrolPanel extends HTMLElement {
         this.loading.replaceChildren(
             h(
                 'div',
-                { class: 'card load-error', role: 'alert' },
-                icon('Error'),
-                h('p', null, t('The configuration could not be loaded')),
-                h('p', { class: 'muted' }, String(e?.message || e?.code || e)),
+                { class: 'center empty load-error', role: 'alert' },
+                icon('alert-circle-outline'),
+                h('h2', null, t('The configuration could not be loaded')),
+                h('p', null, String(e?.message || e?.code || e)),
                 button(
                     t('Retry'),
-                    'Refresh',
+                    null,
                     () => {
-                        this.loading.replaceChildren(h('div', { class: 'spinner', role: 'progressbar', 'aria-label': t('Loading') }));
+                        this.showLoading();
                         void this.loadConfig();
                     },
-                    'primary',
+                    'tonal',
                 ),
             ),
         );
     }
 
     openImport() {
-        if (!this.store.loaded) {
-            return;
-        }
         openImportDialog(this.ctx, config => {
             this.store.replaceDraft(config);
             this.createViews();
@@ -608,11 +601,20 @@ class ShuttercontrolPanel extends HTMLElement {
     /** Leads the user to the first problem that prevents saving */
     showProblem(problem) {
         const { t } = this.ctx;
-        this.showPage(problem.page);
         const { draft } = this.store;
-        const name = problem.name || (problem.area && ownAreaName(t, draft, problem.area));
-        const label = labelText(t, problem.label, draft);
-        toast(this.ctx, `${name ? `${name} – ` : ''}${label}: ${t(problem.key)}`, 'error');
+        const name = problem.name || (problem.area && areaText(t, draft, problem.area, 'name'));
+        const text = t(problem.key) + (problem.value === undefined ? '' : ` ${problem.value}`);
+        toast(this.ctx, `${name ? `${name} – ` : ''}${labelText(t, problem.label, draft)}: ${text}`, true);
+        if (problem.page === 'shutters') {
+            this.openEditor(problem.index, { attr: problem.attr });
+            return;
+        }
+        if (this.editor) {
+            this.closeEditor();
+            // the browser goes back asynchronously
+            this.hideEditor();
+        }
+        this.showPage(problem.page);
         this.views[problem.page].reveal(problem);
     }
 
@@ -624,52 +626,34 @@ class ShuttercontrolPanel extends HTMLElement {
     }
 
     syncViews() {
-        for (const id of ['shutters', 'time', 'extra']) {
+        for (const id of ['shutters', 'areas', 'settings']) {
             this.views[id]?.sync();
         }
+        this.editor?.sync();
     }
 
+    /** Buttons to save and discard, number of problems per page */
     updateSaveBar() {
         if (!this.rendered) {
             return;
         }
         const { t } = this.ctx;
-        const dirty = this.store.dirty;
+        const { dirty } = this.store;
         const problems = dirty ? this.store.validate() : [];
-        this.saveBar.hidden = !dirty && !this.saving;
-        this.saveBar.classList.toggle('error', problems.length > 0);
-        setText(
-            this.saveText,
-            this.saving
-                ? t('Saving …')
-                : problems.length
-                  ? `${t('Unsaved changes')} – ${t('Errors')}: ${problems.length}`
-                  : t('Unsaved changes'),
-        );
+        this.saveButton.hidden = !dirty && !this.saving;
         this.saveButton.disabled = this.saving;
-        this.discardButton.disabled = this.saving;
-        for (const tab of this.tabs) {
-            const count = problems.filter(problem => problem.page === tab.id).length;
-            tab.badge.hidden = !count;
-            setText(tab.badge, count ? String(count) : '');
+        this.fabs.classList.toggle('dirty', !this.saveButton.hidden);
+        for (const el of this.undoButtons) {
+            el.hidden = !dirty;
+            el.disabled = this.saving;
         }
-    }
-
-    updateLed(beat = false) {
-        if (!this.led) {
-            return;
-        }
-        const text = this.ctx.t(this.live.running ? 'Instance is running' : 'Instance is not running');
-        this.led.classList.toggle('on', this.live.running);
-        this.led.title = text;
-        this.led.setAttribute('aria-label', text);
-        if (beat && this.live.running && !this.led.getAnimations?.().length) {
-            this.led.animate?.([{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }], 600);
-        }
-    }
-
-    updateTheme() {
-        this.toggleAttribute('dark', !!this._hass?.themes?.darkMode);
+        setText(this.saveButton.lastChild, t(this.saving ? 'Saving …' : 'Save'));
+        setText(
+            this.status,
+            [dirty && t('Unsaved changes'), problems.length && `${t('Errors')}: ${problems.length}`].filter(Boolean).join(' – '),
+        );
+        this.pageView.setBadges(id => problems.filter(problem => problem.page === id).length);
+        this.editor?.setProblems(problems);
     }
 
     updateMenuButton() {

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configurar o ShutterControl",
-        "description": "O ShutterControl move as suas persianas de acordo com a hora, a posição do sol, a temperatura, a luminosidade, os contactos das janelas e os alarmes.\n\nAs persianas, os horários e todas as outras definições são configurados depois na barra lateral, em **ShutterControl**. Os campos seguintes são opcionais e podem ser alterados mais tarde.",
+        "description": "O ShutterControl move as suas persianas de acordo com a hora, a posição do sol, a temperatura, a luminosidade, os contactos das janelas e os alarmes.\n\nAs persianas, os horários e todas as outras definições são configurados depois na barra lateral, em **Controlo de persianas**. Os campos seguintes são opcionais e podem ser alterados mais tarde.",
         "data": {
           "publicHolInstance": "Feriados",
           "publicHolInvert": "A entidade é um sensor de dia útil"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Definições gerais do ShutterControl",
-        "description": "Aqui só se alteram algumas definições gerais. As persianas, os horários, a proteção solar, os alarmes e todas as outras definições encontram-se na barra lateral, em **ShutterControl**.",
+        "description": "Aqui só se alteram algumas definições gerais. As persianas, os horários, a proteção solar, os alarmes e todas as outras definições encontram-se na barra lateral, em **Controlo de persianas**.",
         "data": {
           "publicHolInstance": "Feriados",
           "publicHolInvert": "A entidade é um sensor de dia útil",

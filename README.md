@@ -16,7 +16,7 @@ Automatic control for shutters, blinds and awnings by time, sun position, temper
 
 ShutterControl controls shutters, blinds and awnings in Home Assistant automatically: by time, by the position of the sun, by temperature and light, and with regard to open windows and weather alarms.
 
-After the installation there is a new entry **ShutterControl** in the sidebar of Home Assistant. It contains the complete configuration and an overview of all shutters.
+After the installation there is a new entry **Shutter control** in the sidebar of Home Assistant (translated, e.g. "Rollladensteuerung"). It contains the complete configuration and an overview of all shutters.
 
 ### Features
 
@@ -71,18 +71,18 @@ After installation, set up the integration via the user interface:
 
 ### Sidebar
 
-Everything else is configured in the sidebar under **ShutterControl** (administrators only):
+Everything else is configured in the sidebar under **Shutter control** (administrators only):
 
-1. **Times:** set when the shutters of the areas go up and down, rename areas or add own ones
+1. **Areas:** set when the shutters of the areas go up and down, rename areas or add own ones
 2. **Shutters:** add a shutter, select its entity and open its settings. Choose what moves it up and down; window contact, sun protection and alarms are optional
-3. **Extra settings:** astro offsets, holidays, brightness sensor, christmas time, alarms and more
+3. **Settings:** astro offsets, holidays, brightness sensor, christmas time, alarms and more
 4. **Save:** the configuration is checked and the control restarts with the new settings
 
 The meaning of all settings is described in the [documentation of the adapter](https://github.com/simatec/ioBroker.shuttercontrol/blob/master/docs/en/shuttercontrol.md) ([German](https://github.com/simatec/ioBroker.shuttercontrol/blob/master/docs/de/shuttercontrol.md)).
 
 ### Areas
 
-The areas living, sleep and children are always there. In the time settings every area can be renamed, and own areas (e.g. office or attic) can be added, sorted and deleted.
+The areas living, sleep and children are always there. On the page **Areas** every area can be renamed, and own areas (e.g. office or attic) can be added, sorted and deleted.
 
 - An own area has the same functions as a base area: times for the week and the weekend, astro with earliest and latest time, holidays, school holidays, delay between the shutters, automatic mode with a trigger entity, and buttons
 - In the settings of a shutter the area is selected for up and down. **-auto** means that the shutter only drives while the automatic mode of the area is on

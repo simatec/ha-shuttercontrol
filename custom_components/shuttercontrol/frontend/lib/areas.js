@@ -47,35 +47,24 @@ const baseArea = (id, token, icon) => ({
     modes: { Time: `${id}Time`, SunriseSunset: `${id}SunriseSunset`, GoldenHour: `${id}GoldenHour` },
 });
 
-const LIVING = baseArea('living', 'Living', 'Living');
-const SLEEP = baseArea('sleep', 'Sleep', 'Hotel');
-const CHILDREN = baseArea('children', 'Children', 'ChildCare');
+const LIVING = baseArea('living', 'Living', 'sofa');
+const SLEEP = baseArea('sleep', 'Sleep', 'bed');
+const CHILDREN = baseArea('children', 'Children', 'teddy-bear');
 
-/** The adapter does not use the same order everywhere */
-export const BASE_ORDER = {
-    default: [LIVING, SLEEP, CHILDREN],
-    times: [CHILDREN, LIVING, SLEEP],
-    schoolfree: [CHILDREN, SLEEP, LIVING],
-    trigger: [SLEEP, LIVING, CHILDREN],
-};
+const BASE_AREAS = [LIVING, SLEEP, CHILDREN];
 
 const ownArea = id => ({
     id,
     token: id[0].toUpperCase() + id.slice(1),
-    icon: 'Blinds',
+    icon: 'floor-plan',
     own: true,
     attrs: Object.fromEntries(['name', ...Object.keys(NEW_AREA)].map(key => [key, `${id}.${key}`])),
     modes: { Time: 'Time', SunriseSunset: 'SunriseSunset', GoldenHour: 'GoldenHour' },
 });
 
-/**
- * All areas: `{ id, token, icon, own, attrs, modes }`. The token is the part of the state IDs.
- *
- * @param {object} config
- * @param {object[]} base order of the built-in areas, see BASE_ORDER
- */
-export function getAreas(config, base = BASE_ORDER.default) {
-    return [...base, ...(config?.areas || []).map(area => ownArea(area.id))];
+/** All areas: `{ id, token, icon, own, attrs, modes }`. The token is the part of the state IDs. */
+export function getAreas(config) {
+    return [...BASE_AREAS, ...(config?.areas || []).map(area => ownArea(area.id))];
 }
 
 /* ------------------------------------------------------------------ settings */
@@ -102,38 +91,6 @@ export function setSetting(config, attr, value) {
 /** Texts of the areas: [living, sleep, children, text for renamed and own areas] */
 export const AREA_TEXTS = {
     name: ['Living Area', 'Sleep Area', 'Children Area', '{area}'],
-    settings: ['Settings for Livingarea', 'Settings for Sleeparea', 'Settings for Childrenarea', 'Settings for {area}'],
-    automatic: [
-        'Automatic for living area',
-        'Automatic for sleep area',
-        'Automatic for children area',
-        'Type of automatic control for {area}',
-    ],
-    Time: ['only living area time', 'only sleep area time', 'only children area time', 'Only the time for {area}'],
-    SunriseSunset: [
-        'automatic living area time with sunrise and sunset',
-        'automatic sleep area time with sunrise and sunset',
-        'automatic children area time with sunrise and sunset',
-        'Time {area} with sunrise and sunset',
-    ],
-    GoldenHour: [
-        'automatic living area time with Golden hour',
-        'automatic sleep area time with Golden hour',
-        'automatic children area time with Golden hour',
-        'Time {area} with golden hour',
-    ],
-    schoolfree: [
-        'Use schoolfree for Living Area',
-        'Use schoolfree for Sleep Area',
-        'Use schoolfree for Children Area',
-        'Use school holidays for {area}',
-    ],
-    triggerAuto: [
-        'Object ID of trigger for Auto Living',
-        'Object ID of trigger for Auto Sleep',
-        'Object ID of trigger for Auto Children',
-        'Entity to activate / deactivate the automatic: {area}',
-    ],
     open: [
         'Open all shutters in the living area',
         'Open all shutters in sleeping area',
@@ -153,8 +110,6 @@ export const AREA_TEXTS = {
         'Sun protection {area}',
     ],
     auto: ['Automatic living area', 'Automatic sleeping area', "Automatic children's area", 'Automatic {area}'],
-    downTime: ['down Time Living Area', 'down Time Sleep Area', 'down Time Children Area', 'Closing time {area}'],
-    upTime: ['Up Time Living Area', 'Up Time Sleep Area', 'Up Time Children Area', 'Opening time {area}'],
     type: ['living', 'sleep', 'children', '{area}'],
     typeAuto: ['living-auto', 'sleep-auto', 'children-auto', '{area} (automatic)'],
 };
@@ -176,16 +131,11 @@ export function areaText(t, config, area, kind) {
     if (name) {
         return texts[3] === '{area}' ? name : t(texts[3], { area: name });
     }
-    return t(texts[BASE_ORDER.default.indexOf(area)]);
+    return t(texts[BASE_AREAS.indexOf(area)]);
 }
 
 /** Name of an own area as long as the user did not enter one */
 const defaultAreaName = (t, id) => `${t('Area')} ${id.slice(4)}`;
-
-/** Name for messages: only if the area does not have the texts of the adapter */
-export function ownAreaName(t, config, area) {
-    return area.own || chosenName(config, area) ? areaText(t, config, area, 'name') : '';
-}
 
 /** Automatic types of the shutters that belong to an area: `[value, area, kind of text]` */
 export function areaTypes(config) {
@@ -228,6 +178,12 @@ export function createArea(t, draft, saved) {
         name = `${defaultAreaName(t, id)} (${i})`;
     }
     return { id, name, ...NEW_AREA };
+}
+
+/** The area a shutter is shown in: the one that opens it, otherwise the one that closes it. Undefined without area. */
+export function areaOfShutter(config, shutter) {
+    const find = type => getAreas(config).find(area => type === area.id || type === `${area.id}-auto`);
+    return find(shutter.typeUp) || find(shutter.typeDown);
 }
 
 /** Indexes of the shutters that use an area for opening or closing */
