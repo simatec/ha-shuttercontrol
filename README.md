@@ -14,7 +14,7 @@ Automatic control for shutters, blinds and awnings by time, sun position, temper
 
 ## Description
 
-ShutterControl is the Home Assistant version of the ioBroker adapter [ioBroker.shuttercontrol](https://github.com/simatec/ioBroker.shuttercontrol). The control logic was ported function by function from version 3.0.3, so it works with the same settings and in the same way as the adapter.
+ShutterControl controls shutters, blinds and awnings in Home Assistant automatically: by time, by the position of the sun, by temperature and light, and with regard to open windows and weather alarms.
 
 After the installation there is a new entry **ShutterControl** in the sidebar of Home Assistant. It contains the complete configuration and an overview of all shutters.
 
