@@ -118,7 +118,7 @@ The card at the top is a summary:
 |---|---|
 | Large text | How many shutters are open, closed, in sun protection, unavailable or disabled |
 | **Next** | The next moves of today, at most two times. When all are done: "All scheduled moves for today are done" |
-| Line of the day | The course of today with sunrise, sunset and the current time. The arrows are the moves. Select the line to see all values of the sun: sunrise, sunset, golden hour, elevation and azimuth |
+| Line of the day | The course of today with sunrise, sunset and the current time. Yellow is the daylight, the circle is the current time. An arrow up is a move for opening, an arrow down one for closing. Point at a part of the line with the mouse to see its description. Select the line to see the whole course of the day as a list and the other values of the sun: golden hour, elevation and azimuth |
 | **Open**, **Close**, **Sun protection**, **Automatic mode** | Actions for all shutters |
 | **Holiday**, **School holidays**, **Christmas time** | Switches for the day types, see [Holidays and vacation](#holidays-school-holidays-and-vacation) and [Christmas](#christmas-1) |
 | Red labels | Alarms that are active now |

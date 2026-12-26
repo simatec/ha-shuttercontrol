@@ -187,7 +187,7 @@ tests['overview: shows all states of the adapter tab'] = async open => {
     const page = await open({ language: 'de', config: allAreasUsed() });
     const value = (id, scope = '.overview') => page.locator(`${scope} [data-state="${id}"]`).innerText();
     // the line of the day opens a list with all values of the sun
-    assert.equal(await action(page, 'sun').getAttribute('aria-label'), 'Sonne: Sonnenaufgang 06:28, Sonnenuntergang 20:25');
+    assert.equal(await action(page, 'sun').getAttribute('aria-label'), 'Tagesablauf: Sonnenaufgang 06:28, Sonnenuntergang 20:25');
     await action(page, 'sun').click();
     for (const [id, text] of Object.entries({
         'info.Azimut': '182,46°',
@@ -445,6 +445,72 @@ tests['overview: summary with the next drives'] = async open => {
 
     const late = await openAt(open, '23:10', { config });
     assert.equal(await nextDrives(late), 'Für heute sind alle geplanten Fahrten erledigt');
+};
+
+tests['overview: descriptions in the line of the day'] = async open => {
+    const config = makeConfig({ astroDelayUp: 0, astroDelayDown: 0 });
+    // opens 06:00 and, too close for an own arrow, 06:28; closes 20:25 and 20:55
+    const types = [['living', 'living'], ['off', 'off'], ['sunrise', 'sunset']];
+    config.events = config.events.map((event, i) => ({ ...event, enabled: true, typeUp: types[i]?.[0] ?? 'off', typeDown: types[i]?.[1] ?? 'off' }));
+    const page = await openAt(open, '12:00', { config });
+    const tip = page.locator('.day-tip');
+    const hover = async selector => {
+        const box = await page.locator(selector).first().boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        return (await tip.isVisible()) ? tip.innerText() : null;
+    };
+    assert.equal(await tip.isVisible(), false);
+    assert.equal(await hover('.day-drive'), 'öffnet 06:00: Wohnbereich\nöffnet 06:28: Schlafzimmer');
+    assert.equal(await hover('.day-now'), 'Jetzt: 12:00');
+    assert.equal(await hover('.day-time >> nth=0'), 'Sonnenaufgang: 06:28');
+    assert.equal(await hover('.day-time >> nth=1'), 'Sonnenuntergang: 20:25');
+    const line = await page.locator('.day-line').boundingBox();
+    const at = async minutes => {
+        await page.mouse.move(line.x + (line.width * minutes) / 1440, line.y + 3);
+        return tip.innerText();
+    };
+    assert.equal(await at(600), 'Tageslicht: 06:28 – 20:25');
+    assert.equal(await at(60), 'Nacht');
+    // the description follows the clock and disappears with the pointer
+    await hover('.day-now');
+    await page.clock.runFor(61000);
+    assert.equal(await tip.innerText(), 'Jetzt: 12:01');
+    const [card, box] = [await page.locator('.summary').boundingBox(), await tip.boundingBox()];
+    assert.ok(box.x >= card.x && box.x + box.width <= card.x + card.width);
+    await hover('.headline');
+    assert.equal(await tip.isVisible(), false);
+    // the list in the order of the day, the clicked arrow is marked with all its drives
+    const rows = page.locator('dialog [data-entry]');
+    const entries = () => rows.evaluateAll(els => els.map(el => [el.dataset.entry, el.classList.contains('selected')]));
+    const click = async selector => {
+        const target = await page.locator(selector).first().boundingBox();
+        await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+        return entries();
+    };
+    const order = ['360-up', '388-up', 'sunrise', 'now', '1225-down', 'sunset', '1255-down'];
+    const list = await click('.day-drive');
+    assert.equal(await tip.isVisible(), false);
+    assert.deepEqual(list.map(([key]) => key).sort(), [...order].sort());
+    assert.deepEqual(list.filter(([, selected]) => selected).map(([key]) => key), ['360-up', '388-up']);
+    const texts = (await rows.allInnerTexts()).map(text => text.replace(/\s+/g, ' '));
+    assert.equal(texts[0], 'Wohnbereich Öffnen 06:00');
+    assert.ok(texts.includes('Schlafzimmer Schließen 20:25') && texts.includes('Jetzt 12:01'));
+    const times = await rows.locator('.value').allInnerTexts();
+    assert.deepEqual(times, [...times].sort());
+    // the open list is kept up to date
+    await page.clock.runFor(61000);
+    await page.evaluate(() => window.mock.setValue('info.downTimeLiving', '21:10'));
+    const updated = (await rows.allInnerTexts()).join(' ');
+    assert.ok(updated.includes('12:02') && updated.includes('21:10') && !updated.includes('20:55'));
+    await page.keyboard.press('Escape');
+    // with the keyboard nothing is marked
+    await action(page, 'sun').focus();
+    await page.keyboard.press('Enter');
+    assert.equal((await entries()).filter(([, selected]) => selected).length, 0);
+    await page.keyboard.press('Escape');
+    // stopped: no drives, the times of the sun are not known and at the end
+    await page.evaluate(() => window.mock.emit({ states: {}, running: false }));
+    assert.deepEqual((await click('.day-now')).map(([key]) => key), ['now', 'sunrise', 'sunset']);
 };
 
 tests['overview: summary in all languages'] = async open => {

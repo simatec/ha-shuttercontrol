@@ -118,7 +118,7 @@ Die Karte ganz oben ist eine Zusammenfassung:
 |---|---|
 | Großer Text | Wie viele Rollläden offen, geschlossen, im Sonnenschutz, nicht verfügbar oder deaktiviert sind |
 | **Als Nächstes** | Die nächsten Fahrten von heute, höchstens zwei Uhrzeiten. Sind alle erledigt: „Für heute sind alle geplanten Fahrten erledigt“ |
-| Tageslinie | Der Verlauf des heutigen Tages mit Sonnenaufgang, Sonnenuntergang und der aktuellen Uhrzeit. Die Pfeile sind die Fahrten. Wähle die Linie aus, um alle Werte der Sonne zu sehen: Sonnenaufgang, Sonnenuntergang, goldene Stunde, Sonnenhöhe und Azimut |
+| Tageslinie | Der Verlauf des heutigen Tages mit Sonnenaufgang, Sonnenuntergang und der aktuellen Uhrzeit. Gelb ist das Tageslicht, der Kreis ist die aktuelle Uhrzeit. Ein Pfeil nach oben ist eine Fahrt zum Öffnen, ein Pfeil nach unten eine zum Schließen. Zeigst du mit der Maus auf einen Teil der Linie, erscheint seine Beschreibung. Wähle die Linie aus, um den ganzen Tagesablauf als Liste und die übrigen Werte der Sonne zu sehen: goldene Stunde, Sonnenhöhe und Azimut |
 | **Öffnen**, **Schließen**, **Sonnenschutz**, **Automatik** | Aktionen für alle Rollläden |
 | **Urlaub**, **Schulferien**, **Weihnachtszeit** | Schalter für die Art des Tages, siehe [Feiertage und Urlaub](#feiertage-schulferien-und-urlaub) und [Weihnachten](#weihnachten-1) |
 | Rote Hinweise | Alarme, die gerade aktiv sind |

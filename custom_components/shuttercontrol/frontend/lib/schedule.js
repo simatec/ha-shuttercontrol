@@ -12,7 +12,7 @@ export function toMinutes(time) {
 }
 
 const pad = number => String(number).padStart(2, '0');
-const toTime = minutes => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+export const toTime = minutes => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 
 /** Current date and time where Home Assistant is, the browser can be in another time zone */
 export function getNow(hass, date = new Date()) {
