@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.shuttercontrol.const import CONTROL_BUTTONS, CONTROL_SWITCHES, DOMAIN, INFO_TIMES
 from custom_components.shuttercontrol.hass_host import HassHost, storage_key
+from custom_components.shuttercontrol.panel import sidebar_title
 from homeassistant.components import frontend
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -43,7 +44,7 @@ async def test_setup_unload_reload(hass: HomeAssistant, loaded: MockConfigEntry)
     panel = hass.data[frontend.DATA_PANELS]["shuttercontrol"]
     version = json.loads((COMPONENT / "manifest.json").read_text())["version"]
     assert (panel.sidebar_title, panel.sidebar_icon, panel.require_admin) == (
-        "ShutterControl",
+        "Shutter control",
         "mdi:window-shutter",
         True,
     )
@@ -62,6 +63,22 @@ async def test_setup_unload_reload(hass: HomeAssistant, loaded: MockConfigEntry)
 
     await hass.config_entries.async_set_disabled_by(loaded.entry_id, ConfigEntryDisabler.USER)
     assert loaded.state is ConfigEntryState.NOT_LOADED
+    assert "shuttercontrol" not in hass.data[frontend.DATA_PANELS]
+
+
+async def test_sidebar_title(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
+    """The title follows the language of the system and has the same text as in the panel."""
+    titles = {"de": "Rollladensteuerung", "pt-BR": "Controlo de persianas", "sv": "Shutter control"}
+    for language, title in titles.items():
+        await hass.config.async_update(language=language)
+        await hass.async_block_till_done()
+        assert hass.data[frontend.DATA_PANELS]["shuttercontrol"].sidebar_title == title
+    for file in (COMPONENT / "frontend" / "i18n").glob("*.json"):
+        assert json.loads(file.read_text())["Shutter control"] == sidebar_title(file.stem), file.name
+
+    await hass.config_entries.async_set_disabled_by(loaded.entry_id, ConfigEntryDisabler.USER)
+    await hass.config.async_update(language="de")
+    await hass.async_block_till_done()
     assert "shuttercontrol" not in hass.data[frontend.DATA_PANELS]
 
 

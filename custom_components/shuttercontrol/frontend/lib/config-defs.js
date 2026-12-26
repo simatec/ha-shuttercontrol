@@ -1,7 +1,6 @@
 /**
- * Description of the complete configuration: the tabs "Time settings" and "Extra settings" (jsonConfig of the
- * adapter), the settings of the areas and the dialog of a single shutter. Keys, value types, limits and visibility rules are those of the
- * ioBroker adapter.
+ * Description of the complete configuration: the settings of the areas, the general settings and the settings of a
+ * single shutter. Keys, value types, limits and visibility rules are those of the ioBroker adapter.
  *
  * Field: {
  *   attr, label, type      attr can be the path of a setting of an own area, see areas.js
@@ -13,143 +12,124 @@
  *   coverMax               highest allowed value if the shutter is a cover, other entities have their own range
  *   visible(data)          the field is only shown if this returns true
  *   strict                 (select) only the values of the options are allowed
- *   newLine                start a new row (boolean or function)
- *   full                   use the whole width
  *   globalDefault          empty value = value of this global setting (shown as hint)
+ *   check()                own check instead of checkField()
  * }
  */
-import { areaText, areaTypes, BASE_ORDER, checkAreaName, getAreas, getSetting } from './areas.js';
+import { areaText, areaTypes, checkAreaName, getAreas, getSetting } from './areas.js';
 import { isTrue, toStr } from './dom.js';
+import { isEntityId } from './ha.js';
 
 const option = (value, label = value) => ({ value, label });
 
-/* ------------------------------------------------------------------ settings of the instance */
-
-/** Label of a field or an option that contains the name of an area */
+/** Label of an option that contains the name of an area */
 const areaLabel = (area, kind) => (t, config) => areaText(t, config, area, kind);
 
-/** Text of a label: a translation key or a function (names of areas) */
+/** Text of a label: a translation key or a function */
 export const labelText = (t, label, config) => (typeof label === 'function' ? label(t, config) : t(label));
 
-/** Settings of one area */
-function areaSection(area) {
-    const { attrs, modes } = area;
-    const notOnlyTime = config => getSetting(config, attrs.automatic) !== modes.Time;
-    const time = (key, label, extra) => ({ attr: attrs[key], label, type: 'time', area, ...extra });
-    return {
-        id: `_${area.id}`,
-        area,
-        title: areaLabel(area, 'settings'),
-        fields: [
-            {
-                attr: attrs.name,
-                label: 'Name of the area',
-                type: 'areaName',
-                area,
-                help: area.own ? undefined : 'Empty: default name',
-            },
-            {
-                attr: attrs.automatic,
-                label: areaLabel(area, 'automatic'),
-                type: 'select',
-                area,
-                options: ['Time', 'SunriseSunset', 'GoldenHour'].map(mode => option(modes[mode], areaLabel(area, mode))),
-            },
-            time('W_shutterDown', 'Shut down on the week', { newLine: true }),
-            time('W_shutterUpMin', 'Min Time for Driving up on the week', { visible: notOnlyTime }),
-            time('W_shutterUpMax', 'Max Time for Driving up on the week'),
-            {
-                attr: attrs.driveDelayUp,
-                label: 'Time delay for driving the shutters (seconds)',
-                type: 'number',
-                area,
-                limits: [0, Infinity],
-            },
-            time('WE_shutterDown', 'Shut down on the weekend', { newLine: true }),
-            time('WE_shutterUpMin', 'Min Time for Driving up on the weekend', { visible: notOnlyTime }),
-            time('WE_shutterUpMax', 'Max Time for Driving up on the weekend'),
-            ...(area.own ? [{ type: 'areaActions', attr: `_${area.id}`, area, full: true }] : []),
-        ],
-    };
-}
+/* ------------------------------------------------------------------ settings of the instance */
 
-/** Sections of the tab "Time settings": one per area */
-export const timeSections = config => getAreas(config).map(areaSection);
+/** The times of an area: one row per entry, one column per entry of TIME_COLUMNS */
+export const TIME_COLUMNS = [
+    { prefix: 'W', title: 'Working week' },
+    { prefix: 'WE', title: 'Weekend' },
+];
+export const TIME_ROWS = [
+    // with fixed times there is only one time to open
+    { key: 'shutterUpMin', title: () => 'Open at the earliest', visible: onlyTime => !onlyTime },
+    { key: 'shutterUpMax', title: onlyTime => (onlyTime ? 'Open' : 'Open at the latest') },
+    { key: 'shutterDown', title: onlyTime => (onlyTime ? 'Close' : 'Close at the latest') },
+];
+
+/** The shutters of an area only follow the times, not the sun */
+export const isOnlyTime = (config, area) => getSetting(config, area.attrs.automatic) === area.modes.Time;
+
+/** Settings of one area. The times have the property `row`, they are shown in a table. */
+export function areaFields(area) {
+    const { attrs, modes } = area;
+    return [
+        {
+            attr: attrs.name,
+            label: 'Name',
+            type: 'areaName',
+            area,
+            help: area.own ? undefined : 'Empty: default name',
+        },
+        {
+            attr: attrs.automatic,
+            label: 'Type of automatic control',
+            type: 'select',
+            area,
+            options: [
+                option(modes.Time, 'Only by time'),
+                option(modes.SunriseSunset, 'Sunrise and sunset'),
+                option(modes.GoldenHour, 'Golden hour'),
+            ],
+        },
+        ...TIME_ROWS.flatMap(row =>
+            TIME_COLUMNS.map(column => ({
+                attr: attrs[`${column.prefix}_${row.key}`],
+                label: (t, config) => `${t(row.title(isOnlyTime(config, area)))} (${t(column.title)})`,
+                type: 'time',
+                area,
+                row,
+                visible: row.visible && (config => row.visible(isOnlyTime(config, area))),
+            })),
+        ),
+        {
+            attr: attrs.driveDelayUp,
+            label: 'Time delay for driving the shutters (seconds)',
+            type: 'number',
+            unit: 's',
+            area,
+            limits: [0, Infinity],
+        },
+        { attr: attrs.schoolfree, label: 'Use school holidays', type: 'checkbox', area },
+        {
+            attr: attrs.triggerAuto,
+            label: 'Entity that turns the automatic on and off',
+            type: 'entity',
+            kind: 'boolean',
+            area,
+        },
+    ];
+}
 
 const dateField = attr => ({ attr, label: attr, type: 'date', help: 'Format: DD.MM.' });
 const alarmFields = (name, levelLabel, idLabel) => [
-    { attr: `alarm${name}Level`, label: levelLabel, type: 'number', max: 100, limits: [0, Infinity], unit: '%', newLine: true },
     { attr: `alarm${name}`, label: idLabel, type: 'entity', kind: 'boolean' },
+    { attr: `alarm${name}Level`, label: levelLabel, type: 'number', max: 100, limits: [0, Infinity], unit: '%' },
 ];
 
-/** Sections of the tab "Extra settings" */
-export const extraSections = config => [
+/** Cards of the page "Settings", the most important ones first */
+export const SETTINGS_SECTIONS = [
     {
         id: '_astro',
+        icon: 'weather-sunset',
         title: 'Astro settings',
         fields: [
-            { attr: 'latitude', label: 'latitude', type: 'coordinate', limit: 90 },
-            { attr: 'longitude', label: 'longitude', type: 'coordinate', limit: 180 },
-            { type: 'position', attr: '_position' },
+            { attr: 'astroDelayUp', label: 'Time delay for Driving up (minutes)', type: 'number', unit: 'min' },
+            { attr: 'astroDelayDown', label: 'Time delay for Driving down (minutes)', type: 'number', unit: 'min' },
+            {
+                attr: 'driveDelayUpAstro',
+                label: 'Time delay for driving the shutters (seconds)',
+                type: 'number',
+                unit: 's',
+                limits: [0, Infinity],
+            },
             {
                 attr: 'sunProtEndElevation',
                 label: 'Sun Protect End with Elevation',
                 type: 'number',
                 step: 0.1,
                 unit: '°',
-                newLine: true,
-            },
-            { attr: 'astroDelayUp', label: 'Time delay for Driving up (minutes)', type: 'number', newLine: true },
-            { attr: 'astroDelayDown', label: 'Time delay for Driving down (minutes)', type: 'number' },
-            {
-                attr: 'driveDelayUpAstro',
-                label: 'Time delay for driving the shutters (seconds)',
-                type: 'number',
-                limits: [0, Infinity],
-            },
-        ],
-    },
-    { id: '_summer', title: 'summer settings', fields: [dateField('SummerStart'), dateField('SummerEnd')] },
-    { id: '_xmas', title: 'xmas settings', fields: [dateField('XMasStart'), dateField('XMasEnd')] },
-    {
-        id: '_holiday',
-        title: 'holiday settings',
-        fields: [
-            { attr: 'publicHolidays', label: 'Use public holidays', type: 'checkbox', full: true },
-            {
-                attr: 'publicHolInstance',
-                label: 'public holidays Instance',
-                type: 'entity',
-                kind: 'boolean',
-                help: 'holiday entity help',
-                visible: data => isTrue(data.publicHolidays),
-                newLine: true,
-            },
-            {
-                attr: 'publicHolInstanceTomorrow',
-                label: 'public holidays tomorrow',
-                type: 'entity',
-                kind: 'boolean',
-                help: 'tomorrow entity help',
-                visible: data => isTrue(data.publicHolidays),
-            },
-            {
-                attr: 'publicHolInvert',
-                label: 'public holidays invert',
-                type: 'checkbox',
-                visible: data => isTrue(data.publicHolidays),
-            },
-            {
-                attr: 'HolidayDP',
-                label: 'Object ID for holiday today',
-                type: 'entity',
-                kind: 'boolean',
-                newLine: true,
             },
         ],
     },
     {
         id: '_lightsensor',
+        icon: 'brightness-5',
         title: 'lightsensor settings',
         fields: [
             {
@@ -171,7 +151,6 @@ export const extraSections = config => [
                 attr: 'lightsensorUpTime',
                 label: 'earliest time for opening with light sensor',
                 type: 'time',
-                newLine: true,
             },
             { attr: 'lightsensorDownTime', label: 'earliest time for closing with light sensor', type: 'time' },
             {
@@ -179,12 +158,48 @@ export const extraSections = config => [
                 label: 'Object ID for Lightsensor',
                 type: 'entity',
                 kind: 'light',
-                newLine: true,
+            },
+        ],
+    },
+    {
+        id: '_holiday',
+        icon: 'beach',
+        title: 'holiday settings',
+        fields: [
+            { attr: 'publicHolidays', label: 'Use public holidays', type: 'checkbox' },
+            {
+                attr: 'publicHolInstance',
+                label: 'public holidays Instance',
+                type: 'entity',
+                kind: 'boolean',
+                help: 'holiday entity help',
+                visible: data => isTrue(data.publicHolidays),
+            },
+            {
+                attr: 'publicHolInstanceTomorrow',
+                label: 'public holidays tomorrow',
+                type: 'entity',
+                kind: 'boolean',
+                help: 'tomorrow entity help',
+                visible: data => isTrue(data.publicHolidays),
+            },
+            {
+                attr: 'publicHolInvert',
+                label: 'public holidays invert',
+                type: 'checkbox',
+                visible: data => isTrue(data.publicHolidays),
+            },
+            {
+                attr: 'HolidayDP',
+                label: 'Object ID for holiday today',
+                type: 'entity',
+                kind: 'boolean',
             },
         ],
     },
     {
         id: '_schoolfree',
+        icon: 'school',
         title: 'schoolfree settings',
         fields: [
             { attr: 'schoolfree', label: 'Use the Schoolfree adapter', type: 'checkbox' },
@@ -211,31 +226,23 @@ export const extraSections = config => [
                 kind: 'boolean',
                 visible: data => !isTrue(data.schoolfree),
             },
-            ...getAreas(config, BASE_ORDER.schoolfree).map((area, index) => ({
-                attr: area.attrs.schoolfree,
-                label: areaLabel(area, 'schoolfree'),
-                type: 'checkbox',
-                area,
-                newLine: index === 0,
-            })),
         ],
     },
     {
         id: '_special',
+        icon: 'clock-outline',
         title: 'Special times',
         fields: [
             {
                 attr: 'LateAllDown',
                 label: 'close certain shutters later (the individual shutters must be activated in the shutter settings)',
                 type: 'checkbox',
-                full: true,
             },
             {
                 attr: 'LateAllDownTime',
                 label: 'Time at which the roller shutters configured for this should close late',
                 type: 'time',
                 visible: data => isTrue(data.LateAllDown),
-                newLine: true,
             },
             {
                 attr: 'betweenPositionTime',
@@ -246,48 +253,17 @@ export const extraSections = config => [
                 attr: 'noGoTime',
                 label: 'Time left to detect second sleep (minutes)',
                 type: 'number',
+                unit: 'min',
                 limits: [0, Infinity],
             },
-            { attr: 'satIsWeek', label: 'Saturday is working week', type: 'checkbox', newLine: true },
+            { attr: 'satIsWeek', label: 'Saturday is working week', type: 'checkbox' },
         ],
     },
-    {
-        id: '_extraSettings',
-        title: 'Extra Settings',
-        fields: [
-            { attr: 'currentShutterState', label: 'check current Shutter State', type: 'checkbox' },
-            {
-                attr: 'currentShutterStateTime',
-                label: 'Waiting time for checking the shutter status (seconds)',
-                type: 'number',
-                limits: [0, Infinity],
-                visible: data => isTrue(data.currentShutterState),
-            },
-            {
-                attr: 'blockManuMode',
-                label: 'Blocking the Manu mode for known shutter heights',
-                type: 'checkbox',
-                newLine: true,
-            },
-            {
-                attr: 'shutterStateRound',
-                label: 'Rounding up or down the current shutter heights',
-                type: 'select',
-                options: [option(1, 'off'), option(5, 'on 5s rounds'), option(10, 'on 10s rounds')],
-                newLine: true,
-            },
-            ...getAreas(config, BASE_ORDER.trigger).map((area, index) => ({
-                attr: area.attrs.triggerAuto,
-                label: areaLabel(area, 'triggerAuto'),
-                type: 'entity',
-                kind: 'boolean',
-                area,
-                newLine: index === 0,
-            })),
-        ],
-    },
+    { id: '_summer', icon: 'weather-sunny', title: 'summer settings', fields: [dateField('SummerStart'), dateField('SummerEnd')] },
+    { id: '_xmas', icon: 'pine-tree', title: 'xmas settings', fields: [dateField('XMasStart'), dateField('XMasEnd')] },
     {
         id: '_alarm',
+        icon: 'bell-alert-outline',
         title: 'Alarm Settings',
         fields: [
             ...alarmFields('Wind1', 'Alarm Wind 1 Level', 'Object ID of alarm wind 1'),
@@ -297,13 +273,50 @@ export const extraSections = config => [
             ...alarmFields('Fire', 'Alarm Fire Level', 'Object ID of alarm Fire'),
         ],
     },
+    {
+        id: '_extraSettings',
+        icon: 'tune',
+        title: 'Extra Settings',
+        fields: [
+            { attr: 'currentShutterState', label: 'check current Shutter State', type: 'checkbox' },
+            {
+                attr: 'currentShutterStateTime',
+                label: 'Waiting time for checking the shutter status (seconds)',
+                type: 'number',
+                unit: 's',
+                limits: [0, Infinity],
+                visible: data => isTrue(data.currentShutterState),
+            },
+            {
+                attr: 'blockManuMode',
+                label: 'Blocking the Manu mode for known shutter heights',
+                type: 'checkbox',
+            },
+            {
+                attr: 'shutterStateRound',
+                label: 'Rounding up or down the current shutter heights',
+                type: 'select',
+                options: [option(1, 'off'), option(5, 'on 5s rounds'), option(10, 'on 10s rounds')],
+            },
+        ],
+    },
+    {
+        id: '_location',
+        icon: 'map-marker',
+        title: 'Location',
+        fields: [
+            { attr: 'latitude', label: 'latitude', type: 'coordinate', limit: 90 },
+            { attr: 'longitude', label: 'longitude', type: 'coordinate', limit: 180 },
+            { type: 'position', attr: '_position' },
+        ],
+    },
 ];
 
 /** All fields of the instance settings that hold a value */
 export const settingsFields = config =>
-    [...timeSections(config), ...extraSections(config)]
-        .flatMap(section => section.fields)
-        .filter(field => !field.attr.startsWith('_'));
+    [...getAreas(config).flatMap(areaFields), ...SETTINGS_SECTIONS.flatMap(section => section.fields)].filter(
+        field => !field.attr.startsWith('_'),
+    );
 
 /** Keys, which do not exist in the adapter (Home Assistant only) */
 export const EXTRA_KEYS = {
@@ -452,7 +465,7 @@ export const SHUTTER_TABS = [
     {
         id: 'main',
         label: 'main settings',
-        icon: 'Settings',
+        icon: 'window-shutter',
         sections: [
             {
                 title: 'Automatic',
@@ -462,19 +475,16 @@ export const SHUTTER_TABS = [
                     number('lightValueUp', 'Brightness value for up with lightsensor', 0, 100000, {
                         step: 1,
                         unit: 'lux',
-                        newLine: true,
                         visible: data => data.typeUp === 'lightsensor',
                         globalDefault: 'lightsensorUp',
                     }),
                     number('lightValueDown', 'Brightness value for down with lightsensor', 0, 100000, {
                         step: 1,
                         unit: 'lux',
-                        // new row, if the field for up is hidden
-                        newLine: data => data.typeUp !== 'lightsensor',
                         visible: data => data.typeDown === 'lightsensor',
                         globalDefault: 'lightsensorDown',
                     }),
-                    level('heightUp', 'height up', { newLine: true }),
+                    level('heightUp', 'height up', { help: 'position help' }),
                     level('heightDown', 'height down'),
                     number('elevation', 'Elevation', -50, 100, { step: 0.1, unit: '°' }),
                 ],
@@ -489,7 +499,6 @@ export const SHUTTER_TABS = [
                         type: 'sensorValue',
                         source: 'triggerID',
                         options: TRIGGER_STATE_OPTIONS,
-                        newLine: true,
                     },
                     {
                         attr: 'triggerStateTilted',
@@ -500,12 +509,11 @@ export const SHUTTER_TABS = [
                     },
                     select('triggerChange', 'Drive by Trigger', DRIVE_OPTIONS),
                     select('autoDrive', 'Automatic operation when trigger deviation', DRIVE_OPTIONS),
-                    level('triggerDrive', 'height for trigger', { newLine: true }),
+                    level('triggerDrive', 'height for trigger'),
                     level('triggerDriveTildet', 'height for trigger tildet'),
                     checkbox(
                         'useOpenWindowLevel',
                         'Also use these heights when an automatic closes with an open or tilted window',
-                        { full: true, newLine: true },
                     ),
                 ],
             },
@@ -514,13 +522,13 @@ export const SHUTTER_TABS = [
     {
         id: 'sun',
         label: 'sun protection settings',
-        icon: 'WbSunny',
+        icon: 'sun-angle',
         sections: [
             {
                 title: 'sun protection settings',
                 fields: [
                     select('type', 'Type of control', SUN_TYPE_OPTIONS),
-                    level('heightDownSun', 'shutter height for sun protection (percent)', { newLine: true }),
+                    level('heightDownSun', 'shutter height for sun protection (percent)'),
                     number('direction', 'direction', 0, 400, { unit: '°' }),
                     number('directionRange', '+/- range direction', 0, 400, { unit: '°' }),
                 ],
@@ -537,7 +545,6 @@ export const SHUTTER_TABS = [
                         'outsideTempSensor',
                         'Object ID Actual value of the sun protection temperature',
                         'temperature',
-                        { newLine: true },
                     ),
                 ],
             },
@@ -549,7 +556,7 @@ export const SHUTTER_TABS = [
                         unit: 'lux',
                     }),
                     percent('hysteresisLight', 'hysteresis Lightsensor (percent)', { step: 0.1 }),
-                    entity('lightSensor', 'Object ID of the sun protection Lightsensor', 'light', { newLine: true }),
+                    entity('lightSensor', 'Object ID of the sun protection Lightsensor', 'light'),
                 ],
             },
             {
@@ -557,7 +564,7 @@ export const SHUTTER_TABS = [
                 fields: [
                     number('tempInside', 'Temp Inside', 0, 40, { step: 0.1, unit: '°C' }),
                     percent('hysteresisInside', 'hysteresis Insidetemperature (percent)', { step: 0.1 }),
-                    entity('tempSensor', 'Object ID of the Inside Temperature', 'temperature', { newLine: true }),
+                    entity('tempSensor', 'Object ID of the Inside Temperature', 'temperature'),
                 ],
             },
         ],
@@ -565,7 +572,7 @@ export const SHUTTER_TABS = [
     {
         id: 'extra',
         label: 'Extra Settings',
-        icon: 'Tune',
+        icon: 'tune',
         sections: [
             {
                 title: 'Shutter config',
@@ -587,7 +594,7 @@ export const SHUTTER_TABS = [
                 fields: [
                     checkbox('KeepSunProtect', 'KeepSunProtect'),
                     checkbox('heatProtection', 'Heat protection (completely close the roller shutter in the heat)'),
-                    number('sunProtectEndDely', 'sunProtectEndDely', 0, 999, { newLine: true }),
+                    number('sunProtectEndDely', 'sunProtectEndDely', 0, 999, { unit: 'min' }),
                     number(
                         'tempHeatProtection',
                         'Outdoor temperature upper limit for activating thermal protection',
@@ -603,16 +610,13 @@ export const SHUTTER_TABS = [
                     checkbox(
                         'ignoreTriggerAutoState',
                         'Ignore the status of autoUp and autoDown when opening the window',
-                        { full: true },
                     ),
-                    checkbox('betweenPosition', 'First move to an intermediate position and close later', {
-                        newLine: true,
-                    }),
+                    checkbox('betweenPosition', 'First move to an intermediate position and close later'),
                     level('betweenPositionLevel', 'shutter height in the intermediate position', {
                         visible: data => isTrue(data.betweenPosition),
                     }),
-                    number('trigDelyUp', 'trigDelyUp', 0, 999, { newLine: true }),
-                    number('trigDelyDown', 'trigDelyDown', 0, 999),
+                    number('trigDelyUp', 'trigDelyUp', 0, 999, { unit: 's' }),
+                    number('trigDelyDown', 'trigDelyDown', 0, 999, { unit: 's' }),
                 ],
             },
             {
@@ -639,9 +643,6 @@ export function deviceName(shutterName) {
     return String(shutterName).replace(/[.;, ]/g, '_');
 }
 
-/** The rule of Home Assistant for entity IDs */
-const ENTITY_ID = /^(?!.+__)(?!_)[\da-z_]+(?<!_)\.(?!_)[\da-z_]+(?<!_)$/;
-
 const isEmpty = value => value === undefined || value === null || value === '';
 
 /** Times are compared as text by the backend, so they need the leading zero: `5:00` -> `05:00` */
@@ -660,11 +661,14 @@ export function parseNumber(value) {
  *
  * @param {object} field description of the field
  * @param {any} value value to check
- * @param {object} [data] the settings the field belongs to, i.e. the shutter for the fields of the dialog
+ * @param {object} [data] the settings the field belongs to, i.e. the shutter for the fields of a shutter
  * @param {object} [config] the complete configuration
  * @returns {{ key: string, value?: any, blocking: boolean } | null} translation key of the problem
  */
 export function checkField(field, value, data, config = data) {
+    if (field.check) {
+        return field.check();
+    }
     switch (field.type) {
         case 'areaName': {
             const key = checkAreaName(config, field.area);
@@ -710,7 +714,7 @@ export function checkField(field, value, data, config = data) {
             return valid ? null : { key: 'Format: DD.MM.', blocking: true };
         }
         case 'entity':
-            return isEmpty(value) || ENTITY_ID.test(toStr(value)) ? null : { key: 'Invalid entity ID', blocking: true };
+            return isEmpty(value) || isEntityId(toStr(value)) ? null : { key: 'Invalid entity ID', blocking: true };
         case 'coordinate': {
             if (toStr(value).trim() === '') {
                 return null;

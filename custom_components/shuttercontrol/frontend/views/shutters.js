@@ -1,33 +1,62 @@
 /**
- * The tab "Shutters": list of all shutters with add, edit, copy, move and delete.
+ * The page "Shutters": table of all shutters like the lists in the settings of Home Assistant.
  */
-import { button, h, icon, iconButton, isTrue, setText, toStr, uid } from '../lib/dom.js';
-import { confirmDialog } from '../lib/dialogs.js';
-import { createEntityField } from '../lib/entity-field.js';
-import { getNewShutter, labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
-import { clone } from '../lib/store.js';
-import { entityName } from '../lib/ha.js';
-import { openShutterDialog } from './shutter-dialog.js';
+import { button, h, icon, iconButton, isTrue, setText, switchInput, toStr } from '../lib/dom.js';
+import { labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
+import { menuButton } from '../lib/dialogs.js';
+import { stateIcon } from '../lib/ha.js';
+import { addShutter, copyShutter, deleteShutter, moveShutter } from '../lib/shutter-actions.js';
 
 export class ShuttersView {
     /** @param {object} ctx context of the panel */
     constructor(ctx) {
         this.ctx = ctx;
         const { t } = ctx;
-        this.count = h('span', { class: 'muted', role: 'status' });
-        this.list = h('div', { class: 'config-list' });
-        this.el = h(
+        this.fab = button(t('Add shutter'), 'plus', () => addShutter(ctx), 'fab add', { 'data-action': 'add' });
+        this.search = h('input', {
+            type: 'search',
+            autocomplete: 'off',
+            oninput: () => this.filter(),
+        });
+        this.clear = iconButton('close', t('Clear search'), () => {
+            this.search.value = '';
+            this.filter();
+            this.search.focus();
+        });
+        this.count = h('span', { class: 'visually-hidden', role: 'status' });
+        this.noMatch = h('p', { class: 'center muted' }, t('No matching shutters found'));
+        this.list = h('ul', { class: 'table', ondragover: e => this.onDragOver(e), ondrop: e => this.onDrop(e) });
+        this.table = h(
             'div',
-            { class: 'page shutters' },
-            h('div', { class: 'page-head' }, h('h2', null, t('Shutter config'))),
+            null,
             h(
                 'div',
-                { class: 'toolbar' },
-                button(t('Add shutter'), 'Add', () => void this.onAdd(), 'primary', { 'data-action': 'add' }),
-                this.count,
+                { class: 'table-head' },
+                h('div', { class: 'table-search' }, h('div', { class: 'search' }, icon('magnify'), this.search, this.clear), this.count),
+                h(
+                    'div',
+                    { class: 'table-row head', 'aria-hidden': 'true' },
+                    h('span'),
+                    h('span'),
+                    h('span', { class: 'cell-type' }, t('Name')),
+                    h('span', { class: 'cell-type' }, t('Open')),
+                    h('span', { class: 'cell-type' }, t('Close')),
+                    h('span', { class: 'cell-switch' }, t('active')),
+                    h('span'),
+                ),
             ),
             this.list,
+            this.noMatch,
         );
+        this.empty = h(
+            'div',
+            { class: 'center empty' },
+            icon('window-shutter'),
+            h('h2', null, t('No shutters yet')),
+            h('p', null, t('Add your first shutter. After that you choose when it opens and closes.')),
+            button(t('Add shutter'), 'plus', () => addShutter(ctx), 'filled', { 'data-action': 'add-first' }),
+        );
+        this.el = h('div', { class: 'shutters' }, this.table, this.empty);
         this.render();
     }
 
@@ -35,215 +64,202 @@ export class ShuttersView {
         return this.ctx.store.shutters;
     }
 
-    optionLabel(options, value) {
-        const found = options.find(opt => opt.value === value);
-        return found ? labelText(this.ctx.t, found.label, this.ctx.store.draft) : toStr(value);
-    }
-
-    /** Builds the list. Only called if the number or the order of the shutters changed. */
+    /** Builds the rows. Only called if the number of the shutters changed. */
     render() {
-        const { t } = this.ctx;
         this.rows = this.shutters.map((_, index) => this.createRow(index));
-        this.list.replaceChildren(
-            ...(this.rows.length
-                ? [
-                      h(
-                          'div',
-                          { class: 'config-row config-head', 'aria-hidden': 'true' },
-                          h('span', { class: 'center' }, t('Nr')),
-                          h('span', { class: 'center' }, t('active')),
-                          h('span', null, t('Name')),
-                          h('span', null, t('Object-ID shutter')),
-                          h('span', { class: 'type-col' }, t('type up')),
-                          h('span', { class: 'type-col' }, t('type down')),
-                          h('span'),
-                      ),
-                      h('ul', { class: 'config-rows' }, this.rows.map(row => row.el)),
-                  ]
-                : [h('p', { class: 'card empty-list muted' }, t('No shutters configured yet. Click on "Add shutter".'))]),
-        );
+        this.list.replaceChildren(...this.rows.map(row => row.el));
         this.sync();
     }
 
     createRow(index) {
         const { ctx } = this;
         const { t, store } = ctx;
-        const shutter = this.shutters[index];
-        const count = this.shutters.length;
-        const nameId = uid('name');
-
-        const enabled = h('input', {
-            type: 'checkbox',
-            'aria-label': `${t('active')}: ${toStr(shutter.shutterName)}`,
-            '.checked': isTrue(shutter.enabled),
-            onchange: () => store.updateShutter(index, { enabled: enabled.checked }),
-        });
-        const nameError = h('div', { class: 'help error', id: `${nameId}-error` });
-        const name = h('input', {
-            id: nameId,
-            type: 'text',
-            class: 'input',
-            '.value': toStr(shutter.shutterName),
-            autocomplete: 'off',
-            'aria-describedby': `${nameId}-error`,
-            oninput: () => store.updateShutter(index, { shutterName: name.value }),
-        });
-        const entity = createEntityField(ctx, {
-            label: t('Object-ID shutter'),
-            value: toStr(shutter.name),
-            kind: 'level',
-            check: () => store.checkEntity(index),
-            onInput: id => store.updateShutter(index, { name: id }),
-            // like in the adapter: the name of the selected object becomes the name of the shutter
-            onSelect: id => {
-                const shutterName = this.nameOfEntity(id, index);
-                name.value = shutterName;
-                store.updateShutter(index, { name: id, shutterName });
+        const symbol = h('span', { class: 'cell-icon' });
+        const name = h('span', { class: 'name' });
+        const entity = h('span', { class: 'second entity' });
+        const types = h('span', { class: 'second types' });
+        const typeUp = h('span', { class: 'cell-type type-up' });
+        const typeDown = h('span', { class: 'cell-type type-down' });
+        const enabled = switchInput('', false, () => store.updateShutter(index, { enabled: enabled.checked }));
+        const handle = h(
+            'span',
+            {
+                class: 'handle',
+                draggable: 'true',
+                title: t('Drag to change the order'),
+                onclick: e => e.stopPropagation(),
+                ondragstart: e => this.onDragStart(e, index),
+                ondragend: () => this.onDragEnd(),
             },
-        });
-        const typeUp = h('span');
-        const typeDown = h('span');
-        const action = (iconName, key, onclick, extra) =>
-            iconButton(iconName, t(key), onclick, { 'data-action': extra.action, disabled: extra.disabled, class: extra.class });
-
-        const el = h(
-            'li',
-            { class: 'config-row', 'data-index': index },
-            h('span', { class: 'nr' }, String(index + 1)),
-            h('label', { class: 'check enabled' }, enabled, h('span', { class: 'card-label' }, t('active'))),
-            h(
-                'div',
-                { class: 'field name-field' },
-                h('label', { for: nameId }, t('Name')),
-                h('div', { class: 'input-row' }, name),
-                nameError,
-            ),
-            entity.el,
-            h('span', { class: 'type-col', title: t('type up') }, icon('ArrowUpward'), typeUp),
-            h('span', { class: 'type-col', title: t('type down') }, icon('ArrowDownward'), typeDown),
-            h(
-                'div',
-                { class: 'row-actions' },
-                action('Edit', 'Edit shutter settings', () => this.onEdit(index), { action: 'edit', class: 'accent' }),
-                action('ContentCopy', 'Copy shutter', () => this.onCopy(index), { action: 'copy' }),
-                action('ArrowUpward', 'Move up', () => this.onMove(index, -1), { action: 'up', disabled: index === 0 }),
-                action('ArrowDownward', 'Move down', () => this.onMove(index, 1), {
-                    action: 'down',
-                    disabled: index === count - 1,
-                }),
-                action('Delete', 'Delete', () => void this.onDelete(index), { action: 'delete', class: 'danger' }),
-            ),
+            icon('drag-horizontal-variant'),
         );
-        const sync = types => {
-            const current = this.shutters[index];
-            const problem = store.checkName(index);
-            setText(nameError, problem ? t(problem) : '');
-            name.setAttribute('aria-invalid', problem ? 'true' : 'false');
-            entity.update();
-            el.classList.toggle('disabled', !isTrue(current.enabled));
-            setText(typeUp, this.optionLabel(types.up, current.typeUp));
-            setText(typeDown, this.optionLabel(types.down, current.typeDown));
+        const row = h(
+            'div',
+            { class: 'table-row', onclick: () => ctx.editShutter(index) },
+            handle,
+            symbol,
+            h(
+                'div',
+                { class: 'cell-name' },
+                // for the keyboard, the click is handled by the row
+                h('button', { type: 'button', 'data-action': 'edit' }, name, entity, types),
+            ),
+            typeUp,
+            typeDown,
+            h('label', { class: 'cell-switch', onclick: e => e.stopPropagation() }, enabled),
+            menuButton(ctx, () => this.menuItems(index), { 'data-action': 'row-menu' }),
+        );
+        const el = h('li', { 'data-index': index }, row);
+
+        let shown;
+        const showIcon = () => {
+            const id = toStr(this.shutters[index]?.name);
+            const state = ctx.hass?.states?.[id];
+            if (!shown || shown.id !== id || shown.state !== state) {
+                shown = { id, state };
+                symbol.replaceChildren(stateIcon(ctx.hass, state));
+            }
         };
-        return { el, sync, entity, name };
+        ctx.watch(el, { ids: () => [toStr(this.shutters[index]?.name)], update: showIcon });
+
+        const sync = options => {
+            const shutter = this.shutters[index];
+            const label = toStr(shutter.shutterName);
+            const problem = store.checkName(index) || store.checkEntity(index)?.key;
+            const [up, down] = [optionLabel(options.up, shutter.typeUp), optionLabel(options.down, shutter.typeDown)];
+            setText(name, label || t('Shutter'));
+            setText(entity, problem ? t(problem) : toStr(shutter.name));
+            entity.classList.toggle('error', !!problem);
+            setText(types, up === down ? up : `${up} / ${down}`);
+            setText(typeUp, up);
+            setText(typeDown, down);
+            enabled.checked = isTrue(shutter.enabled);
+            enabled.setAttribute('aria-label', `${t('active')}: ${label}`);
+            row.classList.toggle('disabled', !enabled.checked);
+            showIcon();
+        };
+        const optionLabel = (options, value) => {
+            const found = options.find(opt => opt.value === value);
+            return found ? labelText(t, found.label, store.draft) : toStr(value);
+        };
+        return { el, row, handle, sync };
     }
 
-    /** Updates everything except the inputs */
+    /** Updates the rows after a change of the configuration */
     sync() {
         if (this.rows.length !== this.shutters.length) {
             this.render();
             return;
         }
-        const { draft } = this.ctx.store;
-        const types = { up: typeUpOptions(draft), down: typeDownOptions(draft) };
-        this.rows.forEach(row => row.sync(types));
-        setText(
-            this.count,
-            this.ctx.t(
-                '%s shutters configured, %s active',
-                this.shutters.length,
-                this.shutters.filter(s => isTrue(s.enabled)).length,
-            ),
-        );
+        const { t, store } = this.ctx;
+        const options = { up: typeUpOptions(store.draft), down: typeDownOptions(store.draft) };
+        this.rows.forEach(row => row.sync(options));
+        this.table.hidden = !this.rows.length;
+        this.empty.hidden = this.rows.length > 0;
+        this.fab.hidden = !this.rows.length;
+        const placeholder = t('Search %s shutters', this.rows.length);
+        this.search.placeholder = placeholder;
+        this.search.setAttribute('aria-label', placeholder);
+        this.filter();
     }
 
-    nameOfEntity(id, index) {
-        const state = this.ctx.hass?.states?.[id];
-        const name = state ? entityName(state) : '';
-        return name && name !== id ? name : `${this.ctx.t('Shutter')}${index + 1}`;
+    /** Shows the rows that contain all words of the search text */
+    filter() {
+        const words = this.search.value.toLowerCase().split(/\s+/).filter(Boolean);
+        let count = 0;
+        for (const { el, handle } of this.rows) {
+            const text = el.textContent.toLowerCase();
+            el.hidden = !words.every(word => text.includes(word));
+            count += el.hidden ? 0 : 1;
+            handle.classList.toggle('off', words.length > 0);
+        }
+        this.clear.hidden = !words.length;
+        this.noMatch.hidden = count > 0 || !words.length;
+        setText(this.count, words.length ? this.ctx.t('%s shutters', count) : '');
     }
 
-    focusRow(index, selector) {
+    menuItems(index) {
+        const { ctx } = this;
+        const { t } = ctx;
+        return [
+            { id: 'edit-menu', label: t('Edit'), icon: 'pencil', action: () => ctx.editShutter(index) },
+            { id: 'copy', label: t('Copy shutter'), icon: 'content-duplicate', action: () => copyShutter(ctx, index) },
+            { id: 'up', label: t('Move up'), icon: 'arrow-up', disabled: index === 0, action: () => this.move(index, index - 1) },
+            {
+                id: 'down',
+                label: t('Move down'),
+                icon: 'arrow-down',
+                disabled: index === this.shutters.length - 1,
+                action: () => this.move(index, index + 1),
+            },
+            null,
+            { id: 'delete', label: t('Delete'), icon: 'delete', danger: true, action: () => void this.delete(index) },
+        ];
+    }
+
+    move(from, to) {
+        moveShutter(this.ctx, from, to);
+        this.focusRow(to, '[data-action="row-menu"]');
+    }
+
+    async delete(index) {
+        if (await deleteShutter(this.ctx, index)) {
+            this.focusRow(Math.min(index, this.shutters.length - 1));
+        }
+    }
+
+    focusRow(index, selector = '[data-action="edit"]') {
         const row = this.rows[index]?.el;
         row?.scrollIntoView({ block: 'nearest' });
-        const target = row?.querySelector(selector);
-        (target?.disabled ? row.querySelector('[data-action="edit"]') : target)?.focus();
+        row?.querySelector(selector).focus();
     }
 
-    /** Adds a shutter and opens the selection of its entity, like the adapter does */
-    async onAdd() {
-        const { store, t } = this.ctx;
-        const index = this.shutters.length;
-        store.setShutters([...this.shutters, getNewShutter(`${t('Shutter')}${index + 1}`, store.draft)]);
-        this.render();
-        this.focusRow(index, '.pick');
-        await this.rows[index].entity.openSelect();
+    /* -------------------------------------------------------------- change the order with the mouse */
+
+    onDragStart(e, index) {
+        const { row } = this.rows[index];
+        this.dragged = index;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', toStr(this.shutters[index].shutterName));
+        e.dataTransfer.setDragImage(row, 16, row.offsetHeight / 2);
+        row.classList.add('dragging');
     }
 
-    onCopy(index) {
-        const copy = clone(this.shutters[index]);
-        copy.shutterName = `${copy.shutterName} (${this.ctx.t('copy')})`;
-        const shutters = [...this.shutters];
-        shutters.splice(index + 1, 0, copy);
-        this.ctx.store.setShutters(shutters);
-        this.render();
-        this.focusRow(index + 1, 'input[type="text"]');
-    }
-
-    onMove(index, direction) {
-        const target = index + direction;
-        const shutters = [...this.shutters];
-        if (target < 0 || target >= shutters.length) {
+    onDragOver(e) {
+        const el = e.target.closest?.('li');
+        if (this.dragged === undefined || !el) {
             return;
         }
-        [shutters[index], shutters[target]] = [shutters[target], shutters[index]];
-        this.ctx.store.setShutters(shutters);
-        this.render();
-        this.focusRow(target, `[data-action="${direction < 0 ? 'up' : 'down'}"]`);
+        e.preventDefault();
+        const box = el.getBoundingClientRect();
+        const after = e.clientY > box.top + box.height / 2;
+        const index = Number(el.dataset.index);
+        this.clearDrop();
+        this.rows[index].row.classList.add(after ? 'drop-after' : 'drop-before');
+        this.dropAt = index + (after ? 1 : 0);
     }
 
-    async onDelete(index) {
-        const { t, store } = this.ctx;
-        const ok = await confirmDialog(this.ctx, {
-            title: t('Delete shutter'),
-            text: t('Do you really want to delete the shutter "%s"?', toStr(this.shutters[index].shutterName)),
-            ok: t('Delete'),
-            okIcon: 'Delete',
-            danger: true,
-        });
-        if (ok) {
-            store.setShutters(this.shutters.filter((_, i) => i !== index));
-            this.render();
-            this.focusRow(Math.min(index, this.shutters.length - 1), '[data-action="edit"]');
+    onDrop(e) {
+        e.preventDefault();
+        const { dragged, dropAt } = this;
+        if (dragged !== undefined && dropAt !== undefined) {
+            // the positions behind the shutter move up when it is taken out
+            const target = dropAt > dragged ? dropAt - 1 : dropAt;
+            if (target !== dragged) {
+                this.move(dragged, target);
+            }
         }
+        this.onDragEnd();
     }
 
-    onEdit(index, attr) {
-        openShutterDialog(this.ctx, this.shutters[index], {
-            attr,
-            onOk: shutter => this.ctx.store.updateShutter(index, shutter),
-        });
+    onDragEnd() {
+        this.clearDrop();
+        this.rows.forEach(({ row }) => row.classList.remove('dragging'));
+        this.dragged = undefined;
+        this.dropAt = undefined;
     }
 
-    /** Shows a problem to the user: the name in the list, everything else in the dialog */
-    reveal({ index, attr }) {
-        if (attr === 'shutterName') {
-            this.rows[index]?.el.scrollIntoView({ block: 'center' });
-            this.rows[index]?.name.focus();
-        } else if (attr === 'name') {
-            this.rows[index]?.el.scrollIntoView({ block: 'center' });
-            this.rows[index]?.entity.input.focus();
-        } else {
-            this.onEdit(index, attr);
-        }
+    clearDrop() {
+        this.rows.forEach(({ row }) => row.classList.remove('drop-before', 'drop-after'));
     }
 }

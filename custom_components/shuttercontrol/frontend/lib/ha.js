@@ -2,7 +2,7 @@
  * Access to Home Assistant entities: value conversion (same rules as the backend), level information of
  * shutters, search and formatting.
  */
-import { toStr } from './dom.js';
+import { h, icon, toStr } from './dom.js';
 
 const COVER_SET_POSITION = 4;
 
@@ -46,6 +46,21 @@ export function entityName(state) {
 
 export function isUnavailable(state) {
     return !state || state.state === 'unavailable' || state.state === 'unknown';
+}
+
+/** The rule of Home Assistant for entity IDs */
+export function isEntityId(text) {
+    return /^(?!.+__)(?!_)[\da-z_]+(?<!_)\.(?!_)[\da-z_]+(?<!_)$/.test(text);
+}
+
+const DOMAIN_ICONS = { cover: 'window-shutter', number: 'tune', input_number: 'tune' };
+
+/** Icon of an entity: the component of Home Assistant if it is available */
+export function stateIcon(hass, state) {
+    if (state && customElements.get('ha-state-icon')) {
+        return h('ha-state-icon', { class: 'icon', '.hass': hass, '.stateObj': state });
+    }
+    return icon(state ? DOMAIN_ICONS[domainOf(state.entity_id)] || 'eye' : 'alert-circle-outline');
 }
 
 /** Converts a plain state string the way the backend does: on/off -> boolean, numeric -> number */
@@ -170,4 +185,11 @@ export function formatNumber(hass, value) {
     } catch {
         return String(Math.round(value * 100) / 100);
     }
+}
+
+/** Level with unit, e.g. `35 %` or `20 cm` */
+export function formatLevel(hass, level, unit) {
+    const text = formatNumber(hass, level);
+    const noSpace = unit === '%' && !['cs', 'de', 'fi', 'fr', 'sk', 'sv'].includes((hass?.language || '').split('-')[0]);
+    return noSpace ? `${text}%` : `${text}\u00a0${unit}`;
 }

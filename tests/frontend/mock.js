@@ -48,6 +48,7 @@ export function adapterStates(config) {
         'control.autoSleep': st(false),
         'control.Holiday': st(false),
         'control.schoolfree': st(false),
+        'control.Xmas': st(false),
     };
     for (const area of config.areas || []) {
         const token = area.id.replace('area', 'Area');
@@ -77,8 +78,8 @@ const variables = {
         '--primary-background-color': '#fafafa',
         '--card-background-color': '#ffffff',
         '--divider-color': 'rgba(0, 0, 0, 0.12)',
-        '--app-header-background-color': '#009ac7',
-        '--app-header-text-color': '#ffffff',
+        '--sidebar-background-color': '#ffffff',
+        '--sidebar-text-color': '#141414',
         '--ha-card-border-radius': '12px',
         '--error-color': '#db4437',
     },
@@ -90,8 +91,9 @@ const variables = {
         '--primary-background-color': '#111111',
         '--card-background-color': '#1c1c1c',
         '--divider-color': 'rgba(225, 225, 225, 0.12)',
-        '--app-header-background-color': '#101e24',
-        '--app-header-text-color': '#e1e1e1',
+        '--sidebar-background-color': '#1c1c1c',
+        '--sidebar-text-color': '#e1e1e1',
+        '--input-fill-color': 'rgba(255, 255, 255, 0.05)',
         '--ha-card-border-radius': '12px',
         '--error-color': '#db4437',
     },
@@ -200,6 +202,9 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
     }
     document.body.innerHTML = `<nav id="sidebar" style="width:${sidebar ? 256 : 0}px;overflow:hidden;flex-shrink:0;background:${dark ? '#1c1c1c' : '#fff'}">
         <a id="other" href="/lovelace/0">Lovelace</a></nav><div id="host" style="flex:1;min-width:0"></div>`;
+    window.toasts = [];
+    window.addEventListener('hass-notification', e => window.toasts.push(e.detail));
+    window.addEventListener('hass-more-info', e => (window.moreInfo = e.detail.entityId));
     window.addEventListener('hass-toggle-menu', () => (window.menuToggled = true));
     window.addEventListener('location-changed', () => (window.navigated = location.pathname));
     mock.attach();

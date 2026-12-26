@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "ShutterControl einrichten",
-        "description": "ShutterControl fährt deine Rollläden nach Zeit, Sonnenstand, Temperatur, Helligkeit, Fensterkontakten und Alarmen.\n\nRollläden, Zeiten und alle weiteren Einstellungen werden danach in der Seitenleiste unter **ShutterControl** konfiguriert. Die folgenden Felder sind optional und können später geändert werden.",
+        "description": "ShutterControl fährt deine Rollläden nach Zeit, Sonnenstand, Temperatur, Helligkeit, Fensterkontakten und Alarmen.\n\nRollläden, Zeiten und alle weiteren Einstellungen werden danach in der Seitenleiste unter **Rollladensteuerung** konfiguriert. Die folgenden Felder sind optional und können später geändert werden.",
         "data": {
           "publicHolInstance": "Feiertage",
           "publicHolInvert": "Die Entität ist ein Arbeitstag-Sensor"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Allgemeine Einstellungen von ShutterControl",
-        "description": "Hier werden nur einige allgemeine Einstellungen geändert. Rollläden, Zeiten, Sonnenschutz, Alarme und alle weiteren Einstellungen befinden sich in der Seitenleiste unter **ShutterControl**.",
+        "description": "Hier werden nur einige allgemeine Einstellungen geändert. Rollläden, Zeiten, Sonnenschutz, Alarme und alle weiteren Einstellungen befinden sich in der Seitenleiste unter **Rollladensteuerung**.",
         "data": {
           "publicHolInstance": "Feiertage",
           "publicHolInvert": "Die Entität ist ein Arbeitstag-Sensor",

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up ShutterControl",
-        "description": "ShutterControl moves your shutters by time, sun position, temperature, brightness, window contacts and alarms.\n\nShutters, times and all other settings are configured afterwards in the sidebar under **ShutterControl**. The fields below are optional and can be changed later.",
+        "description": "ShutterControl moves your shutters by time, sun position, temperature, brightness, window contacts and alarms.\n\nShutters, times and all other settings are configured afterwards in the sidebar under **Shutter control**. The fields below are optional and can be changed later.",
         "data": {
           "publicHolInstance": "Public holidays",
           "publicHolInvert": "The entity is a workday sensor"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "ShutterControl general settings",
-        "description": "Only a few general settings are changed here. Shutters, times, sun protection, alarms and all other settings are found in the sidebar under **ShutterControl**.",
+        "description": "Only a few general settings are changed here. Shutters, times, sun protection, alarms and all other settings are found in the sidebar under **Shutter control**.",
         "data": {
           "publicHolInstance": "Public holidays",
           "publicHolInvert": "The entity is a workday sensor",

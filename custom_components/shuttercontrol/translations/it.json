@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configura ShutterControl",
-        "description": "ShutterControl muove le tapparelle in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nTapparelle, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **ShutterControl**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
+        "description": "ShutterControl muove le tapparelle in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nTapparelle, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **Controllo tapparelle**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
         "data": {
           "publicHolInstance": "Giorni festivi",
           "publicHolInvert": "L'entità è un sensore di giorno lavorativo"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Impostazioni generali di ShutterControl",
-        "description": "Qui si modificano solo alcune impostazioni generali. Tapparelle, orari, protezione solare, allarmi e tutte le altre impostazioni si trovano nella barra laterale, in **ShutterControl**.",
+        "description": "Qui si modificano solo alcune impostazioni generali. Tapparelle, orari, protezione solare, allarmi e tutte le altre impostazioni si trovano nella barra laterale, in **Controllo tapparelle**.",
         "data": {
           "publicHolInstance": "Giorni festivi",
           "publicHolInvert": "L'entità è un sensore di giorno lavorativo",

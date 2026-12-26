@@ -26,19 +26,19 @@ export function openExportDialog(ctx) {
             area.select();
             document.execCommand('copy');
         }
-        toast(ctx, t('Copied to the clipboard'), 'success');
+        toast(ctx, t('Copied to the clipboard'));
     };
     openDialog(ctx, {
         title: t('Export configuration'),
         className: 'transfer-dialog',
         content: area,
         actions: [
-            button(t('Copy to clipboard'), 'ContentCopy', () => void copy(), '', { 'data-action': 'copy' }),
+            button(t('Copy to clipboard'), 'content-copy', () => void copy(), '', { 'data-action': 'copy' }),
             button(
                 t('Download'),
-                'FileDownload',
+                'download',
                 () => download(text, `shuttercontrol-${new Date().toISOString().slice(0, 10)}.json`),
-                'primary',
+                'filled',
                 { 'data-action': 'download' },
             ),
         ],
@@ -79,7 +79,7 @@ export function openImportDialog(ctx, onImport) {
     });
     const run = button(
         t('Import'),
-        'FileUpload',
+        null,
         () => {
             let result;
             try {
@@ -92,7 +92,7 @@ export function openImportDialog(ctx, onImport) {
             onImport(result.config);
             showResult(ctx, result);
         },
-        'primary',
+        'filled',
         { 'data-action': 'import', disabled: true },
     );
     const update = () => {
@@ -106,13 +106,13 @@ export function openImportDialog(ctx, onImport) {
             'div',
             { class: 'transfer' },
             h('p', null, t('import description')),
-            h('p', { class: 'notice' }, icon('Warning'), h('span', null, t('import object ids'))),
-            h('div', null, button(t('Select file'), 'FileUpload', () => file.click(), 'outlined'), file),
-            h('label', { class: 'field-title' }, t('Or paste the JSON here')),
+            h('p', { class: 'alert' }, icon('alert-outline'), h('span', null, t('import object ids'))),
+            h('div', null, button(t('Select file'), 'upload', () => file.click(), 'tonal'), file),
+            h('p', { 'aria-hidden': 'true' }, t('Or paste the JSON here')),
             area,
             error,
         ),
-        actions: [button(t('Cancel'), 'Close', () => dialog.close()), run],
+        actions: [button(t('Cancel'), null, () => dialog.close()), run],
     });
 }
 
@@ -129,13 +129,13 @@ function showResult(ctx, { config, ignored }) {
             unknown
                 ? h(
                       'p',
-                      { class: 'notice' },
-                      icon('Warning'),
+                      { class: 'alert' },
+                      icon('alert-outline'),
                       h('span', null, `${t('%s fields contain an entity that does not exist in Home Assistant.', unknown)} ${t('import object ids')}`),
                   )
                 : null,
             ignored.length ? h('p', { class: 'muted' }, `${t('Unknown settings were ignored')}: ${ignored.join(', ')}`) : null,
         ),
-        actions: [button(t('Ok'), 'Check', () => dialog.close(), 'primary')],
+        actions: [button(t('Ok'), null, () => dialog.close(), 'filled')],
     });
 }

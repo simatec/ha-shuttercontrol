@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "设置 ShutterControl",
-        "description": "ShutterControl 根据时间、太阳位置、温度、亮度、窗户传感器和警报控制卷帘。\n\n卷帘、时间和所有其他设置随后在侧边栏的 **ShutterControl** 中配置。以下字段为可选项，以后可以更改。",
+        "description": "ShutterControl 根据时间、太阳位置、温度、亮度、窗户传感器和警报控制卷帘。\n\n卷帘、时间和所有其他设置随后在侧边栏的 **卷帘控制** 中配置。以下字段为可选项，以后可以更改。",
         "data": {
           "publicHolInstance": "公共假日",
           "publicHolInvert": "该实体是工作日传感器"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "ShutterControl 常规设置",
-        "description": "此处仅更改少量常规设置。卷帘、时间、遮阳、警报和所有其他设置位于侧边栏的 **ShutterControl** 中。",
+        "description": "此处仅更改少量常规设置。卷帘、时间、遮阳、警报和所有其他设置位于侧边栏的 **卷帘控制** 中。",
         "data": {
           "publicHolInstance": "公共假日",
           "publicHolInvert": "该实体是工作日传感器",
