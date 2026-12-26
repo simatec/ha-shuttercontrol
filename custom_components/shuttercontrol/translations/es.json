@@ -10,7 +10,7 @@
         },
         "data_description": {
           "publicHolInstance": "Un calendario con los días festivos o un sensor binario que está encendido en los días festivos. En esos días se usan los horarios del fin de semana.",
-          "publicHolInvert": "Actívalo para el sensor binario de la integración Workday (encendido = día laborable)"
+          "publicHolInvert": "Actívalo para el sensor binario de la integración Día laborable (Workday) (encendido = día laborable)"
         }
       }
     },
@@ -37,7 +37,7 @@
         },
         "data_description": {
           "publicHolInstance": "Un calendario con los días festivos o un sensor binario que está encendido en los días festivos",
-          "publicHolInvert": "Actívalo para el sensor binario de la integración Workday (encendido = día laborable)",
+          "publicHolInvert": "Actívalo para el sensor binario de la integración Día laborable (Workday) (encendido = día laborable)",
           "latitude": "Dejar vacío para usar la ubicación de Home Assistant",
           "longitude": "Dejar vacío para usar la ubicación de Home Assistant",
           "currentShutterStateTime": "Debe ser mayor que el tiempo que necesita la persiana más lenta para un recorrido completo",

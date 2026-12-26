@@ -1,4 +1,4 @@
-"""Host of the core in Home Assistant: does what the js-controller and node-schedule do for the original."""
+"""Host of the core in Home Assistant: states, timers and services."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from .core.types import State
 from .foreign import DriveCommand, convert_text, drive_command, is_cover, is_moving, state_value
 from .holidays import HolidayProvider
 from .scheduler import CronTime
-from .settings import runtime_config, strip_runtime_fields
+from .settings import restore_contact_states, runtime_config, strip_runtime_fields
 from .states import default_states, is_deleted_area_state
 
 _LOGGER = logging.getLogger(__package__)
@@ -152,7 +152,7 @@ class HassHost(Host):
         self._foreign = {key: _state_from_dict(value) for key, value in data.get("foreign", {}).items()}
         self._aliases = dict(data.get("aliases", {}))
 
-        # the js-controller writes the default value into states without a value
+        # states without a value get their default value
         now = self.now_ms()
         for state_id, value in default_states(self.config).items():
             if state_id not in self.states:
@@ -292,7 +292,7 @@ class HassHost(Host):
         if inspect.iscoroutine(result):
             self.create_task(result, name)
 
-    # ---- node-schedule ------------------------------------------------------------------------------
+    # ---- jobs ---------------------------------------------------------------------------------------
 
     def schedule_job(self, name: str, cron: str, callback: Callable[[], Awaitable[None] | None]) -> bool:
         """Schedule a job in local time."""
@@ -424,7 +424,7 @@ class HassHost(Host):
             return
         command = drive_command(entity_id, val, self.hass.states.get(entity_id), self.log)
 
-        # the requested level is the state at once, as with every command in ioBroker
+        # the core expects the requested level as state at once
         self._aliases.pop(entity_id, None)
         if command is not None:
             if command.reported is not None:
@@ -705,7 +705,9 @@ class HassHost(Host):
         """Store changed settings. The running core already uses them, so there is no reload."""
         changes = dict(changes)
         if changes.get(CONF_EVENTS) is not None:
-            changes[CONF_EVENTS] = [strip_runtime_fields(row) for row in changes[CONF_EVENTS]]
+            changes[CONF_EVENTS] = restore_contact_states(
+                [strip_runtime_fields(row) for row in changes[CONF_EVENTS]], self.entry.options.get(CONF_EVENTS)
+            )
         self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, **changes})
 
     async def get_system_coordinates(self) -> tuple[Any, Any] | None:

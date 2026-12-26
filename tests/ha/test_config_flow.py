@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.shuttercontrol.const import DEFAULT_CONFIG, DOMAIN
@@ -85,4 +86,20 @@ async def test_options_flow_accepts_stored_values(hass: HomeAssistant, stub_core
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert {key: entry.options[key] for key in numbers} == numbers
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("source", ["switch.holiday", "sensor.holiday"])
+async def test_options_flow_keeps_the_source(hass: HomeAssistant, stub_core: type[StubCore], source: str) -> None:
+    """Every source of the public holidays that was selected in the sidebar is accepted."""
+    entry = await setup(hass, make_entry(publicHolInstance=source))
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    flags = {key: False for key in ("publicHolInvert", "satIsWeek", "blockManuMode", "currentShutterState")}
+    numbers = {"currentShutterStateTime": 60, "shutterStateRound": 1}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**flags, **numbers, "publicHolInstance": source}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["publicHolInstance"] == source
     await hass.config_entries.async_unload(entry.entry_id)

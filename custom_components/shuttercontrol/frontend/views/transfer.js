@@ -106,7 +106,6 @@ export function openImportDialog(ctx, onImport) {
             'div',
             { class: 'transfer' },
             h('p', null, t('import description')),
-            h('p', { class: 'alert' }, icon('alert-outline'), h('span', null, t('import object ids'))),
             h('div', null, button(t('Select file'), 'upload', () => file.click(), 'tonal'), file),
             h('p', { 'aria-hidden': 'true' }, t('Or paste the JSON here')),
             area,
@@ -131,7 +130,7 @@ function showResult(ctx, { config, ignored }) {
                       'p',
                       { class: 'alert' },
                       icon('alert-outline'),
-                      h('span', null, `${t('%s fields contain an entity that does not exist in Home Assistant.', unknown)} ${t('import object ids')}`),
+                      h('span', null, t('%s fields contain an entity that does not exist in Home Assistant.', unknown)),
                   )
                 : null,
             ignored.length ? h('p', { class: 'muted' }, `${t('Unknown settings were ignored')}: ${ignored.join(', ')}`) : null,

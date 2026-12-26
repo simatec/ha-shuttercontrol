@@ -2,7 +2,7 @@
  * Access to Home Assistant entities: value conversion (same rules as the backend), level information of
  * shutters, search and formatting.
  */
-import { h, icon, toStr } from './dom.js';
+import { h, icon } from './dom.js';
 
 const COVER_SET_POSITION = 4;
 
@@ -13,13 +13,17 @@ export const LEVEL_DOMAINS = ['cover', 'number', 'input_number'];
 const NUMBER_DOMAINS = ['sensor', 'number', 'input_number'];
 const BOOLEAN_DOMAINS = ['binary_sensor', 'input_boolean', 'switch', 'calendar', 'schedule'];
 const CONTACT_DOMAINS = ['binary_sensor', 'sensor', 'input_boolean', 'switch', 'input_select', 'select'];
+/** Covers that are a window or a door */
+const CONTACT_COVERS = ['window', 'door', 'garage', 'gate'];
 
 const hasUnit = (state, units) => units.includes(String(state.attributes.unit_of_measurement || '').toLowerCase());
 
 /** Which entities are offered for a kind of field. All others can be shown with "Show all entities". */
 export const ENTITY_KINDS = {
     level: state => LEVEL_DOMAINS.includes(domainOf(state.entity_id)),
-    contact: state => CONTACT_DOMAINS.includes(domainOf(state.entity_id)),
+    contact: state =>
+        CONTACT_DOMAINS.includes(domainOf(state.entity_id)) ||
+        (domainOf(state.entity_id) === 'cover' && CONTACT_COVERS.includes(state.attributes.device_class)),
     boolean: state => BOOLEAN_DOMAINS.includes(domainOf(state.entity_id)),
     temperature: state => {
         const domain = domainOf(state.entity_id);
@@ -66,10 +70,11 @@ export function stateIcon(hass, state) {
 /** Converts a plain state string the way the backend does: on/off -> boolean, numeric -> number */
 export function convertValue(raw) {
     const text = String(raw);
-    if (text === 'on' || text === 'true') {
+    const word = text.toLowerCase();
+    if (word === 'on' || word === 'true') {
         return true;
     }
-    if (text === 'off' || text === 'false') {
+    if (word === 'off' || word === 'false') {
         return false;
     }
     if (text.trim() !== '' && Number.isFinite(Number(text))) {
@@ -78,7 +83,7 @@ export function convertValue(raw) {
     return text;
 }
 
-/** Value of an entity as the adapter sees it. `undefined` if it has none at the moment. */
+/** Value of an entity as the backend sees it. `undefined` if it has none at the moment. */
 export function entityValue(state) {
     if (isUnavailable(state)) {
         return undefined;
@@ -91,6 +96,45 @@ export function entityValue(state) {
         return state.state === 'closed' || state.state === 'closing' ? 0 : 100;
     }
     return convertValue(state.state);
+}
+
+/* ------------------------------------------------------------------ window contacts */
+
+const ON_OFF_DOMAINS = ['binary_sensor', 'input_boolean', 'switch', 'schedule'];
+
+/** States a window contact can have, as Home Assistant stores them, or null if only the current one is known */
+export function contactStates(entityId, state) {
+    const domain = domainOf(entityId);
+    if (ON_OFF_DOMAINS.includes(domain)) {
+        return ['off', 'on'];
+    }
+    if (domain === 'cover') {
+        return ['closed', 'open'];
+    }
+    if (domain === 'lock') {
+        return ['locked', 'unlocked'];
+    }
+    const options = state?.attributes.options;
+    // "none" means "not configured"
+    return Array.isArray(options) ? options.map(String).filter(option => option !== 'none') : null;
+}
+
+/** Two states with the same key are the same for the backend, e.g. `off` and the `false` of older configurations */
+export function contactKey(entityId, state) {
+    const text = String(state).trim();
+    if (domainOf(entityId) === 'cover') {
+        return { closed: '0', closing: '100', open: '100', opening: '100' }[text] ?? String(convertValue(text));
+    }
+    return String(convertValue(text));
+}
+
+/** The states "closed" and "tilted" for a newly selected contact: those already chosen if it has them */
+export function contactDefaults(entityId, state, { triggerState, triggerStateTilted } = {}) {
+    const states = contactStates(entityId, state) || [];
+    const keep = value => value && states.find(s => contactKey(entityId, s) === contactKey(entityId, value));
+    const closed = states.filter(s => s.toLowerCase() === 'closed');
+    const standard = domainOf(entityId) === 'binary_sensor' ? 'off' : closed.length === 1 ? closed[0] : 'none';
+    return { triggerState: keep(triggerState) || standard, triggerStateTilted: (states.length > 2 && keep(triggerStateTilted)) || 'none' };
 }
 
 /** Range, unit and access of the level of a shutter */
@@ -124,19 +168,25 @@ export function formatState(hass, state, value) {
     return `${value ?? state.state}${unit ? ` ${unit}` : ''}`;
 }
 
-/** Current value of an entity as help text: the state and, if it differs, the value the adapter works with */
+/** Current value of an entity as help text, for a cover with its position */
 export function describeValue(hass, state) {
     const shown = formatState(hass, state);
+    const position = state.attributes.current_position;
+    return domainOf(state.entity_id) === 'cover' && typeof position === 'number' && !isUnavailable(state) && !/\d/.test(shown)
+        ? `${shown} (${position} %)`
+        : shown;
+}
+
+/** The entity has a value but not the kind the field needs: translation key of the hint or null */
+export function wrongKind(kind, state) {
     const value = entityValue(state);
     if (value === undefined) {
-        return shown;
+        return null;
     }
-    if (domainOf(state.entity_id) === 'cover') {
-        return `${shown} (${value} %)`;
+    if (kind === 'boolean' && typeof value !== 'boolean') {
+        return 'no on off entity';
     }
-    const text = toStr(value);
-    // "21,5 °C" and 21.5 are the same for the user
-    return typeof value === 'number' || shown === text ? shown : `${shown} (${text})`;
+    return ['temperature', 'light'].includes(kind) && typeof value !== 'number' ? 'no number entity' : null;
 }
 
 /** Entities matching a search text (all words must be found in the name or the ID), sorted by name */

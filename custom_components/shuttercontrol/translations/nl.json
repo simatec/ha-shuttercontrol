@@ -10,7 +10,7 @@
         },
         "data_description": {
           "publicHolInstance": "Een kalender met feestdagen of een binaire sensor die op feestdagen aan is. Op deze dagen gelden de tijden van het weekend.",
-          "publicHolInvert": "Inschakelen voor de binaire sensor van de integratie Workday (aan = werkdag)"
+          "publicHolInvert": "Inschakelen voor de binaire sensor van de integratie Werkdag (Workday) (aan = werkdag)"
         }
       }
     },
@@ -37,7 +37,7 @@
         },
         "data_description": {
           "publicHolInstance": "Een kalender met feestdagen of een binaire sensor die op feestdagen aan is",
-          "publicHolInvert": "Inschakelen voor de binaire sensor van de integratie Workday (aan = werkdag)",
+          "publicHolInvert": "Inschakelen voor de binaire sensor van de integratie Werkdag (Workday) (aan = werkdag)",
           "latitude": "Leeg laten om de locatie van Home Assistant te gebruiken",
           "longitude": "Leeg laten om de locatie van Home Assistant te gebruiken",
           "currentShutterStateTime": "Moet langer zijn dan de volledige beweging van het langzaamste rolluik",

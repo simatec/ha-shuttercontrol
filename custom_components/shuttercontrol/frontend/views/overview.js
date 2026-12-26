@@ -1,11 +1,14 @@
 /**
- * Overview: all shutters, the sun and the areas with their shutters, built like a dashboard of Home Assistant.
+ * Overview: a summary with the next drives and the course of the day, below the areas with their shutters.
  */
-import { button, h, icon, isTrue, setText, switchInput } from '../lib/dom.js';
+import { button, h, icon, iconButton, isTrue, setText, switchInput } from '../lib/dom.js';
 import { openDialog, toast } from '../lib/dialogs.js';
-import { entityValue, formatLevel, formatNumber, levelInfo, stateIcon } from '../lib/ha.js';
+import { convertValue, domainOf, entityValue, formatLevel, formatNumber, isUnavailable, levelInfo } from '../lib/ha.js';
 import { areaOfShutter, areaText, getAreas, getSetting } from '../lib/areas.js';
+import { splitColumns } from '../lib/columns.js';
 import { deviceName, labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
+import { countText } from '../lib/plural.js';
+import { getDrives, getNow, toMinutes } from '../lib/schedule.js';
 
 /** Buttons for all shutters */
 const ALL_ACTIONS = [
@@ -26,6 +29,15 @@ const MODES = [
     { id: 'control.Holiday', label: 'Holiday', icon: 'beach' },
     { id: 'control.schoolfree', label: 'Schoolfree', icon: 'school' },
     { id: 'control.Xmas', label: 'Christmas time', icon: 'pine-tree' },
+];
+
+/** Entities of the alarms, the key is also the setting */
+const ALARMS = [
+    { id: 'alarmFire', label: 'status_fire' },
+    { id: 'alarmWind1', label: 'status_wind1' },
+    { id: 'alarmWind2', label: 'status_wind2' },
+    { id: 'alarmRain', label: 'status_rain' },
+    { id: 'alarmFrost', label: 'status_frost' },
 ];
 
 const SUN_STATES = [
@@ -51,8 +63,8 @@ const STATUS = {
     down: { label: 'status_down' },
     middle: { label: 'status_middle' },
     Xmas: { label: 'status_Xmas' },
-    sunProtect: { label: 'status_sunProtect' },
-    manu_sunProtect: { label: 'status_manu_sunProtect' },
+    sunProtect: { label: 'status_sunProtect', sun: true },
+    manu_sunProtect: { label: 'status_manu_sunProtect', sun: true },
     OpenInSunProtect: { label: 'status_OpenInSunProtect' },
     Manu_Mode: { label: 'status_Manu_Mode' },
     triggered: { label: 'status_triggered' },
@@ -66,11 +78,22 @@ const STATUS = {
     wind2: { label: 'status_wind2', alarm: true },
 };
 
+/** Modes that say the same as the position of the shutter */
+const PLAIN_MODES = ['none', 'up', 'down'];
+
+/** Bit of `supported_features` of a cover */
+const COVER_STOP = 8;
+
+/** Smallest width (px) of the page for two and three columns */
+const COLUMN_WIDTHS = [680, 1360];
+
+/** Markers of the day line closer than this (minutes) share one arrow */
+const MARKER_DISTANCE = 40;
+
 /** Fast level changes within this time (ms) are sent as one value */
 const LEVEL_WRITE_DELAY = 400;
 
 const isEmpty = value => value === undefined || value === null || value === '';
-
 export class OverviewView {
     /**
      * @param {object} ctx context of the panel
@@ -81,9 +104,12 @@ export class OverviewView {
         this.live = live;
         this.rows = [];
         this.updaters = [];
+        this.columnCount = 1;
         const { t } = ctx;
         this.alert = h('div', { class: 'alert', role: 'alert', hidden: true }, icon('alert-outline'), t('Instance is not running'));
-        this.sections = h('div', { class: 'sections' });
+        this.summary = h('div');
+        this.columns = h('div', { class: 'columns' });
+        this.sections = h('div', { class: 'sections' }, this.summary, this.columns);
         this.empty = h(
             'div',
             { class: 'center empty' },
@@ -92,9 +118,20 @@ export class OverviewView {
             h('p', null, t('Add your first shutter. After that you choose when it opens and closes.')),
             button(t('Go to the shutters'), null, () => ctx.goto('shutters'), 'filled', { 'data-action': 'goto-shutters' }),
         );
-        this.el = h('div', { class: 'overview' }, this.alert, this.empty, this.sections);
+        // has no height, so the change of the columns does not change the size of the observed element
+        const ruler = h('div');
+        this.el = h('div', { class: 'overview' }, ruler, this.alert, this.empty, this.sections);
         this.setConfig(ctx.store.saved);
-        ctx.watch(this.el, { ids: () => this.rows.map(row => row.entityId), update: () => this.updateLevels() });
+        ctx.watch(this.el, {
+            ids: () => [...this.rows.map(row => row.entityId), ...ALARMS.map(alarm => this.config[alarm.id]).filter(Boolean)],
+            update: () => this.updateLevels(),
+        });
+        new ResizeObserver(([{ contentRect }]) => {
+            // the width is 0 while another page is shown
+            if (contentRect.width) {
+                this.setColumns(1 + COLUMN_WIDTHS.filter(width => contentRect.width >= width).length);
+            }
+        }).observe(ruler);
     }
 
     /** Shows the areas and the shutters of the saved configuration */
@@ -102,34 +139,76 @@ export class OverviewView {
         const areas = getAreas(config);
         const shutters = (config.events || []).flatMap((event, index) =>
             event && typeof event.shutterName === 'string'
-                ? [{ index, name: event.shutterName, entityId: event.name || '', enabled: isTrue(event.enabled), typeUp: event.typeUp, typeDown: event.typeDown, area: areaOfShutter(config, event)?.id }]
+                ? [
+                      {
+                          index,
+                          name: event.shutterName,
+                          entityId: event.name || '',
+                          enabled: isTrue(event.enabled),
+                          typeUp: event.typeUp,
+                          typeDown: event.typeDown,
+                          inSummerNotDown: isTrue(event.inSummerNotDown),
+                          area: areaOfShutter(config, event)?.id,
+                      },
+                  ]
                 : [],
         );
         const key = JSON.stringify([areas.map(area => [area.id, getSetting(config, area.attrs.name)]), shutters]);
         this.config = config;
         if (key === this.key) {
+            this.updateSummary();
             return;
         }
         this.key = key;
         this.flush();
         this.updaters = [];
         this.rows = [];
+        this.shutters = shutters;
+        this.summary.replaceChildren(this.renderSummary());
         const others = shutters.filter(shutter => !shutter.area);
-        const sections = [
-            this.renderAll(shutters),
-            ...areas.map(area => this.renderArea(area, shutters)),
-            others.length ? this.section('window-shutter', this.ctx.t('Other shutters'), this.renderTiles(others)) : null,
-            this.renderSun(),
+        const used = areas.filter(area => this.shuttersOf(area).all.length);
+        const unused = areas.filter(area => !used.includes(area));
+        this.cards = [
+            ...used.map(area => this.card(this.renderArea(area))),
+            others.length ? this.card(this.section('window-shutter', this.ctx.t('Other shutters'), this.renderShutters(others))) : null,
+            unused.length
+                ? this.card(h('p', { class: 'card-label' }, this.ctx.t('Areas without shutters')), unused.map(area => this.renderArea(area)))
+                : null,
         ].filter(Boolean);
-        this.sections.style.setProperty('--count', Math.min(sections.length, 4));
-        this.sections.replaceChildren(...sections);
+        this.layout();
         this.sections.hidden = !shutters.length;
         this.empty.hidden = shutters.length > 0;
         this.update();
     }
 
+    card(...children) {
+        return h('div', { class: 'card' }, children);
+    }
+
+    /** Heading of an area with its shutters */
     section(iconName, title, ...children) {
-        return h('section', { class: 'section' }, h('h2', { class: 'section-title' }, icon(iconName), h('span', null, title)), children);
+        return h(
+            'section',
+            { class: 'section' },
+            h('header', { class: 'section-head' }, h('div', { class: 'section-main' }, icon(iconName), h('div', { class: 'section-text' }, h('h2', { class: 'section-title' }, title)))),
+            children,
+        );
+    }
+
+    setColumns(count) {
+        if (count !== this.columnCount) {
+            this.columnCount = count;
+            this.layout();
+        }
+    }
+
+    /** Divides the cards into columns, the heights are estimated from the number of rows */
+    layout() {
+        const weights = this.cards.map(card => 0.5 + card.querySelectorAll('.section, .shutter').length);
+        const starts = splitColumns(weights, this.columnCount);
+        this.columns.replaceChildren(...starts.map((start, i) => h('div', { class: 'cards' }, this.cards.slice(start, starts[i + 1]))));
+        // e.g. only one card on a wide screen
+        this.sections.style.setProperty('--columns', starts.length);
     }
 
     /* -------------------------------------------------------------- commands */
@@ -153,20 +232,13 @@ export class OverviewView {
     }
 
     /** Button that writes `true` into a control state */
+    /** Button that writes `true` into a control state */
     control(id, label, iconName, text) {
-        const el = h(
-            'button',
-            {
-                type: 'button',
-                class: 'control',
-                'data-action': id,
-                'aria-label': label,
-                title: label,
-                onclick: () => void this.setState(`control.${id}`, true),
-            },
-            icon(iconName),
-            text ? h('span', null, text) : null,
-        );
+        const el = text
+            ? h('button', { type: 'button', class: 'control', 'aria-label': label, title: label }, icon(iconName), h('span', null, text))
+            : iconButton(iconName, label, null, { class: 'control' });
+        el.dataset.action = id;
+        el.addEventListener('click', () => void this.setState(`control.${id}`, true));
         this.updaters.push(() => (el.disabled = !this.live.running));
         return el;
     }
@@ -183,42 +255,200 @@ export class OverviewView {
         return input;
     }
 
-    /* -------------------------------------------------------------- all shutters, sun and areas */
+    /** The same switch as a chip */
+    stateChip(id, label, iconName, text, props = {}) {
+        const input = this.stateSwitch(id, label, this.updaters);
+        input.className = 'chip-input';
+        return h('label', { ...props, class: 'chip toggle' }, input, icon(iconName), h('span', null, text));
+    }
 
-    renderAll(shutters) {
+    /* -------------------------------------------------------------- summary */
+
+    renderSummary() {
         const { t } = this.ctx;
-        return this.section(
-            'view-dashboard',
-            t('All shutters'),
+        this.headline = h('h2', { class: 'headline' });
+        this.next = h('div', { class: 'next' });
+        this.alarms = h('div', { class: 'chips', role: 'status', hidden: true });
+        const marker = (id, iconName) => {
+            const value = h('span', { 'data-state': id });
+            return { id, value, el: h('span', { class: 'day-time' }, icon(iconName), value) };
+        };
+        const [sunrise, sunset] = [marker('info.Sunrise', 'weather-sunset-up'), marker('info.Sunset', 'weather-sunset-down')];
+        this.day = {
+            sunrise,
+            sunset,
+            drives: h('span', { class: 'day-drives' }),
+            light: h('span', { class: 'day-light' }),
+            now: h('span', { class: 'day-now' }),
+        };
+        this.day.el = h(
+            'button',
+            { type: 'button', class: 'day', 'data-action': 'sun', onclick: () => this.openSun() },
+            this.day.drives,
+            h('span', { class: 'day-line' }, this.day.light, this.day.now),
+            h('span', { class: 'day-times' }, sunrise.el, sunset.el),
+        );
+        this.shown = {};
+        return h(
+            'section',
+            { class: 'card summary' },
             h(
                 'div',
-                { class: 'card tile wide on' },
-                h(
-                    'div',
-                    { class: 'tile-main' },
-                    h('span', { class: 'tile-icon' }, icon('window-shutter')),
-                    h('span', { class: 'tile-name' }, t('%s shutters configured, %s active', shutters.length, shutters.filter(s => s.enabled).length)),
-                ),
-                h('div', { class: 'controls grid' }, ALL_ACTIONS.map(action => this.control(action.id, t(action.label), action.icon, t(action.short)))),
+                { class: 'summary-head' },
+                h('div', { class: 'summary-text' }, this.headline, this.next, this.alarms),
+                h('div', { class: 'actions', role: 'group', 'aria-label': t('All shutters') }, ALL_ACTIONS.map(action => this.control(action.id, t(action.label), action.icon, t(action.short)))),
             ),
-            h(
-                'div',
-                { class: 'card modes' },
-                MODES.map(mode =>
-                    h('label', { class: 'list-row' }, icon(mode.icon), h('span', null, t(mode.label)), this.stateSwitch(mode.id, t(mode.label), this.updaters)),
-                ),
-            ),
+            this.day.el,
+            h('div', { class: 'chips' }, MODES.map(mode => this.stateChip(mode.id, t(mode.label), mode.icon, t(mode.label)))),
         );
     }
 
-    renderSun() {
-        const { t } = this.ctx;
-        const rows = SUN_STATES.map(info => {
-            const value = h('span', { class: 'value', 'data-state': info.id });
-            this.updaters.push(() => setText(value, this.formatValue(info.id, info.unit)));
-            return h('div', { class: 'list-row' }, icon(info.icon), h('span', null, t(info.label)), value);
+    /** Runs the function only if the values are different from the last time */
+    refresh(name, values, show) {
+        const key = JSON.stringify(values);
+        if (this.shown[name] !== key) {
+            this.shown[name] = key;
+            show();
+        }
+    }
+
+    updateSummary() {
+        const { ctx, live } = this;
+        const { t } = ctx;
+        if (!this.rows.length) {
+            return;
+        }
+        const count = kind => this.rows.filter(row => row.kind === kind).length;
+        const counts = ['open', 'sun', 'closed', 'unavailable', 'disabled'].map(count);
+        this.refresh('headline', counts, () => {
+            const [open, sun, closed, unavailable, disabled] = counts;
+            const total = open + sun + closed + unavailable;
+            const part = (key, number, className) => (number ? h('span', { class: className }, countText(ctx, key, number)) : null);
+            let parts = [part('count open', open), part('count sun', sun), part('count closed', closed)];
+            if (total > 1 && (open === total || closed === total)) {
+                parts = [h('span', null, t(open ? 'All open' : 'All closed'))];
+            }
+            parts = [...parts, part('count unavailable', unavailable), part('count disabled', disabled, 'muted')].filter(Boolean);
+            this.headline.replaceChildren(...parts.flatMap((el, i) => {
+                if (i < parts.length - 1) {
+                    el.append(',');
+                }
+                return i ? [' ', el] : [el];
+            }));
         });
-        return this.section('weather-sunny', t('Sun'), h('div', { class: 'card sun' }, rows));
+
+        const now = getNow(ctx.hass);
+        const drives = live.running ? getDrives(t, this.config, live.values, this.shutters, now.monthDay) : [];
+        const upcoming = drives.filter(drive => drive.minutes > now.minutes).slice(0, 2);
+        this.refresh('next', [upcoming, drives.length > 0], () => {
+            const text = upcoming.length ? t('Next') : drives.length ? t('No more drives today') : '';
+            this.next.hidden = !text;
+            this.next.replaceChildren(h('span', { class: 'next-label' }, text), ...upcoming.map(drive => this.renderDrive(drive)));
+        });
+
+        const active = ALARMS.filter(alarm => {
+            const state = ctx.hass?.states?.[this.config[alarm.id]];
+            return (
+                (state && !isUnavailable(state) && !!convertValue(state.state)) ||
+                this.shutters.some(({ name, enabled }) => enabled && STATUS[live.values[`shutters.autoState.${deviceName(name)}`]?.val]?.label === alarm.label)
+            );
+        });
+        this.refresh('alarms', active.map(alarm => alarm.id), () => {
+            this.alarms.hidden = !active.length;
+            this.alarms.replaceChildren(...active.map(alarm => h('span', { class: 'chip alarm' }, icon('alert-outline'), h('span', null, t(alarm.label)))));
+        });
+
+        this.updateDay(now.minutes, drives, upcoming[0]);
+        // the time goes on without any message
+        this.clock ??= setInterval(() => {
+            if (this.el.isConnected) {
+                this.updateSummary();
+            } else {
+                clearInterval(this.clock);
+                this.clock = null;
+            }
+        }, 20000);
+    }
+
+    /** Text of a drive: direction, time and the first areas */
+    renderDrive({ direction, time, names }) {
+        const { t } = this.ctx;
+        const label = t(direction === 'up' ? 'opens %s' : 'closes %s', time);
+        const more = names.length - 3;
+        return h(
+            'span',
+            { class: 'next-drive', title: `${names.join(', ')}: ${label}` },
+            icon(direction === 'up' ? 'arrow-up' : 'arrow-down'),
+            h('span', { class: 'visually-hidden' }, `${label}: `),
+            h('strong', { 'aria-hidden': 'true' }, time),
+            h('span', { class: 'next-names' }, names.slice(0, 3).join(', '), more > 0 ? ` +${more}` : ''),
+        );
+    }
+
+    /** Line of the day with the daylight, the drives and the current time */
+    updateDay(now, drives, next) {
+        const { t } = this.ctx;
+        const { el, sunrise, sunset, light, now: dot, drives: markers } = this.day;
+        const position = minutes => `${(minutes / 1440) * 100}%`;
+        const [rise, set] = [sunrise, sunset].map(({ id }) => toMinutes(this.live.values[id]?.val));
+        const isDay = rise !== null && set !== null && now >= rise && now < set;
+        dot.style.setProperty('--at', position(now));
+        dot.classList.toggle('night', !isDay);
+        this.refresh('sun', [rise, set], () => {
+            light.hidden = rise === null || set === null || set <= rise;
+            light.style.setProperty('--at', position(rise ?? 0));
+            light.style.setProperty('--length', position((set ?? 0) - (rise ?? 0)));
+            for (const [marker, minutes] of [[sunrise, rise], [sunset, set]]) {
+                setText(marker.value, this.formatValue(marker.id));
+                marker.el.style.setProperty('--at', position(minutes ?? (marker === sunrise ? 480 : 960)));
+            }
+            const label = SUN_STATES.slice(0, 2).map(info => `${t(info.label)} ${this.formatValue(info.id)}`).join(', ');
+            el.setAttribute('aria-label', `${t('Sun')}: ${label}`);
+            el.title = t('Sun');
+        });
+        this.refresh('drives', [drives, next, drives.filter(drive => drive.minutes <= now).length], () => {
+            const shown = [];
+            for (const drive of drives) {
+                const last = shown.findLast(marker => marker.direction === drive.direction);
+                if (last && drive !== next && drive.minutes - last.minutes < MARKER_DISTANCE) {
+                    continue;
+                }
+                shown.push(drive);
+            }
+            markers.replaceChildren(
+                ...shown.map(drive => {
+                    const state = drive === next ? 'upcoming' : drive.minutes <= now ? 'past' : '';
+                    const marker = h('span', { class: `day-drive ${state}`.trim() }, icon(drive.direction === 'up' ? 'arrow-up' : 'arrow-down'));
+                    marker.style.setProperty('--at', position(drive.minutes));
+                    return marker;
+                }),
+            );
+        });
+    }
+
+    /** Dialog with all values of the sun */
+    openSun() {
+        const { t } = this.ctx;
+        const updaters = [];
+        this.openInfo(
+            {
+                title: t('Sun'),
+                content: SUN_STATES.map(info => {
+                    const value = h('span', { class: 'value', 'data-state': info.id });
+                    updaters.push(() => setText(value, this.formatValue(info.id, info.unit)));
+                    return h('div', { class: 'list-row' }, icon(info.icon), h('span', null, t(info.label)), value);
+                }),
+            },
+            updaters,
+        );
+    }
+
+    /** Dialog that is kept up to date. Returns the function to close it. */
+    openInfo(options, updaters) {
+        const { el, close } = openDialog(this.ctx, { ...options, className: 'small info-dialog', onCancel: () => (this.details = null) });
+        updaters.forEach(update => update(null));
+        this.details = { el, updaters };
+        return close;
     }
 
     formatValue(id, unit = '') {
@@ -229,47 +459,46 @@ export class OverviewView {
         return `${typeof val === 'number' ? formatNumber(this.ctx.hass, val) : val}${unit}`;
     }
 
+    /* -------------------------------------------------------------- areas */
+
     /**
-     * An area with its automatic and the shutters it opens. A shutter that is opened by another area is shown there,
-     * here only its name is mentioned.
+     * The shutters of an area: `own` are shown in it, `closing` are opened by another area and shown there, `automatic`
+     * use the switch of the area.
      */
-    renderArea(area, shutters) {
+    shuttersOf(area) {
+        const automaticType = `${area.id}-auto`;
+        const own = this.shutters.filter(shutter => shutter.area === area.id);
+        const closing = this.shutters.filter(shutter => shutter.area !== area.id && [area.id, automaticType].includes(shutter.typeDown));
+        const all = [...own, ...closing];
+        return { own, closing, all, automatic: all.filter(({ typeUp, typeDown }) => [typeUp, typeDown].includes(automaticType)) };
+    }
+
+    closingNote(closing) {
+        return closing.length ? h('p', { class: 'section-note' }, this.ctx.t('Also closes here: %s', closing.map(shutter => shutter.name).join(', '))) : null;
+    }
+
+    renderArea(area) {
         const { t } = this.ctx;
         const text = kind => areaText(t, this.config, area, kind);
-        const own = shutters.filter(shutter => shutter.area === area.id);
-        const types = [area.id, `${area.id}-auto`];
-        const closing = shutters.filter(shutter => shutter.area !== area.id && types.includes(shutter.typeDown));
-        const all = [...own, ...closing];
-        const automatic = all.filter(({ typeUp, typeDown }) => [typeUp, typeDown].includes(types[1]));
-
-        const tile = h('div', { class: 'card tile wide' });
-        const input = this.stateSwitch(`control.auto${area.token}`, text('auto'), this.updaters, on => tile.classList.toggle('on', on));
-        tile.append(
-            h(
-                'label',
-                { class: 'tile-main', title: t('area automatic help') },
-                h('span', { class: 'tile-icon' }, icon('refresh-auto')),
-                h(
-                    'span',
-                    { class: 'tile-text' },
-                    h('span', { class: 'tile-name' }, t('Automatic')),
-                    h('span', { class: 'tile-state' }, t('for %s of %s shutters', automatic.length, all.length)),
-                ),
-                input,
-            ),
-            h('div', { class: 'controls' }, AREA_ACTIONS.map(action => this.control(`${action.id}${area.token}`, text(action.id), action.icon))),
-        );
-        const section = this.section(
-            area.icon,
-            text('name'),
-            tile,
-            own.length ? this.renderTiles(own) : null,
-            closing.length ? h('p', { class: 'section-note' }, t('Also closes here: %s', closing.map(shutter => shutter.name).join(', '))) : null,
-        );
+        const { own, closing } = this.shuttersOf(area);
+        const section = this.section(area.icon, text('name'), own.length ? this.renderShutters(own) : null, this.closingNote(closing));
         section.dataset.area = area.id;
-        section.firstChild.append(
-            this.areaTime(`info.upTime${area.token}`, 'opens %s', 'arrow-up'),
-            this.areaTime(`info.downTime${area.token}`, 'closes %s', 'arrow-down'),
+        const [head] = section.children;
+        const [main] = head.children;
+        const name = text('name');
+        main.lastChild.append(
+            h(
+                'div',
+                { class: 'section-times' },
+                this.areaTime(`info.upTime${area.token}`, 'opens %s', 'arrow-up'),
+                this.areaTime(`info.downTime${area.token}`, 'closes %s', 'arrow-down'),
+            ),
+        );
+        // the heading stays a heading, the button lies on top of it
+        main.append(h('button', { type: 'button', class: 'cover', 'aria-label': name, title: name, 'data-action': 'area-details', onclick: () => this.openArea(area) }));
+        head.append(
+            this.stateChip(`control.auto${area.token}`, text('auto'), 'refresh-auto', t('Automatic'), { title: text('auto') }),
+            h('div', { class: 'section-actions' }, AREA_ACTIONS.map(action => this.control(`${action.id}${area.token}`, text(action.id), action.icon))),
         );
         return section;
     }
@@ -286,30 +515,80 @@ export class OverviewView {
         return el;
     }
 
+    /** Dialog with the times and the automatic of an area and what it is good for */
+    openArea(area) {
+        const { t } = this.ctx;
+        const text = kind => areaText(t, this.config, area, kind);
+        const { closing, all, automatic } = this.shuttersOf(area);
+        const updaters = [];
+        const time = (id, label, iconName) => {
+            const value = h('span', { class: 'value' });
+            updaters.push(() => setText(value, this.formatValue(id)));
+            return h('div', { class: 'list-row' }, icon(iconName), h('span', null, t(label)), value);
+        };
+        const input = this.stateSwitch(`control.auto${area.token}`, text('auto'), updaters);
+        const close = this.openInfo(
+            {
+                title: text('name'),
+                content: [
+                    time(`info.upTime${area.token}`, 'Opening today', 'arrow-up'),
+                    time(`info.downTime${area.token}`, 'Closing today', 'arrow-down'),
+                    h(
+                        'label',
+                        { class: 'list-row' },
+                        icon('refresh-auto'),
+                        h('span', null, t('Automatic'), h('small', null, t('for %s of %s shutters', automatic.length, all.length))),
+                        input,
+                    ),
+                    h('p', { class: 'info-note' }, t('area automatic help')),
+                    closing.length ? h('p', { class: 'info-note' }, this.closingNote(closing).textContent) : null,
+                ],
+                actions: [
+                    button(t('Settings'), null, () => {
+                        close();
+                        this.ctx.goto('areas');
+                    }, 'tonal', { 'data-action': 'area-settings' }),
+                ],
+            },
+            updaters,
+        );
+    }
+
     /* -------------------------------------------------------------- shutters */
 
-    renderTiles(shutters) {
+    renderShutters(shutters) {
         const rows = shutters.map(shutter => this.createRow(shutter));
         this.rows.push(...rows);
-        return h('div', { class: 'tiles' }, rows.map(row => row.el));
+        return h('ul', { class: 'shutter-list' }, rows.map(row => row.el));
     }
 
     createRow(shutter) {
-        const { ctx } = this;
-        const { t } = ctx;
+        const { t } = this.ctx;
         const device = deviceName(shutter.name);
-        const row = { entityId: shutter.entityId, updaters: [], level: null };
-        const symbol = h('span', { class: 'tile-icon' });
-        const state = h('span', { class: 'tile-state', 'data-state': `shutters.autoState.${device}` });
+        const row = { entityId: shutter.entityId, updaters: [], kind: null, level: null, levelText: '' };
+        const symbol = h('span', { class: 'window' }, h('span', { class: 'window-blind' }), icon('alert-circle-outline'));
+        const state = h('span', { class: 'shutter-state', 'data-state': `shutters.autoState.${device}` });
         const off = h('span', { class: 'off', title: t('An automatic is switched off') }, icon('timer-off-outline'));
+        const stop = iconButton('stop', `${shutter.name}: ${t('Stop')}`, () => {
+            row.cancel();
+            void this.send({ type: 'call_service', domain: 'cover', service: 'stop_cover', target: { entity_id: shutter.entityId } });
+        }, { class: 'stop', hidden: true });
 
         row.showState = () => {
-            const { raw, text, alarm } = this.statusOf(device);
-            // "no action" is only worth a mention if there is nothing else
-            const mode = raw === 'none' && row.levelText ? '' : text;
-            setText(state, [row.levelText, mode].filter(Boolean).join(' · ') || '--');
-            state.title = [row.levelText, text].filter(Boolean).join(' · ');
+            const entity = this.ctx.hass?.states?.[shutter.entityId];
+            const { text, alarm, sun, closed } = this.describe(shutter, row, entity);
+            setText(state, text);
             state.classList.toggle('alarm', alarm);
+            state.classList.toggle('sun', sun && shutter.enabled);
+            row.kind = !shutter.enabled ? 'disabled' : row.level === null ? 'unavailable' : sun ? 'sun' : closed ? 'closed' : 'open';
+            row.el?.classList.toggle('unavailable', row.level === null);
+            symbol.style.setProperty('--closed', row.level === null ? 0 : 1 - row.level);
+            const moving = ['opening', 'closing'].includes(entity?.state) && domainOf(shutter.entityId) === 'cover';
+            const focused = this.ctx.isFocused(stop);
+            stop.hidden = !moving || !(Number(entity.attributes.supported_features) & COVER_STOP);
+            if (focused && stop.hidden) {
+                main.focus();
+            }
         };
         row.updaters.push(row.showState, () => {
             const known = SWITCHES.map(sw => this.live.values[`shutters.${sw.channel}.${device}`]?.val);
@@ -318,30 +597,47 @@ export class OverviewView {
         const controls = this.createLevel(shutter, row);
         const main = h(
             'button',
-            { type: 'button', class: 'tile-main', 'data-action': 'details', title: shutter.name, onclick: () => this.openDetails(shutter, row) },
+            { type: 'button', class: 'shutter-main', 'data-action': 'details', title: shutter.name, onclick: () => this.openDetails(shutter, row) },
             symbol,
-            h('span', { class: 'tile-text' }, h('span', { class: 'tile-name' }, shutter.name), state),
-            off,
+            h('span', { class: 'shutter-text' }, h('span', { class: 'shutter-name' }, h('span', null, shutter.name), off), state),
         );
-        row.el = h('div', { class: 'card tile', 'data-shutter': shutter.name }, main, controls ? h('div', { class: 'controls' }, controls) : null);
-        let shown = null;
-        row.showIcon = entity => {
-            if (entity !== shown || !symbol.firstChild) {
-                shown = entity;
-                symbol.replaceChildren(stateIcon(ctx.hass, entity));
-            }
-        };
+        row.el = h('li', { class: `shutter${shutter.enabled ? '' : ' disabled'}`, 'data-shutter': shutter.name }, main, stop, controls ? h('div', { class: 'level' }, controls) : null);
         return row;
+    }
+
+    /** What a shutter does at the moment, in plain words */
+    describe(shutter, row, entity) {
+        const { t } = this.ctx;
+        const { raw, text, alarm, sun } = this.statusOf(deviceName(shutter.name));
+        if (row.level === null) {
+            const problem = !shutter.entityId ? 'Please select an entity' : entity ? 'status_unavailable' : 'Entity not found';
+            return { text: t(problem), alarm: false, sun: false, closed: false };
+        }
+        const closed = row.level === 0;
+        const partly = !closed && row.level < 1;
+        const position = partly ? row.levelText : t(closed ? 'status_down' : 'status_up');
+        let parts;
+        if (entity?.state === 'opening' || entity?.state === 'closing') {
+            parts = [t(entity.state), row.levelText];
+        } else if (!shutter.enabled) {
+            parts = [t('Disabled'), position];
+        } else {
+            const mode = PLAIN_MODES.includes(raw) ? '' : text;
+            // the more important information first
+            parts = alarm || partly ? [mode, position] : [position, mode];
+        }
+        // an open shutter does not protect, the mode changes a bit later than the position
+        return { text: parts.filter(Boolean).join(' · '), alarm: alarm && shutter.enabled, sun: sun && row.level < 1, closed };
     }
 
     /** Text of the mode of a shutter */
     statusOf(device) {
         const raw = this.live.values[`shutters.autoState.${device}`]?.val;
         if (isEmpty(raw)) {
-            return { raw, text: '', alarm: false };
+            return { raw, text: '', alarm: false, sun: false };
         }
         const status = STATUS[raw];
-        return { raw, text: status ? this.ctx.t(status.label) : String(raw), alarm: !!status?.alarm };
+        return { raw, text: status ? this.ctx.t(status.label) : String(raw), alarm: !!status?.alarm, sun: !!status?.sun };
     }
 
     /** Dialog with the automatic of a shutter and links to its settings */
@@ -358,9 +654,8 @@ export class OverviewView {
             setText(mode, row.levelText ? status : '');
         });
         const known = !!ctx.hass.states[shutter.entityId];
-        const { el, close } = openDialog(ctx, {
+        const close = this.openInfo({
             title: shutter.name,
-            className: 'small info-dialog',
             content: [
                 h('div', { class: 'info-state' }, text, mode),
                 SWITCHES.map(sw => {
@@ -385,10 +680,7 @@ export class OverviewView {
                     this.editShutter(shutter);
                 }, 'tonal', { 'data-action': 'edit-shutter' }),
             ],
-            onCancel: () => (this.details = null),
-        });
-        updaters.forEach(update => update(null));
-        this.details = { el, updaters };
+        }, updaters);
     }
 
     /** The overview shows the saved shutters, the order of the changed ones can be different */
@@ -405,7 +697,7 @@ export class OverviewView {
     /** Slider with the real level of the shutter, buttons if it only knows open and closed */
     createLevel(shutter, row) {
         if (!shutter.entityId) {
-            row.updateLevel = () => row.showIcon();
+            row.updateLevel = () => row.showState();
             return null;
         }
         const { t } = this.ctx;
@@ -436,7 +728,7 @@ export class OverviewView {
         ].map(([iconName, label, limit]) =>
             h(
                 'button',
-                { type: 'button', class: 'control', 'aria-label': `${shutter.name}: ${t(label)}`, title: t(label), onclick: () => commit(Number(slider[limit])) },
+                { type: 'button', class: 'icon-btn', 'aria-label': `${shutter.name}: ${t(label)}`, title: t(label), onclick: () => commit(Number(slider[limit])) },
                 icon(iconName),
             ),
         );
@@ -482,8 +774,8 @@ export class OverviewView {
                 slider.value = String(level);
             }
             const range = info.max - info.min || 1;
-            const open = (level - info.min) / range;
-            slider.style.setProperty('--fill', `${(known ? 1 - open : 0) * 100}%`);
+            row.level = known ? (level - info.min) / range : null;
+            slider.style.setProperty('--closed', known ? 1 - row.level : 0);
             row.levelText = known ? formatLevel(this.ctx.hass, Math.round(level), info.unit) : '';
             slider.setAttribute('aria-valuetext', row.levelText || '--');
             for (const el of buttons) {
@@ -491,10 +783,8 @@ export class OverviewView {
             }
             // without the position of the shutter there is nothing to set with a slider
             const simple = info.step >= range;
-            slider.hidden = simple;
-            buttons.forEach(el => (el.hidden = !simple));
-            row.el?.classList.toggle('active', known && open > 0);
-            row.showIcon(state);
+            slider.hidden = simple || !info.writable;
+            buttons.forEach(el => (el.hidden = !simple || !info.writable));
             row.showState();
         };
         row.updateLevel = () => {
@@ -508,6 +798,12 @@ export class OverviewView {
                 }
             }
             show();
+        };
+        /** Forgets a level that was not sent yet */
+        row.cancel = () => {
+            clearTimeout(timer);
+            timer = null;
+            pending = null;
         };
         row.flush = () => {
             if (timer !== null) {
@@ -531,6 +827,7 @@ export class OverviewView {
         for (const row of this.rows) {
             row.updateLevel();
         }
+        this.updateSummary();
         if (this.details?.el.isConnected) {
             this.details.updaters.forEach(update => update(changed));
         }

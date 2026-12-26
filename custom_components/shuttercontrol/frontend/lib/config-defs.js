@@ -1,6 +1,6 @@
 /**
  * Description of the complete configuration: the settings of the areas, the general settings and the settings of a
- * single shutter. Keys, value types, limits and visibility rules are those of the ioBroker adapter.
+ * single shutter.
  *
  * Field: {
  *   attr, label, type      attr can be the path of a setting of an own area, see areas.js
@@ -11,6 +11,7 @@
  *   limits                 allowed range [min, max], the backend rejects other values
  *   coverMax               highest allowed value if the shutter is a cover, other entities have their own range
  *   visible(data)          the field is only shown if this returns true
+ *   unitOf                 (number) setting with the sensor, the value has the unit of it
  *   strict                 (select) only the values of the options are allowed
  *   globalDefault          empty value = value of this global setting (shown as hint)
  *   check()                own check instead of checkField()
@@ -18,9 +19,11 @@
  */
 import { areaText, areaTypes, checkAreaName, getAreas, getSetting } from './areas.js';
 import { isTrue, toStr } from './dom.js';
-import { isEntityId } from './ha.js';
+import { contactDefaults, isEntityId } from './ha.js';
 
 const option = (value, label = value) => ({ value, label });
+
+const isEmpty = value => value === undefined || value === null || value === '';
 
 /** Label of an option that contains the name of an area */
 const areaLabel = (area, kind) => (t, config) => areaText(t, config, area, kind);
@@ -28,7 +31,7 @@ const areaLabel = (area, kind) => (t, config) => areaText(t, config, area, kind)
 /** Text of a label: a translation key or a function */
 export const labelText = (t, label, config) => (typeof label === 'function' ? label(t, config) : t(label));
 
-/* ------------------------------------------------------------------ settings of the instance */
+/* ------------------------------------------------------------------ general settings and areas */
 
 /** The times of an area: one row per entry, one column per entry of TIME_COLUMNS */
 export const TIME_COLUMNS = [
@@ -138,6 +141,7 @@ export const SETTINGS_SECTIONS = [
                 help: 'Default for new shutters and for shutters without own value',
                 type: 'number',
                 unit: 'lux',
+                unitOf: 'lightsensorUpDown',
             },
             {
                 attr: 'lightsensorUp',
@@ -145,6 +149,7 @@ export const SETTINGS_SECTIONS = [
                 help: 'Default for new shutters and for shutters without own value',
                 type: 'number',
                 unit: 'lux',
+                unitOf: 'lightsensorUpDown',
             },
             { type: 'brightnessApply', attr: '_lightsensorApply' },
             {
@@ -312,13 +317,13 @@ export const SETTINGS_SECTIONS = [
     },
 ];
 
-/** All fields of the instance settings that hold a value */
+/** All fields of the areas and the general settings that hold a value */
 export const settingsFields = config =>
     [...getAreas(config).flatMap(areaFields), ...SETTINGS_SECTIONS.flatMap(section => section.fields)].filter(
         field => !field.attr.startsWith('_'),
     );
 
-/** Keys, which do not exist in the adapter (Home Assistant only) */
+/** Settings that older backups do not contain */
 export const EXTRA_KEYS = {
     lastArea: 0,
     publicHolInstanceTomorrow: '',
@@ -347,7 +352,7 @@ export const RUNTIME_FIELDS = [
 ];
 
 /**
- * Default values of a new shutter - the same values as in the adapter. The numbers are strings: the backend relies
+ * Default values of a new shutter. The numbers are strings: the backend relies
  * on that in some places (a height of `'0'` is truthy, a height of `0` is not).
  */
 export function getNewShutter(shutterName, config = {}) {
@@ -428,15 +433,6 @@ export const typeUpOptions = config => [
     option('manual-only'),
 ];
 
-export const TRIGGER_STATE_OPTIONS = [
-    option('none', 'unavailable'),
-    option('true'),
-    option('false'),
-    option('0'),
-    option('1'),
-    option('2'),
-];
-
 const DRIVE_OPTIONS = [
     option('off'),
     option('onlyUp', 'only up'),
@@ -460,6 +456,8 @@ const percent = (attr, label, extra) => number(attr, label, 0, 100, { unit: '%',
 const level = (attr, label, extra) => percent(attr, label, { limits: [0, Infinity], coverMax: 100, ...extra });
 const checkbox = (attr, label, extra) => ({ attr, label, type: 'checkbox', ...extra });
 const entity = (attr, label, kind, extra) => ({ attr, label, type: 'entity', kind, ...extra });
+
+const hasContact = data => !isEmpty(data.triggerID);
 
 export const SHUTTER_TABS = [
     {
@@ -492,25 +490,33 @@ export const SHUTTER_TABS = [
             {
                 title: 'Window contact / trigger',
                 fields: [
-                    entity('triggerID', 'Trigger ID', 'contact'),
+                    entity('triggerID', 'Trigger ID', 'contact', {
+                        changes: (id, state, shutter) => ({
+                            triggerID: id,
+                            ...(id ? contactDefaults(id, state, shutter) : { triggerState: 'none', triggerStateTilted: 'none' }),
+                        }),
+                    }),
                     {
                         attr: 'triggerState',
                         label: 'State from Trigger',
-                        type: 'sensorValue',
+                        type: 'contactState',
                         source: 'triggerID',
-                        options: TRIGGER_STATE_OPTIONS,
+                        required: true,
+                        visible: hasContact,
                     },
                     {
                         attr: 'triggerStateTilted',
                         label: 'State from Trigger Tilted',
-                        type: 'sensorValue',
+                        type: 'contactState',
                         source: 'triggerID',
-                        options: TRIGGER_STATE_OPTIONS,
+                        visible: hasContact,
                     },
                     select('triggerChange', 'Drive by Trigger', DRIVE_OPTIONS),
                     select('autoDrive', 'Automatic operation when trigger deviation', DRIVE_OPTIONS),
                     level('triggerDrive', 'height for trigger'),
-                    level('triggerDriveTildet', 'height for trigger tildet'),
+                    level('triggerDriveTildet', 'height for trigger tildet', {
+                        visible: data => hasContact(data) && !isEmpty(data.triggerStateTilted) && data.triggerStateTilted !== 'none',
+                    }),
                     checkbox(
                         'useOpenWindowLevel',
                         'Also use these heights when an automatic closes with an open or tilted window',
@@ -538,6 +544,7 @@ export const SHUTTER_TABS = [
                 fields: [
                     number('tempOutside', 'setpoint of the sun protection temperature', 0, 40, {
                         step: 0.1,
+                        unitOf: 'outsideTempSensor',
                         unit: '°C',
                     }),
                     percent('hysteresisOutside', 'hysteresis Outsidetemperature (percent)', { step: 0.1 }),
@@ -553,6 +560,7 @@ export const SHUTTER_TABS = [
                 fields: [
                     number('valueLight', 'setpoint of the sun protection Lightsensor', 0, 20000, {
                         step: 1,
+                        unitOf: 'lightSensor',
                         unit: 'lux',
                     }),
                     percent('hysteresisLight', 'hysteresis Lightsensor (percent)', { step: 0.1 }),
@@ -562,7 +570,7 @@ export const SHUTTER_TABS = [
             {
                 title: 'Inside temperature',
                 fields: [
-                    number('tempInside', 'Temp Inside', 0, 40, { step: 0.1, unit: '°C' }),
+                    number('tempInside', 'Temp Inside', 0, 40, { step: 0.1, unitOf: 'tempSensor', unit: '°C' }),
                     percent('hysteresisInside', 'hysteresis Insidetemperature (percent)', { step: 0.1 }),
                     entity('tempSensor', 'Object ID of the Inside Temperature', 'temperature'),
                 ],
@@ -600,7 +608,12 @@ export const SHUTTER_TABS = [
                         'Outdoor temperature upper limit for activating thermal protection',
                         0,
                         40,
-                        { step: 0.1, unit: '°C', visible: data => isTrue(data.heatProtection) },
+                        {
+                            step: 0.1,
+                            unitOf: 'outsideTempSensor',
+                            unit: '°C',
+                            visible: data => isTrue(data.heatProtection),
+                        },
                     ),
                 ],
             },
@@ -642,8 +655,6 @@ export const SHUTTER_ENTITY_FIELDS = ['name', 'triggerID', 'outsideTempSensor', 
 export function deviceName(shutterName) {
     return String(shutterName).replace(/[.;, ]/g, '_');
 }
-
-const isEmpty = value => value === undefined || value === null || value === '';
 
 /** Times are compared as text by the backend, so they need the leading zero: `5:00` -> `05:00` */
 export function padTime(value) {
@@ -715,6 +726,11 @@ export function checkField(field, value, data, config = data) {
         }
         case 'entity':
             return isEmpty(value) || isEntityId(toStr(value)) ? null : { key: 'Invalid entity ID', blocking: true };
+        case 'contactState':
+            // without the state "closed" the backend takes the window for open all the time
+            return field.required && !isEmpty(data?.[field.source]) && (isEmpty(value) || toStr(value) === 'none')
+                ? { key: 'closed state missing', blocking: true }
+                : null;
         case 'coordinate': {
             if (toStr(value).trim() === '') {
                 return null;

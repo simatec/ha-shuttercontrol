@@ -29,17 +29,20 @@ from homeassistant.const import (
 )
 from homeassistant.core import State as HassState
 
-from .core.js import js_round, norm
+from .core.js import js_round, js_str, norm
 
 _NUMBER = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$")
 _WORDS = {STATE_ON: True, STATE_OFF: False, "true": True, "false": False}
+
+# a cover as window contact (e.g. a roof window): its value is the position
+_COVER_CONTACT = {CoverState.CLOSED.value: "0", CoverState.OPEN.value: "100"}
 
 NUMBER_DOMAINS = ("number", "input_number")
 MOVING_STATES = (CoverState.OPENING, CoverState.CLOSING)
 
 
 def convert_text(text: str) -> bool | int | float | str:
-    """Convert a state text into the type an ioBroker state would have."""
+    """Convert a state text into the type the core works with: on/off -> bool, numbers -> number."""
     if (word := _WORDS.get(text.lower())) is not None:
         return word
     if _NUMBER.match(text):
@@ -47,6 +50,19 @@ def convert_text(text: str) -> bool | int | float | str:
         if math.isfinite(number):
             return norm(number)
     return text
+
+
+def contact_value(entity_id: str, state: Any) -> str:
+    """Convert the configured state of a window contact into the text the core compares its value with.
+
+    The configuration contains states of Home Assistant ("off", "tilted", "0.0"), the core compares the text of the
+    converted value ("false", "tilted", "0"). Both sides are converted by the same rules, so a state always matches
+    itself. Configurations up to version 0.3.0 contain "true", "false" or the position of a cover, they stay valid.
+    """
+    text = js_str(state).strip()
+    if is_cover(entity_id) and text in _COVER_CONTACT:
+        return _COVER_CONTACT[text]
+    return js_str(convert_text(text))
 
 
 def is_cover(entity_id: str) -> bool:

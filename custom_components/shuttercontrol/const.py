@@ -47,8 +47,7 @@ CONF_SCHOOLFREE_SOURCE_TOMORROW: Final = "schoolfreeInstanceTomorrow"
 # Domains whose entities can be driven as a shutter
 LEVEL_DOMAINS: Final = ("cover", "number", "input_number")
 
-# Settings of the adapter (io-package.json native). The shutter example and the example ids of the
-# original are left out, they make no sense in Home Assistant.
+# Default values of all settings
 DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "UseAstro": True,
     "publicHolidays": True,
@@ -234,6 +233,9 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
 
 # Entity ids of a shutter row; a missing one reads as "not configured"
 SHUTTER_ENTITY_FIELDS: Final = ("name", "triggerID", "tempSensor", "outsideTempSensor", "lightSensor")
+
+# States of the window contact that mean "closed" and "tilted", as Home Assistant states ("none": not configured)
+CONTACT_STATE_FIELDS: Final = ("triggerState", "triggerStateTilted")
 
 # Fields the running core stores in the shutter rows. They never belong into the stored configuration.
 RUNTIME_FIELDS: Final = frozenset(

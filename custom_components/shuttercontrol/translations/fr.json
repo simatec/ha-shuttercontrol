@@ -10,7 +10,7 @@
         },
         "data_description": {
           "publicHolInstance": "Un calendrier des jours fériés ou un capteur binaire activé les jours fériés. Ces jours-là, les horaires du week-end s'appliquent.",
-          "publicHolInvert": "À activer pour le capteur binaire de l'intégration Workday (activé = jour ouvré)"
+          "publicHolInvert": "À activer pour le capteur binaire de l'intégration Jour de travail (Workday) (activé = jour ouvré)"
         }
       }
     },
@@ -37,7 +37,7 @@
         },
         "data_description": {
           "publicHolInstance": "Un calendrier des jours fériés ou un capteur binaire activé les jours fériés",
-          "publicHolInvert": "À activer pour le capteur binaire de l'intégration Workday (activé = jour ouvré)",
+          "publicHolInvert": "À activer pour le capteur binaire de l'intégration Jour de travail (Workday) (activé = jour ouvré)",
           "latitude": "Laisser vide pour utiliser l'emplacement de Home Assistant",
           "longitude": "Laisser vide pour utiliser l'emplacement de Home Assistant",
           "currentShutterStateTime": "Doit être plus long que la course complète du volet le plus lent",

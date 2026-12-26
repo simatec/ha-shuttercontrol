@@ -74,12 +74,14 @@ const action = (page, name) => page.locator(`[data-action="${name}"]:visible`);
 const cell = (page, attr) => page.locator(`[data-attr="${attr}"]`);
 const goto = (page, name) => page.locator(`.main [data-tab="${name}"]`).click();
 const draft = page => page.evaluate(() => structuredClone(window.mock.panel.store.draft));
+/** The page of the panel that is shown */
+const selectedTab = page => page.locator('.main [aria-selected="true"]').getAttribute('data-tab');
 const settled = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 const isDirty = page => page.locator('[data-action="save"]').isVisible();
 const focused = (page, attribute) => page.evaluate(name => window.mock.panel.shadowRoot.activeElement.closest(`[data-${name}]`)?.dataset[name], attribute);
 /** Text of the last notification of Home Assistant */
 const lastToast = page => page.evaluate(() => window.toasts.at(-1)?.message);
-const tile = (page, name) => page.locator(`.tile[data-shutter="${name}"]`);
+const tile = (page, name) => page.locator(`.shutter[data-shutter="${name}"]`);
 const row = (page, index) => page.locator('.table li').nth(index);
 const optionTexts = locator => locator.locator('option').evaluateAll(els => els.map(o => [o.value, o.textContent]));
 
@@ -172,7 +174,10 @@ const tests = {};
 
 tests['overview: shows all states of the adapter tab'] = async open => {
     const page = await open({ language: 'de' });
-    const value = id => page.locator(`[data-state="${id}"]`).innerText();
+    const value = (id, scope = '.overview') => page.locator(`${scope} [data-state="${id}"]`).innerText();
+    // the line of the day opens a list with all values of the sun
+    assert.equal(await action(page, 'sun').getAttribute('aria-label'), 'Sonne: Sonnenaufgang 06:28, Sonnenuntergang 20:25');
+    await action(page, 'sun').click();
     for (const [id, text] of Object.entries({
         'info.Azimut': '182,46°',
         'info.Elevation': '-3,22°',
@@ -180,6 +185,16 @@ tests['overview: shows all states of the adapter tab'] = async open => {
         'info.Sunset': '20:25',
         'info.GoldenHour': '19:41',
         'info.GoldenHourEnd': '07:12',
+    })) {
+        assert.equal(await value(id, 'dialog'), text, id);
+    }
+    await page.evaluate(() => window.mock.setValue('info.Elevation', 12));
+    assert.equal(await value('info.Elevation', 'dialog'), '12°');
+    const sunTexts = await page.locator('dialog').innerText();
+    await page.keyboard.press('Escape');
+    for (const [id, text] of Object.entries({
+        'info.Sunrise': '06:28',
+        'info.Sunset': '20:25',
         'info.upTimeLiving': '06:00',
         'info.downTimeLiving': '20:55',
         'info.upTimeSleep': '--',
@@ -192,10 +207,9 @@ tests['overview: shows all states of the adapter tab'] = async open => {
     await page.evaluate(() => window.mock.setValue('info.upTimeSleep', '07:15'));
     assert.equal(await value('info.upTimeSleep'), '07:15');
     assert.equal(await page.locator('.times-badge', { has: page.locator('[data-state="info.upTimeSleep"]') }).getAttribute('title'), 'öffnet 07:15');
-    // the order: all shutters, areas, other shutters, sun
-    assert.deepEqual(await page.locator('.section-title > span:first-of-type').allInnerTexts(), [
-        'Alle Rollläden', 'Wohnbereich', 'Schlafbereich', 'Kinderbereich', 'Weitere Rollläden', 'Sonne',
-    ]);
+    // the order: areas, other shutters, areas without shutters
+    assert.deepEqual(await page.locator('.section-title').allInnerTexts(), ['Wohnbereich', 'Weitere Rollläden', 'Schlafbereich', 'Kinderbereich']);
+    assert.equal(await page.locator('.card', { hasText: 'Bereiche ohne Rollläden' }).locator('.section[data-area]').count(), 2);
     // every text of the adapter tab is still there, except for the headings of the old layout
     const replaced = {
         'Control and information': 'Overview',
@@ -211,7 +225,7 @@ tests['overview: shows all states of the adapter tab'] = async open => {
     };
     await tile(page, 'Küche').locator('[data-action="details"]').click();
     await page.evaluate(() => window.mock.panel.shadowRoot.querySelector('.toolbar [data-action="more"]').click());
-    const html = await page.evaluate(() => window.mock.panel.shadowRoot.innerHTML.replaceAll('&amp;', '&'));
+    const html = sunTexts + (await page.evaluate(() => window.mock.panel.shadowRoot.innerHTML.replaceAll('&amp;', '&')));
     for (const key of original.tabTexts.filter(k => !/^status_|^Error$|^(Up|down) Time /.test(k))) {
         const text = key in replaced ? replaced[key] : key;
         assert.ok(text === null || html.includes(texts.de[text]), `missing text: ${key}`);
@@ -274,18 +288,21 @@ tests['overview: running state and reload of the entry'] = async open => {
 tests['overview: tiles with level, mode and automatic of the shutters'] = async open => {
     const page = await open({ language: 'de' });
     // the space before the percent sign does not break
-    const state = async name => (await tile(page, name).locator('.tile-state').innerText()).replaceAll('\u00a0', ' ');
+    const state = async name => (await tile(page, name).locator('.shutter-state').innerText()).replaceAll('\u00a0', ' ');
     const details = async name => {
         await tile(page, name).locator('[data-action="details"]').click();
         return page.locator('dialog');
     };
-    assert.equal(await page.locator('.tile[data-shutter]').count(), 7);
-    assert.equal(await state('Küche'), '100 % · Geöffnet');
-    assert.equal(await state('Wohnzimmer links'), '40 % · Sonnenschutz');
-    assert.equal(await state('Jalousie'), '20 cm · Fenster/Tür offen');
-    // no level and no action
-    assert.equal(await state('Defekt'), 'Keine Aktion');
-    assert.ok(await tile(page, 'Defekt').locator('.slider').isDisabled());
+    assert.equal(await page.locator('.shutter').count(), 7);
+    assert.equal(await state('Küche'), 'Geöffnet');
+    assert.equal(await state('Wohnzimmer links'), 'Sonnenschutz · 40 %');
+    assert.equal(await state('Schlafzimmer'), 'Geschlossen · Manueller Modus');
+    assert.equal(await state('Jalousie'), 'Deaktiviert · 20 cm');
+    // no level: nothing to set
+    assert.equal(await state('Defekt'), 'Nicht verfügbar');
+    assert.equal(await tile(page, 'Defekt').locator('.level :visible').count(), 0);
+    assert.match(await (await details('Defekt')).innerText(), /Keine Aktion/);
+    await page.keyboard.press('Escape');
     // state IDs use the device name
     assert.equal(await tile(page, 'Schlafzimmer').locator('.off').isVisible(), false);
     assert.equal(await tile(page, 'Wohnzimmer links').locator('.off').isVisible(), true);
@@ -317,11 +334,11 @@ tests['overview: tiles with level, mode and automatic of the shutters'] = async 
     assert.equal((await calls(page, 'shuttercontrol/drive')).length, 0);
     await page.waitForTimeout(500);
     assert.deepEqual(await calls(page, 'shuttercontrol/drive'), [{ type: 'shuttercontrol/drive', name: 'cover.kitchen', level: 95 }]);
-    assert.match(await state('Küche'), /^95 %/);
+    assert.equal(await state('Küche'), '95 %');
     // the real position wins as soon as the shutter reports it
     await page.evaluate(() => window.mock.setEntity('cover.kitchen', 'open', { current_position: 97 }));
     await settled(page);
-    assert.match(await state('Küche'), /^97 %/);
+    assert.equal(await state('Küche'), '97 %');
     // a cover without position only knows open and closed
     const simple = tile(page, 'Einfaches Rollo');
     assert.equal(await simple.locator('.slider').isVisible(), false);
@@ -341,11 +358,12 @@ tests['overview: tiles with level, mode and automatic of the shutters'] = async 
     for (const mode of modes) {
         await page.evaluate(m => window.mock.setValue('shutters.autoState.Küche', m), mode);
         const text = texts.de[`status_${mode.replace(/^alarm(.)/, (_, c) => c.toLowerCase())}`];
-        assert.equal(await state('Küche'), `97 % · ${text}`);
+        // open and closed are already clear from the position, the details also show them
+        assert.equal(await state('Küche'), ['up', 'down'].includes(mode) ? '97 %' : `${text} · 97 %`);
     }
-    assert.ok(await tile(page, 'Küche').locator('.tile-state.alarm').isVisible());
+    assert.ok(await tile(page, 'Küche').locator('.shutter-state.alarm').isVisible());
     await page.evaluate(() => window.mock.setValue('shutters.autoState.Küche', 'something'));
-    assert.equal(await state('Küche'), '97 % · something');
+    assert.equal(await state('Küche'), 'something · 97 %');
     // "no action" is only shown in the details
     await page.evaluate(() => window.mock.setValue('shutters.autoState.Küche', 'none'));
     assert.equal(await state('Küche'), '97 %');
@@ -363,13 +381,162 @@ tests['overview: shutters are shown in the area that opens them'] = async open =
     assert.deepEqual(await shown(area('sleep')), ['Schlafzimmer']);
     // only closed by the area
     assert.deepEqual(await shown(area('children')), ['Jalousie']);
-    assert.deepEqual(await shown(page.locator('.section', { hasText: 'Weitere Rollläden' })), ['Dach.fenster', 'Einfaches Rollo', 'Defekt']);
+    assert.deepEqual(await shown(page.locator('.section', { has: page.locator('h2', { hasText: 'Weitere Rollläden' }) })), ['Dach.fenster', 'Einfaches Rollo', 'Defekt']);
     // opened by another area and closed by this one: mentioned, but not shown twice
     assert.equal(await area('living').locator('.section-note').innerText(), 'Schließt hier auch: Schlafzimmer');
     // the switch of the area only has an effect for the types with "automatic"
-    assert.equal(await area('living').locator('.tile-state').first().innerText(), 'Rollläden: 2 von 3');
-    assert.equal(await area('sleep').locator('.tile-state').first().innerText(), 'Rollläden: 0 von 1');
-    assert.match(await area('sleep').locator('label.tile-main').getAttribute('title'), /Schaltet nur die Rollläden/);
+    for (const [id, text] of [['living', 'Rollläden: 2 von 3'], ['sleep', 'Rollläden: 0 von 1']]) {
+        await area(id).locator('[data-action="area-details"]').click();
+        const dialog = page.locator('dialog');
+        assert.equal(await dialog.locator('small').innerText(), text);
+        assert.match(await dialog.innerText(), /Schaltet nur die Rollläden/);
+        assert.equal((await dialog.innerText()).includes('Schließt hier auch: Schlafzimmer'), id === 'living');
+        await page.keyboard.press('Escape');
+    }
+    // times, automatic and the way to the settings
+    await area('living').locator('[data-action="area-details"]').click();
+    assert.deepEqual(await page.locator('dialog .value').allInnerTexts(), ['06:00', '20:55']);
+    await page.locator('dialog input[data-state="control.autoLiving"]').click();
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/state/set'), { type: 'shuttercontrol/state/set', state_id: 'control.autoLiving', val: false });
+    await page.locator('dialog [data-action="area-settings"]').click();
+    assert.equal(await selectedTab(page), 'areas');
+};
+
+/** Page whose clock shows a time in Berlin (winter), the configuration has a drive for every kind of type */
+async function openAt(open, time, options = {}) {
+    const page = await open({ language: 'de', time: new Date(`2026-01-14T${time}:00+01:00`), ...options });
+    await settled(page);
+    return page;
+}
+const nextDrives = async page => (await page.locator('.next').innerText()).replaceAll('\n', ' ');
+
+tests['overview: summary with the next drives'] = async open => {
+    const config = makeConfig({ astroDelayUp: 30, astroDelayDown: 30 });
+    const types = [['living', 'living'], ['living-auto', 'sunset'], ['sleep-auto', 'sleep-auto'], ['children', 'children'], ['sunrise', 'goldenhour'], ['off', 'elevation'], ['off', 'off']];
+    config.events = config.events.map((event, i) => ({ ...event, typeUp: types[i][0], typeDown: types[i][1] }));
+    const page = await openAt(open, '05:59', { config });
+    // sun protection, manual mode, offline and disabled shutters; the browser is in another time zone
+    assert.equal(await page.locator('.headline').innerText(), '3 offen, 1 im Sonnenschutz, 1 geschlossen, 1 nicht verfügbar, 1 deaktiviert');
+    assert.match(await nextDrives(page), /^Als Nächstes öffnet 06:00: 06:00 Wohnbereich öffnet 06:58: 06:58 Dach.fenster$/);
+    // the time of a drive is over: the clock runs without a message of the backend
+    await page.clock.runFor(61000);
+    assert.match(await nextDrives(page), /^Als Nächstes öffnet 06:58: 06:58 Dach.fenster schließt 20:11: 20:11 Dach.fenster$/);
+    // 06:00, 06:58, 20:11, 20:55; the area with a switched off automatic and the disabled shutter do not drive
+    assert.equal(await page.locator('.day-drive').count(), 4);
+    assert.equal(await page.locator('.day-drive.past').count(), 1);
+    await page.evaluate(() => window.mock.setValue('control.autoSleep', true));
+    await page.evaluate(() => window.mock.setValue('info.upTimeSleep', '06:58'));
+    assert.match(await nextDrives(page), /06:58 Schlafbereich, Dach.fenster/);
+    await page.evaluate(() => window.mock.setValue('shutters.autoUp.Dach_fenster', false));
+    assert.match(await nextDrives(page), /06:58 Schlafbereich schließt/);
+    // stopped: there are no drives
+    await page.evaluate(() => window.mock.emit({ states: {}, running: false }));
+    assert.equal(await page.locator('.next').isVisible(), false);
+
+    const late = await openAt(open, '23:10', { config });
+    assert.equal(await nextDrives(late), 'Für heute sind alle geplanten Fahrten erledigt');
+};
+
+tests['overview: summary in all languages'] = async open => {
+    const config = makeConfig();
+    config.events = config.events.map(event => ({ ...event, enabled: true }));
+    const page = await open({ language: 'de', config });
+    const headline = page.locator('.headline');
+    const setAll = position =>
+        page.evaluate(value => {
+            for (const name of ['kitchen', 'living_room_left', 'bedroom', 'offline']) {
+                window.mock.setEntity(`cover.${name}`, value ? 'open' : 'closed', { current_position: value });
+            }
+            window.mock.setEntity('cover.simple', value ? 'open' : 'closed', {});
+            window.mock.setEntity('number.blind', String(value / 2), {});
+            window.mock.setEntity('input_number.dachfenster', String(value), {});
+            window.mock.setValue('shutters.autoState.Wohnzimmer_links', 'none');
+        }, position);
+    await setAll(100);
+    await settled(page);
+    assert.equal(await headline.innerText(), 'Alle offen');
+    await setAll(0);
+    await settled(page);
+    assert.equal(await headline.innerText(), 'Alle geschlossen');
+    // the forms of the languages: 1, 2 and 5
+    const expected = {
+        en: ['1 open', '2 open', '5 open'], es: ['1 abierta', '2 abiertas', '5 abiertas'], fr: ['1 ouvert', '2 ouverts', '5 ouverts'],
+        pl: ['1 otwarta', '2 otwarte', '5 otwartych'], ru: ['1 открыта', '2 открыты', '5 открыто'], uk: ['1 відкрита', '2 відкриті', '5 відкрито'],
+        'zh-cn': ['1 个已打开', '2 个已打开', '5 个已打开'],
+    };
+    for (const [language, forms] of Object.entries(expected)) {
+        const other = await open({ language, config });
+        const ids = ['cover.kitchen', 'cover.living_room_left', 'cover.bedroom', 'cover.simple', 'cover.offline'];
+        await other.evaluate(() => {
+            window.mock.setEntity('number.blind', '0', {});
+            window.mock.setEntity('input_number.dachfenster', '0', {});
+            window.mock.setValue('shutters.autoState.Wohnzimmer_links', 'none');
+        });
+        for (const [i, count] of [1, 2, 5].entries()) {
+            await other.evaluate(([list, n]) => list.forEach((id, k) => window.mock.setEntity(id, k < n ? 'open' : 'closed', { current_position: k < n ? 100 : 0 })), [ids, count]);
+            await settled(other);
+            assert.equal((await other.locator('.headline span').first().innerText()).replace(',', ''), forms[i], language);
+        }
+    }
+};
+
+tests['overview: alarms are only shown while they are active'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ alarmRain: 'input_boolean.presence', alarmFrost: 'calendar.feiertage' }) });
+    const alarms = page.locator('.chip.alarm');
+    // the entity for rain is on, the last shutter but one reports wind
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Dach_fenster', 'wind1'));
+    assert.deepEqual(await alarms.allInnerTexts(), ['Windalarm 1', 'Regenalarm']);
+    await page.evaluate(() => window.mock.setEntity('input_boolean.presence', 'off', {}));
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Dach_fenster', 'up'));
+    await settled(page);
+    assert.equal(await alarms.count(), 0);
+};
+
+tests['overview: moving shutters can be stopped'] = async open => {
+    const page = await open({ language: 'de' });
+    const kitchen = tile(page, 'Küche');
+    const stop = kitchen.locator('.stop');
+    assert.equal(await stop.isVisible(), false);
+    await page.evaluate(() => window.mock.setEntity('cover.kitchen', 'closing', { current_position: 60 }));
+    await settled(page);
+    assert.equal((await kitchen.locator('.shutter-state').innerText()).replaceAll('\u00a0', ' '), 'Schließt … · 60 %');
+    await stop.focus();
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await lastCall(page, 'call_service'), {
+        type: 'call_service', domain: 'cover', service: 'stop_cover', target: { entity_id: 'cover.kitchen' },
+    });
+    await page.evaluate(() => window.mock.setEntity('cover.kitchen', 'open', { current_position: 60 }));
+    await settled(page);
+    assert.equal(await stop.isVisible(), false);
+    // the focus does not get lost with the button
+    assert.equal(await focused(page, 'action'), 'details');
+    // a cover that cannot stop
+    await page.evaluate(() => window.mock.setEntity('cover.simple', 'opening', {}));
+    await settled(page);
+    assert.equal(await tile(page, 'Einfaches Rollo').locator('.stop').isVisible(), false);
+};
+
+tests['overview: cards in balanced columns'] = async open => {
+    const areas = Array.from({ length: 20 }, (_, i) => ownArea(i + 1, `Bereich ${i + 1}`));
+    const ids = ['living', 'sleep', 'children', ...areas.map(area => area.id)];
+    const events = Array.from({ length: 40 }, (_, i) => shutter(`Rollladen ${i + 1}`, 'cover.kitchen', { typeUp: ids[i % 23], typeDown: ids[i % 23] }));
+    for (const [width, count] of [[390, 1], [1100, 2], [1700, 3]]) {
+        const page = await open({ width, narrow: width < 870, config: makeConfig({ areas, events }) });
+        await settled(page);
+        const heights = await page.locator('.cards').evaluateAll(els => els.map(el => el.offsetHeight));
+        assert.equal(heights.length, count);
+        assert.ok(Math.max(...heights) - Math.min(...heights) < 260, heights.join());
+        assert.equal(await page.locator('.shutter').count(), 40);
+        // the order of the areas stays the same in the document
+        assert.deepEqual(await page.locator('.section[data-area]').evaluateAll(els => els.map(el => el.dataset.area)), ids);
+    }
+    // more columns without a new page
+    const page = await open({ width: 1700, config: makeConfig({ areas, events }) });
+    await page.setViewportSize({ width: 500, height: 900 });
+    await settled(page);
+    assert.equal(await page.locator('.cards').count(), 1);
+    const single = await open({ width: 1700, config: makeConfig({ events: events.slice(0, 1) }) });
+    assert.equal(await single.locator('.headline').innerText(), '1 open');
 };
 
 tests['overview: a pending level is sent when the panel is closed'] = async open => {
@@ -657,8 +824,8 @@ tests['shutters: add, copy, move, delete, enable, names'] = async open => {
     assert.deepEqual(saved.events.map(e => e.shutterName), ['Küche', 'a b']);
     // the overview shows the saved shutters
     await goto(page, 'overview');
-    assert.equal(await page.locator('.tile[data-shutter]').count(), 2);
-    assert.match(await page.locator('.tile.wide').first().innerText(), /Shutters: 2, active: 2/);
+    assert.equal(await page.locator('.shutter').count(), 2);
+    assert.doesNotMatch(await page.locator('.headline').innerText(), /disabled/);
 };
 
 tests['shutters: search and change of the order with the mouse'] = async open => {
@@ -684,7 +851,8 @@ tests['shutters: search and change of the order with the mouse'] = async open =>
 };
 
 const TYPES = { objectId: 'button', number: 'number', select: 'select-one', checkbox: 'checkbox' };
-const allFields = () => makeConfig({ events: [shutter('A', 'cover.kitchen', { typeUp: 'lightsensor', typeDown: 'lightsensor', heatProtection: true, betweenPosition: true })] });
+const HANDLE = { triggerID: 'sensor.handle', triggerState: 'closed', triggerStateTilted: 'tilted' };
+const allFields = () => makeConfig({ events: [shutter('A', 'cover.kitchen', { typeUp: 'lightsensor', typeDown: 'lightsensor', heatProtection: true, betweenPosition: true, ...HANDLE })] });
 
 tests['editor: has every field of the adapter'] = async open => {
     const page = await open({ config: allFields() });
@@ -707,10 +875,11 @@ tests['editor: has every field of the adapter'] = async open => {
                 assert.equal((await box.locator('.unit').allInnerTexts()).join(), field.unit || UNITS[field.attr] || '', field.attr);
             }
             if (field.options) {
-                const options = await optionTexts(input);
-                const own = field.attr.startsWith('triggerState') ? options.slice(0, -1) : options;
-                // the types of the areas have the names of the areas
-                assert.deepEqual(own, field.options.map(o => [o.value, texts.en[o.label] ?? o.label]), field.attr);
+                // the types of the areas have the names of the areas; the states of the contact have a test of their own
+                const expected = field.attr.startsWith('triggerState')
+                    ? [['none', field.attr === 'triggerState' ? 'Please select a value' : 'Not used'], ['closed', 'closed'], ['tilted', 'tilted (current)'], ['open', 'open']]
+                    : field.options.map(o => [o.value, texts.en[o.label] ?? o.label]);
+                assert.deepEqual(await optionTexts(input), expected, field.attr);
             }
         }
     }
@@ -729,12 +898,12 @@ tests['editor: round trip of all fields as strings and booleans'] = async open =
                 expected[field.attr] = !(await input.isChecked());
                 await input.click();
             } else if (field.type === 'select') {
-                expected[field.attr] = field.options.at(-1).value;
+                expected[field.attr] = field.attr.startsWith('triggerState') ? 'open' : field.options.at(-1).value;
                 await input.selectOption(expected[field.attr]);
             } else if (field.type === 'number') {
                 expected[field.attr] = field.attr === 'heightDown' ? '0' : '7';
                 await fill(input, expected[field.attr]);
-            } else {
+            } else if (field.attr !== 'triggerID') {
                 expected[field.attr] = 'sensor.outside';
                 await pick(page, cell(page, field.attr), 'sensor.outside');
             }
@@ -813,7 +982,7 @@ tests['levels: above 100 only a warning, except for covers'] = async open => {
         sun: ['heightDownSun'],
         extra: ['XmasLevel', 'betweenPositionLevel'],
     };
-    const changes = { useXmasLevel: true, betweenPosition: true };
+    const changes = { useXmasLevel: true, betweenPosition: true, ...HANDLE };
     const events = [
         shutter('Cover', 'cover.kitchen', changes),
         shutter('Number', 'number.blind', changes),
@@ -865,23 +1034,179 @@ tests['levels: above 100 only a warning, except for covers'] = async open => {
     assert.equal((await calls(page, 'shuttercontrol/config/save')).length, count);
 };
 
-tests['editor: contact values from the sensor and free text'] = async open => {
+/** Texts and selected value of the states of the window contact */
+const contactState = async (page, attr) => {
+    const select = cell(page, attr).locator('select');
+    return { visible: await select.isVisible(), value: await select.inputValue(), options: await optionTexts(select), help: await cell(page, attr).locator('.help').textContent() };
+};
+const contactValues = async (page, index) => {
+    const event = (await draft(page)).events[index];
+    return [event.triggerID, event.triggerState, event.triggerStateTilted];
+};
+const MISSING = /^Bitte den Zustand bei geschlossenem Fenster auswählen/;
+
+tests['editor: a long value of a list does not reach the arrow'] = async open => {
+    const page = await open({ language: 'de', width: 400, narrow: true });
+    await openEditor(page);
+    await editorTab(page, 'sun');
+    const select = cell(page, 'type').locator('select');
+    const height = () => select.evaluate(el => el.offsetHeight);
+    await select.selectOption('off');
+    assert.equal(await height(), 48);
+    await select.selectOption('in- & outside temperature and direction');
+    // two lines, browsers without support cut the text off
+    if (await page.evaluate(() => CSS.supports('appearance', 'base-select'))) {
+        assert.ok((await height()) > 60);
+    }
+};
+
+tests['window contact: states of a binary sensor, true and false of older versions'] = async open => {
+    const page = await open({ language: 'de' });
+    await openEditor(page);
+    // stored is "false"
+    const options = [['none', 'Bitte einen Wert auswählen'], ['off', 'Geschlossen (aktuell)'], ['on', 'Offen']];
+    let closed = await contactState(page, 'triggerState');
+    assert.deepEqual(closed, { visible: true, value: 'off', options, help: '' });
+    assert.equal((await contactState(page, 'triggerStateTilted')).visible, false);
+    assert.equal(await cell(page, 'triggerDriveTildet').isVisible(), false);
+    assert.equal(await isDirty(page), false);
+    assert.equal(await cell(page, 'triggerID').locator('.help').innerText(), 'Aktueller Wert: Geschlossen');
+    await page.evaluate(() => window.mock.setEntity('binary_sensor.kitchen_window', 'on'));
+    await settled(page);
+    closed = await contactState(page, 'triggerState');
+    assert.deepEqual(closed.options.slice(1), [['off', 'Geschlossen'], ['on', 'Offen (aktuell)']]);
+    // nothing of the values true, false, 0, 1, 2 is shown
+    const text = await page.locator('.editor .card', { hasText: 'Fensterkontakt' }).last().evaluate(el => el.textContent);
+    assert.doesNotMatch(text, /true|false|\b[012]\b/);
+
+    // a value the contact never has and a stored state "tilted" are visible
+    for (const [attr, value] of [['triggerState', '0'], ['triggerStateTilted', '2']]) {
+        await page.evaluate(([a, v]) => window.mock.panel.store.updateShutter(0, { [a]: v }), [attr, value]);
+        const state = await contactState(page, attr);
+        assert.deepEqual([state.visible, state.value, state.help], [true, value, 'Die ausgewählte Entität kennt diesen Zustand nicht'], attr);
+    }
+    await cell(page, 'triggerState').locator('select').selectOption('off');
+    await cell(page, 'triggerStateTilted').locator('select').selectOption('none');
+    assert.equal((await contactState(page, 'triggerStateTilted')).visible, false);
+    assert.deepEqual((await save(page)).events[0], { ...makeConfig().events[0], triggerState: 'off' });
+};
+
+tests['window contact: a new contact'] = async open => {
+    const page = await open({ language: 'de' });
+    await page.evaluate(() => {
+        window.mock.setEntity('input_select.window', 'gekippt', { friendly_name: 'Auswahl', options: ['zu', 'gekippt', 'auf'] });
+        window.mock.setEntity('sensor.number', '0.0', { friendly_name: 'Zahl' });
+        window.mock.setEntity('cover.roof', 'open', { friendly_name: 'Dachluke', device_class: 'door', current_position: 30 });
+        window.mock.setEntity('binary_sensor.other', 'off', { friendly_name: 'Anderes', device_class: 'window' });
+        window.mock.setEntity('sensor.gone', 'unavailable', { friendly_name: 'Weg' });
+    });
+    await openEditor(page, 1);
+    const choose = id => pick(page, cell(page, 'triggerID'), id);
+    assert.equal((await contactState(page, 'triggerState')).visible, false);
+    await choose('binary_sensor.kitchen_window');
+    assert.deepEqual(await contactValues(page, 1), ['binary_sensor.kitchen_window', 'off', 'none']);
+    // another one of the same kind keeps the choice
+    await cell(page, 'triggerState').locator('select').selectOption('on');
+    await choose('binary_sensor.other');
+    assert.deepEqual(await contactValues(page, 1), ['binary_sensor.other', 'on', 'none']);
+
+    await choose('sensor.handle');
+    assert.deepEqual(await contactValues(page, 1), ['sensor.handle', 'closed', 'none']);
+    assert.equal(await cell(page, 'triggerDriveTildet').isVisible(), false);
+    await cell(page, 'triggerStateTilted').locator('select').selectOption('tilted');
+    assert.equal(await cell(page, 'triggerDriveTildet').isVisible(), true);
+
+    // the state "closed" is not obvious: it has to be chosen
+    await choose('input_select.window');
+    assert.deepEqual(await contactValues(page, 1), ['input_select.window', 'none', 'none']);
+    let state = await contactState(page, 'triggerState');
+    assert.deepEqual(state.options.slice(1), [['zu', 'zu'], ['gekippt', 'gekippt (aktuell)'], ['auf', 'auf']]);
+    assert.match(state.help, MISSING);
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'triggerState');
+    assert.equal((await calls(page, 'shuttercontrol/config/save')).length, 0);
+    await cell(page, 'triggerState').locator('select').selectOption('zu');
+    assert.equal((await contactState(page, 'triggerState')).help, '');
+
+    // a sensor without a list of states: the current one or any text, exactly as Home Assistant stores it
+    await choose('sensor.number');
+    state = await contactState(page, 'triggerState');
+    assert.deepEqual(state.options.slice(1), [['0.0', '0.0 (aktuell)'], ['__other__', 'Anderer Zustand …']]);
+    assert.match(state.help, MISSING);
+    await cell(page, 'triggerState').locator('select').selectOption('0.0');
+    await cell(page, 'triggerStateTilted').locator('select').selectOption('__other__');
+    await page.keyboard.type('1.0');
+    await page.evaluate(() => window.mock.setEntity('sensor.number', '2.0'));
+    await settled(page);
+    await page.keyboard.type('0');
+    await page.keyboard.press('Tab');
+    assert.deepEqual(await contactValues(page, 1), ['sensor.number', '0.0', '1.00']);
+    assert.deepEqual((await contactState(page, 'triggerState')).options.slice(1, -1), [['2.0', '2.0 (aktuell)'], ['0.0', '0.0']]);
+    assert.equal((await contactState(page, 'triggerStateTilted')).value, '1.00');
+
+    await choose('cover.roof');
+    assert.deepEqual(await contactValues(page, 1), ['cover.roof', 'closed', 'none']);
+    assert.deepEqual((await contactState(page, 'triggerState')).options.slice(1), [['closed', 'closed'], ['open', 'open (aktuell)']]);
+    await choose('sensor.gone');
+    assert.deepEqual((await contactState(page, 'triggerState')).options.map(([value]) => value), ['none', '__other__']);
+    await cell(page, 'triggerID').locator('.clear').click();
+    assert.deepEqual(await contactValues(page, 1), ['', 'none', 'none']);
+    assert.equal(await isDirty(page), false);
+};
+
+tests['window contact: a saved contact without the state "closed" is shown but does not block'] = async open => {
     const page = await open({ language: 'de' });
     await openEditor(page, 2);
-    const field = cell(page, 'triggerStateTilted');
-    const select = field.locator('select');
-    assert.match(await field.locator('.help').innerText(), /Aktueller Wert: tilted/);
-    assert.deepEqual(await select.locator('optgroup option').evaluateAll(els => els.map(o => o.value)), ['closed', 'tilted', 'open']);
-    await select.selectOption('tilted');
-    await cell(page, 'triggerState').locator('select').selectOption('__other__');
-    await cell(page, 'triggerState').locator('input').fill('zu');
-    // other sensor: other suggestions, the chosen values stay
-    await pick(page, cell(page, 'triggerID'), 'binary_sensor.kitchen_window');
-    assert.match(await field.locator('.help').innerText(), /Geschlossen \(false\)/);
-    assert.equal(await select.inputValue(), 'tilted');
-    assert.ok((await optionTexts(select)).some(([, text]) => text === 'false (Geschlossen)'));
-    const event = (await draft(page)).events[2];
-    assert.deepEqual([event.triggerID, event.triggerState, event.triggerStateTilted], ['binary_sensor.kitchen_window', 'zu', 'tilted']);
+    assert.match((await contactState(page, 'triggerState')).help, MISSING);
+    await cell(page, 'LateDown').evaluate(el => el.querySelector('input').click());
+    await save(page);
+};
+
+tests['entity field: hints for entities without on / off or without a number'] = async open => {
+    const page = await open({ language: 'de' });
+    await page.evaluate(() => window.mock.setEntity('person.me', 'home', { friendly_name: 'Ich' }));
+    await openSettings(page, 'settings');
+    const alarm = cell(page, 'alarmWind1');
+    await pick(page, alarm, 'person.me');
+    assert.match(await alarm.locator('.help').innerText(), /^Aktueller Wert: home · Diese Entität meldet nicht an oder aus/);
+    await pick(page, alarm, 'input_boolean.presence');
+    assert.equal(await alarm.locator('.help').innerText(), 'Aktueller Wert: on');
+    const light = cell(page, 'lightsensorUpDown');
+    await pick(page, light, 'person.me');
+    assert.match(await light.locator('.help').innerText(), /liefert keine Zahl$/);
+};
+
+tests['units: setpoints have the unit of their sensor'] = async open => {
+    const page = await open({ language: 'en' });
+    await page.evaluate(() => {
+        window.mock.setEntity('sensor.fahrenheit', '70', { friendly_name: 'Porch', device_class: 'temperature', unit_of_measurement: '°F' });
+        window.mock.setEntity('sensor.klx', '7', { friendly_name: 'Sun', device_class: 'illuminance', unit_of_measurement: 'klx' });
+    });
+    await openEditor(page);
+    await editorTab(page, 'sun');
+    const unit = attr => cell(page, attr).locator('.unit').innerText();
+    assert.deepEqual([await unit('tempOutside'), await unit('valueLight')], ['°C', 'lux']);
+    await pick(page, cell(page, 'outsideTempSensor'), 'sensor.fahrenheit');
+    await pick(page, cell(page, 'lightSensor'), 'sensor.klx');
+    assert.deepEqual([await unit('tempOutside'), await unit('tempInside'), await unit('valueLight')], ['°F', '°C', 'klx']);
+    const outside = cell(page, 'tempOutside');
+    await fill(outside.locator('input'), '80');
+    assert.equal(await outside.locator('.help').innerText(), '');
+    await fill(outside.locator('input'), '10');
+    assert.equal(await outside.locator('.help').innerText(), 'Recommended minimum: 32');
+    await closeEditor(page);
+    // Home Assistant with °F: the defaults of a new shutter are converted
+    await page.evaluate(() => {
+        const { panel } = window.mock;
+        panel.hass = { ...panel.hass, config: { ...panel.hass.config, unit_system: { temperature: '°F' } } };
+    });
+    await action(page, 'add').click();
+    await page.locator('dialog [data-entity="cover.bedroom"]').click();
+    const event = (await draft(page)).events.at(-1);
+    assert.deepEqual([event.tempInside, event.tempOutside, event.tempHeatProtection], ['73', '73', '86']);
+    await editorTab(page, 'sun');
+    assert.equal(await cell(page, 'tempInside').locator('input').inputValue(), '73');
+    assert.equal(await unit('tempInside'), '°F');
 };
 
 tests['entity field: selection with keyboard, unknown and deleted entities'] = async open => {
@@ -1088,34 +1413,55 @@ tests['export and import'] = async open => {
     assert.match(await page.locator('dialog .help.error').innerText(), /kein gültiges JSON/);
     await page.keyboard.press('Escape');
     await load('{"a": 1}');
-    assert.match(await page.locator('dialog .help.error').innerText(), /keine Shuttercontrol-Konfiguration/);
+    assert.match(await page.locator('dialog .help.error').innerText(), /keine Sicherung von ShutterControl/);
     await page.keyboard.press('Escape');
 
-    // instance object of ioBroker with an old configuration
-    const old = structuredClone(original.native);
-    delete old.betweenPositionTime;
-    Object.assign(old, { astroDelayUp: '15', W_shutterDownSleep: '8:30', satIsWeek: 'true', somethingOld: 1, publicHolInstance: 'feiertage.0' });
-    old.events = [{ enabled: 'true', shutterName: 'Bad', name: 'hm-rpc.0.X.1.LEVEL', heightDown: 0, triggerState: false, currentAction: 'up', foo: 1 }];
-    await load(JSON.stringify({ 'system.adapter.shuttercontrol.0': { _id: 'x', native: old } }));
+    // other files
+    for (const other of [
+        { 'system.adapter.shuttercontrol.0': { _id: 'x', native: { events: [] } } },
+        { native: { events: 1 } },
+        { native: null },
+        { views: [] },
+        [],
+        null,
+    ]) {
+        await load(JSON.stringify(other));
+        assert.match(await page.locator('dialog .help.error').innerText(), /keine Sicherung von ShutterControl/, JSON.stringify(other));
+        await page.keyboard.press('Escape');
+    }
+
+    // backup of version 0.2.0: no areas, "true" and "false" for the contact, a deleted entity
+    const old = makeConfig({ astroDelayUp: 15, somethingOld: 1, HolidayDP: 'input_boolean.gone' });
+    for (const key of ['areas', 'lastArea', 'nameLiving', 'nameSleep', 'nameChildren', 'betweenPositionTime']) {
+        delete old[key];
+    }
+    old.events = [
+        { ...old.events[0], triggerStateTilted: 'none', currentAction: 'up', foo: 1 },
+        { enabled: true, shutterName: 'Bad', name: 'cover.gone', heightDown: 0, triggerID: 'binary_sensor.kitchen_window', triggerState: false },
+    ];
+    await load(JSON.stringify({ native: old }));
     const result = await page.locator('dialog').innerText();
-    assert.match(result, /Importierte Rollläden: 1\./);
+    assert.match(result, /Importierte Rollläden: 2\./);
     assert.match(result, /somethingOld, events.foo/);
-    assert.match(result, /Entität, die es in Home Assistant nicht gibt: 5/);
+    assert.match(result, /Entität, die es in Home Assistant nicht gibt: 2/);
     await page.locator('dialog .btn.filled').click();
     const data = await draft(page);
-    assert.deepEqual([data.astroDelayUp, data.W_shutterDownSleep, data.satIsWeek, data.betweenPositionTime], [15, '08:30', true, '22:00']);
+    assert.deepEqual([data.astroDelayUp, data.areas, data.betweenPositionTime], [15, [], '22:00']);
     assert.equal('somethingOld' in data, false);
-    const [event] = data.events;
+    const [first, event] = data.events;
+    assert.deepEqual(first, makeConfig().events[0]);
     assert.deepEqual([event.enabled, event.heightDown, event.triggerState, event.heightUp, event.LateDown], [true, '0', 'false', '100', false]);
-    assert.ok(!('currentAction' in event) && !('foo' in event));
     assert.deepEqual(Object.keys(event).sort(), Object.keys(original.newShutter).filter(k => !/current|oldH|firstC|triggerHeight|triggerAction|timerid|alarmTr|lastAuto/.test(k)).sort());
-    assert.match(await row(page, 0).innerText(), /keine gültige Entitäts-ID/);
+    await openEditor(page, 1);
+    assert.equal(await cell(page, 'name').locator('.help').innerText(), 'Entität in Home Assistant nicht gefunden');
+    assert.equal((await contactState(page, 'triggerState')).value, 'off');
+    assert.deepEqual((await save(page)).events, data.events);
 };
 
 const areaCell = (page, id, key) => cell(page, `${id}.${key}`);
 const areaCard = (page, id) => page.locator(`details[data-section="${id}"]`);
 const areaTitle = (page, id) => areaCard(page, id).locator('.expansion-title').innerText();
-const overviewAreas = page => page.locator('.section[data-area] .section-title > span:first-of-type').allInnerTexts();
+const overviewAreas = page => page.locator('.section[data-area] .section-title').allInnerTexts();
 
 tests['areas: add, edit, reorder and save'] = async open => {
     const page = await open({ language: 'de' });
@@ -1197,6 +1543,19 @@ tests['areas: the id of a deleted area is not used again'] = async open => {
     await goto(page, 'areas');
     await action(page, 'area-add').click();
     assert.equal((await draft(page)).areas[0].id, 'area5');
+};
+
+tests['documentation in the language of the user'] = async open => {
+    for (const [language, folder] of [['de', 'de'], ['en', 'en'], ['fr', 'en']]) {
+        const page = await open({ language });
+        await page.evaluate(() => (window.open = url => (window.opened = url)));
+        await action(page, 'more').click();
+        await page.locator('[role=menuitem]').nth(2).click();
+        assert.equal(
+            await page.evaluate(() => window.opened),
+            `https://github.com/simatec/ha-shuttercontrol/blob/main/docs/${folder}/README.md`,
+        );
+    }
 };
 
 tests['areas: rename a built-in area'] = async open => {
@@ -1377,7 +1736,7 @@ tests['areas: export and import'] = async open => {
         await page.locator('dialog .btn.filled').click();
         return result;
     };
-    // ioBroker does not know own areas
+    // version 0.2.0 does not know own areas
     await load(JSON.stringify({ native: { ...original.native, events: [] } }));
     let data = await draft(page);
     assert.deepEqual([data.areas, data.nameSleep], [[], '']);
@@ -1448,7 +1807,7 @@ tests['header: sidebar button, language change, load error'] = async open => {
     await page.locator('.load-error').waitFor();
     await page.evaluate(() => (window.mock.fail = {}));
     await page.locator('.load-error .btn').click();
-    await page.locator('.tile').first().waitFor();
+    await page.locator('.shutter').first().waitFor();
 };
 
 tests['layout: every page scrolls below the toolbar'] = async open => {
@@ -1513,7 +1872,7 @@ tests['i18n: complete in all languages'] = async () => {
     used.delete('{area}');
     assert.ok(used.has('Working week') && used.has('Automatic {area}'));
     // same text in all languages, no text or names of settings
-    for (const key of ['PayPal', 'GitHub Sponsors', 'Wiki', '', 'shutterUpMin', 'shutterUpMax', 'shutterDown']) {
+    for (const key of ['PayPal', 'GitHub Sponsors', '', 'shutterUpMin', 'shutterUpMax', 'shutterDown']) {
         used.delete(key);
     }
     assert.ok(used.size > 150);
@@ -1528,6 +1887,7 @@ tests['i18n: complete in all languages'] = async () => {
             assert.ok(texts[lang][key], `${lang}: ${key}`);
         }
         for (const [key, text] of Object.entries(texts[lang])) {
+            assert.doesNotMatch(text, /iobroker/i, `${lang}: ${key}`);
             for (const placeholder of ['%s', '{area}']) {
                 assert.equal(text.split(placeholder).length, texts.en[key].split(placeholder).length, `${lang}: ${key}`);
             }
@@ -1546,7 +1906,7 @@ tests['layout: no horizontal overflow'] = async open => {
             const check = async where => {
                 const wide = await page.evaluate(() => {
                     const root = window.mock.panel.shadowRoot;
-                    return [...root.querySelectorAll('.app, .content, .toolbar, .tabs, .fabs, .dialog, .dialog-body, .menu, .card, .card-body, .section, .controls, .row, .times, .table, .table-row, summary')]
+                    return [...root.querySelectorAll('.app, .content, .toolbar, .tabs, .fabs, .dialog, .dialog-body, .menu, .card, .card-body, .section, .section-main, .section-text, .shutter, .shutter-main, .actions, .actions .control, .headline, .next, .chips, .row, .times, .table, .table-row, summary')]
                         .filter(e => e.scrollWidth > e.clientWidth + 1)
                         .map(e => `${e.className} ${e.scrollWidth}>${e.clientWidth}`);
                 });
@@ -1641,11 +2001,15 @@ if (process.env.SCREENSHOTS) {
     for (const [name, run] of Object.entries(tests).filter(([n]) => n.includes(filter))) {
         const errors = [];
         const contexts = [];
-        const open = async ({ width = 1440, height = 950, config = makeConfig(), ...options } = {}) => {
-            const context = await browser.newContext({ viewport: { width, height }, locale: 'de-DE' });
+        const open = async ({ width = 1440, height = 950, config = makeConfig(), time, ...options } = {}) => {
+            // the time zone is not the one of the fake Home Assistant
+            const context = await browser.newContext({ viewport: { width, height }, locale: 'de-DE', timezoneId: 'America/New_York' });
             context.setDefaultTimeout(5000);
             contexts.push(context);
             const page = await context.newPage();
+            if (time) {
+                await page.clock.install({ time });
+            }
             page.on('pageerror', e => errors.push(String(e)));
             page.on('request', r => r.url().startsWith(server.url) || /^(blob|data):/.test(r.url()) || errors.push(`external request: ${r.url()}`));
             page.on('console', m => m.type() === 'error' && !/configuration of ShutterControl/.test(m.text()) && !/favicon/.test(m.location().url) && errors.push(m.text()));
