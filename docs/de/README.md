@@ -273,6 +273,7 @@ Ein Bereich ist eine Gruppe von Rollläden mit gemeinsamen Zeiten. Wohnbereich, 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | **Name** | – | Eingebaute Bereiche: leer = Standardname. Höchstens 50 Zeichen |
+| **Symbol** | – | Steht auf den Seiten **Übersicht** und **Bereiche** neben dem Bereich. Durchsuche alle Symbole von Home Assistant, zum Beispiel „sofa“ oder „desk“ (auf Englisch), oder gib den Namen eines Symbols aus einem anderen Symbolpaket ein. Das Kreuz stellt das Standardsymbol wieder her |
 | **Art der Automatik** | Sonnenauf- und -untergang | **Feste Uhrzeiten**, **Sonnenauf- und -untergang** oder **Goldene Stunde** |
 | **Frühestens öffnen** | siehe unten | Nicht bei **Feste Uhrzeiten**. Geht die Sonne früher auf, wartet der Bereich bis zu dieser Uhrzeit |
 | **Spätestens öffnen** | siehe unten | Spätestens um diese Uhrzeit öffnet der Bereich. Bei **Feste Uhrzeiten** heißt das Feld **Öffnen** und ist die Uhrzeit zum Öffnen |
@@ -301,7 +302,7 @@ Für die Zeiten gibt es eine Spalte **Arbeitswoche** und eine Spalte **Wochenend
 - **Bereich hinzufügen** legt einen eigenen Bereich an, zum Beispiel „Büro“. Es sind bis zu 20 möglich. Ein eigener Bereich hat dieselben Funktionen, Buttons und Entitäten wie ein eingebauter
 - Über das Drei-Punkte-Menü eines eigenen Bereichs verschiebst oder löschst du ihn
 - Verwenden Rollläden den Bereich, den du löschst, wählst du aus, zu welchem Bereich sie danach gehören
-- Eingebaute Bereiche kannst du umbenennen, aber nicht löschen
+- Eingebaute Bereiche kannst du umbenennen und ihnen ein eigenes Symbol geben, aber nicht löschen
 - Benennst du einen Bereich um, bleiben die IDs seiner Entitäten gleich. Löschst du ihn, werden seine Entitäten entfernt
 
 Fahren mehrere Bereiche zur gleichen Zeit, fahren sie nacheinander: Wohnbereich, Schlafbereich, Kinderbereich, dann die eigenen Bereiche in ihrer Reihenfolge. Innerhalb eines Bereichs fahren die Rollläden mit dem Zusatz **(Automatik)** zuletzt.

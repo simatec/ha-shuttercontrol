@@ -107,14 +107,14 @@ export function selectEntity(ctx, { kind, selected, anchor }) {
             content: [h('div', { class: 'search' }, icon('magnify'), search), list],
             onCancel: () => resolve(null),
         });
-        place(dialog.el, anchor);
+        placePicker(dialog.el, anchor);
         list.querySelector('.selected')?.scrollIntoView({ block: 'center' });
         search.focus();
     });
 }
 
 /** Position for large screens, the styles of small screens ignore it */
-function place(el, anchor) {
+export function placePicker(el, anchor) {
     const rect = anchor.getBoundingClientRect();
     const width = Math.min(Math.max(rect.width, 340), window.innerWidth - 16);
     const below = window.innerHeight - rect.bottom - 16;

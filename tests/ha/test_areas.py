@@ -35,7 +35,7 @@ def entities(hass: HomeAssistant, token: str) -> dict[str, tuple[str, str]]:
 
 def test_defaults() -> None:
     """Older configurations get the new keys, missing values of an area are completed."""
-    new = ("nameLiving", "nameSleep", "nameChildren", "areas", "lastArea")
+    new = ("nameLiving", "nameSleep", "nameChildren", "iconLiving", "iconSleep", "iconChildren", "areas", "lastArea")
     old = {key: value for key, value in DEFAULT_CONFIG.items() if key not in new}
     assert stored_config(old) == DEFAULT_CONFIG
     assert runtime_config(old) == DEFAULT_CONFIG
@@ -49,7 +49,7 @@ def test_flat_keys_match_the_base_areas() -> None:
     expand_areas(config)
     base = {key.replace("Sleep", "Area1").replace("sleep", "area1") for key in DEFAULT_CONFIG if "sleep" in key.lower()}
     # not used by the core
-    unused = {"driveHeightUpArea1", "driveHeightDownArea1", "area1Enum", "area1EnumAuto"}
+    unused = {"iconArea1", "driveHeightUpArea1", "driveHeightDownArea1", "area1Enum", "area1EnumAuto"}
     assert set(config) - {"areas"} == base - unused
     assert config["area1Automatic"] == "area1SunriseSunset"
     assert (config["W_shutterUpArea1Min"], config["WE_shutterDownArea1"]) == ("06:00", "21:00")
@@ -57,10 +57,13 @@ def test_flat_keys_match_the_base_areas() -> None:
 
 def test_conversion() -> None:
     """Notations are converted as for the base areas."""
-    raw = {**OFFICE, "name": " Office ", "W_shutterDown": "8:05", "driveDelayUp": "2,5", "schoolfree": "true"}
-    config = validate_config({"nameLiving": " Lounge ", "areas": [raw]})
+    raw = {**OFFICE, "name": " Office ", "icon": "my_set:Desk-1"}
+    raw |= {"W_shutterDown": "8:05", "driveDelayUp": "2,5", "schoolfree": "true"}
+    config = validate_config({"nameLiving": " Lounge ", "iconLiving": " mdi:sofa ", "areas": [raw]})
     assert config["nameLiving"] == "Lounge"
+    assert config["iconLiving"] == "mdi:sofa"
     area = config["areas"][0]
+    assert area["icon"] == "my_set:Desk-1"
     assert (area["name"], area["W_shutterDown"], area["driveDelayUp"], area["schoolfree"]) == (
         "Office", "08:05", 2.5, True,
     )  # fmt: skip
@@ -81,6 +84,9 @@ def test_conversion() -> None:
         ({"areas": [OFFICE, {"id": "area2", "name": "OFFICE"}]}, "'OFFICE' is not unique"),
         ({"nameChildren": "office", "areas": [OFFICE]}, "'Office' is not unique"),
         ({"nameChildren": "a", "nameLiving": "A"}, "not unique"),
+        ({"iconSleep": "bed"}, "iconSleep: an icon"),
+        ({"iconSleep": "mdi:" + "x" * 97}, "iconSleep: an icon"),
+        ({"areas": [{**OFFICE, "icon": "mdi:<b>"}]}, "icon: an icon"),
         ({"areas": [{**OFFICE, "id": "area0"}]}, "'area0' is no valid id"),
         ({"areas": [{**OFFICE, "id": "living"}]}, "no valid id"),
         ({"areas": [{"name": "Office"}]}, "no valid id"),

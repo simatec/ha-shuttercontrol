@@ -1,7 +1,7 @@
 /**
  * The page "Areas": times and automatic of the areas; own areas can be added, moved and deleted.
  */
-import { areaText, createArea, getAreas, getSetting, MAX_AREAS, moveShutters, shuttersOfArea } from '../lib/areas.js';
+import { areaIcon, areaText, createArea, getAreas, getSetting, MAX_AREAS, moveShutters, shuttersOfArea } from '../lib/areas.js';
 import { ask, menuButton } from '../lib/dialogs.js';
 import { button, expansionCard, h, setText, toStr, uid } from '../lib/dom.js';
 import { createFields, focusField, selectInput, settingsRow } from '../lib/fields.js';
@@ -57,6 +57,8 @@ export class AreasView {
         const { t, store } = ctx;
         const name = h('div', { class: 'expansion-title' });
         const times = h('div', { class: 'help' });
+        const symbol = h('span', { class: 'expansion-icon' });
+        let shownIcon;
         const fields = createFields(ctx, areaFields(area), model, { place: (field, control) => this.placeField(field, control) });
         const timeRows = [...new Set(fields.rows.filter(row => row.dataset.type === 'time').map(row => row.timeRow))];
         const table = h(
@@ -69,11 +71,11 @@ export class AreasView {
         const others = fields.rows.filter(row => row.dataset.type !== 'time');
         const el = expansionCard(ctx, {
             id: area.id,
-            icon: area.icon,
+            icon: symbol,
             title: name,
             subtitle: times,
             menu: area.own ? menuButton(ctx, () => this.menuItems(area), { 'data-action': 'area-menu' }) : null,
-            content: [others.slice(0, 2), table, others.slice(2)],
+            content: [others.slice(0, 3), table, others.slice(3)],
         });
         const sync = () => {
             const { draft } = store;
@@ -83,6 +85,11 @@ export class AreasView {
                 row.sync(onlyTime);
             }
             setText(name, areaText(t, draft, area, 'name'));
+            const chosen = getSetting(draft, area.attrs.icon);
+            if (chosen !== shownIcon) {
+                shownIcon = chosen;
+                symbol.replaceChildren(areaIcon(draft, area));
+            }
             const time = key => toStr(getSetting(draft, area.attrs[`W_${key}`]));
             const up = onlyTime ? time('shutterUpMax') : `${time('shutterUpMin')} – ${time('shutterUpMax')}`;
             const count = shuttersOfArea(store.shutters, area.id).length;

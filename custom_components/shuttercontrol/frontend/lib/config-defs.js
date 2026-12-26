@@ -59,6 +59,7 @@ export function areaFields(area) {
             area,
             help: area.own ? undefined : 'Empty: default name',
         },
+        { attr: attrs.icon, label: 'Icon', type: 'icon', area },
         {
             attr: attrs.automatic,
             label: 'Type of automatic control',
@@ -332,6 +333,9 @@ export const EXTRA_KEYS = {
     nameLiving: '',
     nameSleep: '',
     nameChildren: '',
+    iconLiving: '',
+    iconSleep: '',
+    iconChildren: '',
     areas: [],
 };
 

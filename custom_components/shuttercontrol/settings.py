@@ -21,6 +21,7 @@ from .const import (
     LEVEL_DOMAINS,
     MAX_AREA_NAME,
     MAX_AREAS,
+    MAX_ICON,
     RUNTIME_FIELDS,
     SHUTTER_ENTITY_FIELDS,
     UP_TYPES,
@@ -31,6 +32,7 @@ from .core.types import AdapterConfig, ShutterSettings
 from .foreign import contact_value
 
 _TIME = re.compile(r"^(\d{1,2}):(\d{2})(?::\d{2})?$")
+_ICON = re.compile(r"[\w-]+:[\w-]+", re.ASCII)
 _DATE = re.compile(r"^(\d{2})\.(\d{2})\.?$")
 
 _TIME_FIELDS = tuple(
@@ -245,7 +247,7 @@ def validate_config(raw: Any) -> dict[str, Any]:
 
 
 def _validate_areas(config: dict[str, Any], errors: list[str]) -> None:
-    """Check the names of the base areas and the own areas and convert their values in place."""
+    """Check the names and icons of the base areas and the own areas and convert their values in place."""
     used: set[str] = set()
 
     def check_name(value: Any, label: str) -> str:
@@ -257,8 +259,15 @@ def _validate_areas(config: dict[str, Any], errors: list[str]) -> None:
         used.add(name.lower())
         return name
 
+    def check_icon(value: Any, label: str) -> str:
+        icon = value.strip() if isinstance(value, str) else ""
+        if icon and (len(icon) > MAX_ICON or not _ICON.fullmatch(icon)):
+            errors.append(f"{label}: an icon like mdi:sofa is expected")
+        return icon
+
     for token in BASE_TOKENS:
         config[f"name{token}"] = check_name(config[f"name{token}"], f"name{token}")
+        config[f"icon{token}"] = check_icon(config[f"icon{token}"], f"icon{token}")
 
     if len(config[CONF_AREAS]) > MAX_AREAS:
         errors.append(f"areas: more than {MAX_AREAS} own areas")
@@ -275,6 +284,7 @@ def _validate_areas(config: dict[str, Any], errors: list[str]) -> None:
             errors.append(f"{label}: the id '{area['id']}' is not unique")
         ids.add(area["id"])
 
+        area["icon"] = check_icon(area["icon"], f"{label}: icon")
         if area["automatic"] not in _AUTOMATICS:
             errors.append(f"{label}: automatic: one of {', '.join(_AUTOMATICS)} is expected")
         for key in _AREA_TIMES:

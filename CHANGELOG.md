@@ -1,4 +1,7 @@
 ## Changelog
+### 0.5.0 (2026-12-26)
+* (simatec) own icons for the areas
+
 ### 0.4.0 (2026-12-26)
 * (simatec) new design of the overview
 * (simatec) states of Home Assistant for window contacts, existing settings keep working

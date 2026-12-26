@@ -4,7 +4,7 @@
 import { button, h, icon, iconButton, isTrue, setText, switchInput } from '../lib/dom.js';
 import { openDialog, toast } from '../lib/dialogs.js';
 import { convertValue, domainOf, entityValue, formatLevel, formatNumber, isUnavailable, levelInfo } from '../lib/ha.js';
-import { areaOfShutter, areaText, getAreas, getSetting } from '../lib/areas.js';
+import { areaIcon, areaOfShutter, areaText, getAreas, getSetting } from '../lib/areas.js';
 import { splitColumns } from '../lib/columns.js';
 import { deviceName, labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { countText } from '../lib/plural.js';
@@ -153,7 +153,7 @@ export class OverviewView {
                   ]
                 : [],
         );
-        const key = JSON.stringify([areas.map(area => [area.id, getSetting(config, area.attrs.name)]), shutters]);
+        const key = JSON.stringify([areas.map(area => [area.id, getSetting(config, area.attrs.name), getSetting(config, area.attrs.icon)]), shutters]);
         this.config = config;
         if (key === this.key) {
             this.updateSummary();
@@ -170,7 +170,7 @@ export class OverviewView {
         const unused = areas.filter(area => !used.includes(area));
         this.cards = [
             ...used.map(area => this.card(this.renderArea(area))),
-            others.length ? this.card(this.section('window-shutter', this.ctx.t('Other shutters'), this.renderShutters(others))) : null,
+            others.length ? this.card(this.section(icon('window-shutter'), this.ctx.t('Other shutters'), this.renderShutters(others))) : null,
             unused.length
                 ? this.card(h('p', { class: 'card-label' }, this.ctx.t('Areas without shutters')), unused.map(area => this.renderArea(area)))
                 : null,
@@ -186,11 +186,11 @@ export class OverviewView {
     }
 
     /** Heading of an area with its shutters */
-    section(iconName, title, ...children) {
+    section(symbol, title, ...children) {
         return h(
             'section',
             { class: 'section' },
-            h('header', { class: 'section-head' }, h('div', { class: 'section-main' }, icon(iconName), h('div', { class: 'section-text' }, h('h2', { class: 'section-title' }, title)))),
+            h('header', { class: 'section-head' }, h('div', { class: 'section-main' }, symbol, h('div', { class: 'section-text' }, h('h2', { class: 'section-title' }, title)))),
             children,
         );
     }
@@ -481,7 +481,7 @@ export class OverviewView {
         const { t } = this.ctx;
         const text = kind => areaText(t, this.config, area, kind);
         const { own, closing } = this.shuttersOf(area);
-        const section = this.section(area.icon, text('name'), own.length ? this.renderShutters(own) : null, this.closingNote(closing));
+        const section = this.section(areaIcon(this.config, area), text('name'), own.length ? this.renderShutters(own) : null, this.closingNote(closing));
         section.dataset.area = area.id;
         const [head] = section.children;
         const [main] = head.children;
