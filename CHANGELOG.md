@@ -1,4 +1,8 @@
 ## Changelog
+### 0.5.2 (2026-12-26)
+* (simatec) descriptions for the arrows and all other parts of the line of the day
+* (simatec) list with the course of the day
+
 ### 0.5.1 (2026-12-26)
 * (simatec) the overview only shows areas that have shutters
 * (simatec) layout of the overview with only one area corrected

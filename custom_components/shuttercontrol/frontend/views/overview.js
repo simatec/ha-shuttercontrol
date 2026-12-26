@@ -8,7 +8,7 @@ import { areaIcon, areaOfShutter, areaText, getAreas, getSetting } from '../lib/
 import { splitColumns } from '../lib/columns.js';
 import { deviceName, labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { countText } from '../lib/plural.js';
-import { getDrives, getNow, toMinutes } from '../lib/schedule.js';
+import { getDrives, getNow, toMinutes, toTime } from '../lib/schedule.js';
 
 /** Buttons for all shutters */
 const ALL_ACTIONS = [
@@ -89,6 +89,8 @@ const COLUMN_WIDTHS = [680, 1360];
 
 /** Markers of the day line closer than this (minutes) share one arrow */
 const MARKER_DISTANCE = 40;
+
+const driveKey = drive => `${drive.minutes}-${drive.direction}`;
 
 /** Fast level changes within this time (ms) are sent as one value */
 const LEVEL_WRITE_DELAY = 400;
@@ -276,14 +278,31 @@ export class OverviewView {
             sunset,
             drives: h('span', { class: 'day-drives' }),
             light: h('span', { class: 'day-light' }),
-            now: h('span', { class: 'day-now' }),
+            now: h('span', { class: 'day-now', 'data-entries': 'now' }),
+            tip: h('span', { class: 'day-tip', 'aria-hidden': 'true', hidden: true }),
         };
+        sunrise.el.dataset.entries = 'sunrise';
+        sunset.el.dataset.entries = 'sunset';
+        this.day.light.dataset.entries = 'sunrise sunset';
+        this.day.line = h('span', { class: 'day-line' }, this.day.light, this.day.now);
         this.day.el = h(
             'button',
-            { type: 'button', class: 'day', 'data-action': 'sun', onclick: () => this.openSun() },
+            {
+                type: 'button',
+                class: 'day',
+                'data-action': 'sun',
+                onclick: e => {
+                    this.showTip(null);
+                    this.openDay(e.target.closest('[data-entries]')?.dataset.entries.split(' '));
+                },
+                // a finger opens the dialog
+                onpointerover: e => this.showTip(e.pointerType === 'mouse' ? e.target.closest('[data-tip]') : null),
+                onpointerleave: () => this.showTip(null),
+            },
             this.day.drives,
-            h('span', { class: 'day-line' }, this.day.light, this.day.now),
+            this.day.line,
             h('span', { class: 'day-times' }, sunrise.el, sunset.el),
+            this.day.tip,
         );
         this.shown = {};
         return h(
@@ -335,7 +354,7 @@ export class OverviewView {
         });
 
         const now = getNow(ctx.hass);
-        const drives = live.running ? getDrives(t, this.config, live.values, this.shutters, now.monthDay) : [];
+        const drives = this.getDrives(now);
         const upcoming = drives.filter(drive => drive.minutes > now.minutes).slice(0, 2);
         this.refresh('next', [upcoming, drives.length > 0], () => {
             const text = upcoming.length ? t('Next') : drives.length ? t('No more drives today') : '';
@@ -367,6 +386,11 @@ export class OverviewView {
         }, 20000);
     }
 
+    /** Drives of today, none if the backend is stopped */
+    getDrives({ monthDay }) {
+        return this.live.running ? getDrives(this.ctx.t, this.config, this.live.values, this.shutters, monthDay) : [];
+    }
+
     /** Text of a drive: direction, time and the first areas */
     renderDrive({ direction, time, names }) {
         const { t } = this.ctx;
@@ -385,12 +409,13 @@ export class OverviewView {
     /** Line of the day with the daylight, the drives and the current time */
     updateDay(now, drives, next) {
         const { t } = this.ctx;
-        const { el, sunrise, sunset, light, now: dot, drives: markers } = this.day;
+        const { el, sunrise, sunset, light, line, now: dot, drives: markers } = this.day;
         const position = minutes => `${(minutes / 1440) * 100}%`;
         const [rise, set] = [sunrise, sunset].map(({ id }) => toMinutes(this.live.values[id]?.val));
         const isDay = rise !== null && set !== null && now >= rise && now < set;
         dot.style.setProperty('--at', position(now));
         dot.classList.toggle('night', !isDay);
+        dot.dataset.tip = `${t('Now')}: ${toTime(now)}`;
         this.refresh('sun', [rise, set], () => {
             light.hidden = rise === null || set === null || set <= rise;
             light.style.setProperty('--at', position(rise ?? 0));
@@ -398,46 +423,113 @@ export class OverviewView {
             for (const [marker, minutes] of [[sunrise, rise], [sunset, set]]) {
                 setText(marker.value, this.formatValue(marker.id));
                 marker.el.style.setProperty('--at', position(minutes ?? (marker === sunrise ? 480 : 960)));
+                marker.el.dataset.tip = `${t(marker === sunrise ? 'Sunrise Time' : 'Sunset Time')}: ${this.formatValue(marker.id)}`;
+            }
+            light.dataset.tip = `${t('Daylight')}: ${this.formatValue(sunrise.id)} – ${this.formatValue(sunset.id)}`;
+            line.toggleAttribute('data-tip', !light.hidden);
+            if (!light.hidden) {
+                line.dataset.tip = t('Night');
             }
             const label = SUN_STATES.slice(0, 2).map(info => `${t(info.label)} ${this.formatValue(info.id)}`).join(', ');
-            el.setAttribute('aria-label', `${t('Sun')}: ${label}`);
-            el.title = t('Sun');
+            el.setAttribute('aria-label', `${t('Course of the day')}: ${label}`);
         });
         this.refresh('drives', [drives, next, drives.filter(drive => drive.minutes <= now).length], () => {
+            // an arrow also stands for the drives shortly after it
             const shown = [];
             for (const drive of drives) {
-                const last = shown.findLast(marker => marker.direction === drive.direction);
-                if (last && drive !== next && drive.minutes - last.minutes < MARKER_DISTANCE) {
-                    continue;
+                const last = shown.findLast(marker => marker.drive.direction === drive.direction);
+                if (last && drive !== next && drive.minutes - last.drive.minutes < MARKER_DISTANCE) {
+                    last.all.push(drive);
+                } else {
+                    shown.push({ drive, all: [drive] });
                 }
-                shown.push(drive);
             }
             markers.replaceChildren(
-                ...shown.map(drive => {
+                ...shown.map(({ drive, all }) => {
                     const state = drive === next ? 'upcoming' : drive.minutes <= now ? 'past' : '';
                     const marker = h('span', { class: `day-drive ${state}`.trim() }, icon(drive.direction === 'up' ? 'arrow-up' : 'arrow-down'));
                     marker.style.setProperty('--at', position(drive.minutes));
+                    marker.dataset.entries = all.map(driveKey).join(' ');
+                    marker.dataset.tip = all
+                        .map(({ direction, time, names }) => `${t(direction === 'up' ? 'opens %s' : 'closes %s', time)}: ${names.join(', ')}`)
+                        .join('\n');
                     return marker;
                 }),
             );
         });
+        if (this.tipTarget) {
+            this.showTip(this.tipTarget.isConnected ? this.tipTarget : null);
+        }
     }
 
-    /** Dialog with all values of the sun */
-    openSun() {
+    /** Description of an entry of the line above it, null hides it */
+    showTip(target) {
+        const { el, tip } = this.day;
+        this.tipTarget = target;
+        tip.hidden = !target;
+        if (target) {
+            setText(tip, target.dataset.tip);
+            const box = el.getBoundingClientRect();
+            const rect = target.getBoundingClientRect();
+            const middle = rect.left + rect.width / 2 - box.left;
+            tip.style.left = `${Math.max(0, Math.min(middle - tip.offsetWidth / 2, box.width - tip.offsetWidth))}px`;
+        }
+    }
+
+    /** Dialog with everything the line of the day shows and the other values of the sun. The `selected` entries are marked. */
+    openDay(selected = []) {
         const { t } = this.ctx;
         const updaters = [];
+        const stateRow = info => {
+            const value = h('span', { class: 'value', 'data-state': info.id });
+            updaters.push(() => setText(value, this.formatValue(info.id, info.unit)));
+            return h('div', { class: 'list-row' }, icon(info.icon), h('span', null, t(info.label)), value);
+        };
+        const list = h('div');
+        const sun = ['sunrise', 'sunset'].map((entry, i) => ({ entry, id: SUN_STATES[i].id, el: stateRow(SUN_STATES[i]) }));
+        let shown;
+        updaters.push(() => {
+            const now = getNow(this.ctx.hass);
+            const drives = this.getDrives(now);
+            const times = sun.map(({ id }) => toMinutes(this.live.values[id]?.val));
+            const key = JSON.stringify([now.minutes, drives, times]);
+            if (key === shown) {
+                return;
+            }
+            shown = key;
+            const rows = [
+                ...sun.map((row, i) => ({ ...row, minutes: times[i] ?? 1440 })),
+                ...drives.map(drive => ({
+                    entry: driveKey(drive),
+                    minutes: drive.minutes,
+                    el: h(
+                        'div',
+                        { class: 'list-row' },
+                        icon(drive.direction === 'up' ? 'arrow-up' : 'arrow-down'),
+                        h('span', null, drive.names.join(', '), h('small', null, t(drive.direction === 'up' ? 'Open' : 'Close'))),
+                        h('span', { class: 'value' }, drive.time),
+                    ),
+                })),
+                {
+                    entry: 'now',
+                    minutes: now.minutes,
+                    el: h('div', { class: 'list-row now' }, icon('clock-outline'), h('span', null, t('Now')), h('span', { class: 'value' }, toTime(now.minutes))),
+                },
+            ].sort((a, b) => a.minutes - b.minutes);
+            for (const { el, entry } of rows) {
+                el.dataset.entry = entry;
+                el.classList.toggle('selected', selected.includes(entry));
+            }
+            list.replaceChildren(...rows.map(row => row.el));
+        });
         this.openInfo(
             {
-                title: t('Sun'),
-                content: SUN_STATES.map(info => {
-                    const value = h('span', { class: 'value', 'data-state': info.id });
-                    updaters.push(() => setText(value, this.formatValue(info.id, info.unit)));
-                    return h('div', { class: 'list-row' }, icon(info.icon), h('span', null, t(info.label)), value);
-                }),
+                title: t('Course of the day'),
+                content: [list, h('p', { class: 'info-note' }, t('day line help')), h('h3', { class: 'info-title' }, t('Sun')), SUN_STATES.slice(2).map(stateRow)],
             },
             updaters,
         );
+        list.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
     }
 
     /** Dialog that is kept up to date. Returns the function to close it. */

@@ -338,12 +338,18 @@ input[type='time'].input { min-width: 0; }
 .day-drives { position: relative; height: 20px; }
 .day-drive { position: absolute; left: var(--at); display: flex; transform: translateX(-50%); color: var(--text-2); }
 .day-drive .icon { width: 16px; height: 16px; }
+/* larger area for the pointer */
+.day-drive::after, .day-light::after, .day-now::after { content: ''; position: absolute; inset: -4px 0; }
+.day-drive::after { inset: -4px -6px 0; }
+.day-now::after { inset: -6px; }
 .day-drive.past { opacity: 0.5; }
 .day-drive.upcoming { color: var(--accent); }
 .day-line { position: relative; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 12%, transparent); }
 .day-light { position: absolute; top: 0; bottom: 0; left: var(--at); width: var(--length); border-radius: 3px; background: linear-gradient(to right, #ff9e57, #ffca4f 18%, #ffd873 50%, #ffca4f 82%, #ff8a50); }
 .day-now { position: absolute; top: -5px; left: clamp(8px, var(--at), calc(100% - 8px)); width: 16px; height: 16px; margin-left: -8px; border: 4px solid #ffa000; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--surface); }
 .day-now.night { border-color: var(--text-2); background: var(--surface); }
+.day-tip { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 1; width: max-content; max-width: min(320px, 100%); padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 18px; text-align: start; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; color: var(--surface); background: color-mix(in srgb, var(--text) 90%, var(--surface)); }
+.day > .day-tip[hidden] { display: none; }
 .day-times { position: relative; height: 24px; margin-bottom: -4px; }
 .day-time { position: absolute; top: 8px; left: clamp(28px, var(--at), calc(100% - 28px)); display: flex; align-items: center; gap: 4px; transform: translateX(-50%); font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--text-2); }
 .day-time .icon { width: 16px; height: 16px; }
@@ -587,6 +593,9 @@ label.list-row { cursor: pointer; }
 .info-dialog .dialog-body { padding: 0 8px 8px; }
 .info-dialog .list-row { border-radius: 12px; }
 .info-note { padding: 4px 16px 8px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.info-dialog .list-row.selected { background: var(--tint); }
+.list-row.now, .list-row.now > .icon { color: var(--accent); }
+.info-title { padding: 12px 16px 4px; font-size: 14px; line-height: 20px; font-weight: 500; }
 .info-state { padding: 8px 16px 16px; font-size: 24px; line-height: 32px; }
 .info-state .help { font-size: 14px; line-height: 20px; }
 .transfer { display: flex; flex-direction: column; gap: 16px; }
