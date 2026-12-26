@@ -166,14 +166,11 @@ export class OverviewView {
         this.shutters = shutters;
         this.summary.replaceChildren(this.renderSummary());
         const others = shutters.filter(shutter => !shutter.area);
+        // areas that no shutter opens or closes with are only on the page "Areas"
         const used = areas.filter(area => this.shuttersOf(area).all.length);
-        const unused = areas.filter(area => !used.includes(area));
         this.cards = [
             ...used.map(area => this.card(this.renderArea(area))),
             others.length ? this.card(this.section(icon('window-shutter'), this.ctx.t('Other shutters'), this.renderShutters(others))) : null,
-            unused.length
-                ? this.card(h('p', { class: 'card-label' }, this.ctx.t('Areas without shutters')), unused.map(area => this.renderArea(area)))
-                : null,
         ].filter(Boolean);
         this.layout();
         this.sections.hidden = !shutters.length;

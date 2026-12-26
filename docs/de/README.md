@@ -125,12 +125,12 @@ Die Karte ganz oben ist eine Zusammenfassung:
 
 Die Linie und **Als Nächstes** zeigen nur Fahrten mit fester Uhrzeit: Bereiche, Sonnenaufgang, Sonnenuntergang und goldene Stunde. Fahrten nach Helligkeitssensor oder Sonnenhöhe, der Sonnenschutz, das späte Schließen und der zweite Schritt der Zwischenposition fehlen dort. Ein offenes Fenster, ein Alarm oder die Einstellung **Nur öffnen, wenn die letzte Bewegung so lange her ist** kann eine angezeigte Fahrt noch verhindern.
 
-Darunter gibt es eine Karte für jeden Bereich:
+Darunter gibt es eine Karte für jeden Bereich, den mindestens ein Rollladen zum Öffnen oder Schließen verwendet:
 
 - Unter dem Namen stehen die Öffnungs- und Schließzeit von heute
 - Der erste Button schaltet die Automatik des Bereichs ein und aus. Mit den Pfeilen und der Sonne öffnest du die Rollläden, fährst sie in den Sonnenschutz und schließt sie
 - Wähle den Namen des Bereichs aus, um die Zeiten und eine Erklärung zu sehen. „Rollläden: 1 von 3“ bedeutet zum Beispiel, dass die Automatik nur einen von drei Rollläden schaltet, siehe [Bereich oder Bereich (Automatik)](#bereich-oder-bereich-automatik)
-- **Weitere Rollläden** enthält die Rollläden, die zu keinem Bereich gehören. Bereiche ohne Rollläden stehen ganz unten
+- **Weitere Rollläden** enthält die Rollläden, die zu keinem Bereich gehören. Bereiche ohne Rollläden zeigt die Übersicht nicht an, du findest sie auf der Seite **Bereiche**
 
 ![Dialog des Wohnbereichs mit den Zeiten von heute und dem Schalter für die Automatik](../img/de/area-dialog.png)
 
@@ -299,7 +299,7 @@ Für die Zeiten gibt es eine Spalte **Arbeitswoche** und eine Spalte **Wochenend
 
 ### Eigene Bereiche
 
-- **Bereich hinzufügen** legt einen eigenen Bereich an, zum Beispiel „Büro“. Es sind bis zu 20 möglich. Ein eigener Bereich hat dieselben Funktionen, Buttons und Entitäten wie ein eingebauter
+- **Bereich hinzufügen** legt einen eigenen Bereich an, zum Beispiel „Büro“. Es sind bis zu 20 möglich. Ein eigener Bereich hat dieselben Funktionen, Buttons und Entitäten wie ein eingebauter. Wie jeder Bereich erscheint er in der Übersicht, sobald ein Rollladen ihn verwendet
 - Über das Drei-Punkte-Menü eines eigenen Bereichs verschiebst oder löschst du ihn
 - Verwenden Rollläden den Bereich, den du löschst, wählst du aus, zu welchem Bereich sie danach gehören
 - Eingebaute Bereiche kannst du umbenennen und ihnen ein eigenes Symbol geben, aber nicht löschen

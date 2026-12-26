@@ -125,12 +125,12 @@ The card at the top is a summary:
 
 The line and **Next** only show moves with a fixed time: areas, sunrise, sunset and golden hour. Moves by light sensor or elevation of the sun, sun protection, late closing and the second step of the intermediate position are not shown. An open window, an alarm or the setting **Open only if the last move was this long ago** can still prevent a shown move.
 
-Below, there is one card for each area:
+Below, there is one card for each area that at least one shutter uses for opening or closing:
 
 - Below the name are the opening and closing time of today
 - The first button switches the automatic of the area on and off. The arrows and the sun open the shutters, move them into the sun protection and close them
 - Select the name of the area to see the times and an explanation. For example, "Shutters: 1 of 3" means that the automatic only switches one of three shutters, see [Area or area (automatic)](#area-or-area-automatic)
-- **Other shutters** contains the shutters that do not belong to an area. Areas without shutters are at the bottom
+- **Other shutters** contains the shutters that do not belong to an area. Areas that no shutter uses are not shown in the overview, you find them on the page **Areas**
 
 ![Dialog of the living area with the times of today and the switch for the automatic](../img/en/area-dialog.png)
 
@@ -299,7 +299,7 @@ There is one column of times for the **Working week** and one for the **Weekend*
 
 ### Own areas
 
-- **Add area** creates an own area, for example "Office". Up to 20 are possible. An own area has the same functions, buttons and entities as a built-in one
+- **Add area** creates an own area, for example "Office". Up to 20 are possible. An own area has the same functions, buttons and entities as a built-in one. Like every area, it appears in the overview once a shutter uses it
 - The three-dots menu of an own area moves it up or down or deletes it
 - If shutters use the area you delete, you select the area they belong to from now on
 - Built-in areas can be renamed and get their own icon, but not be deleted

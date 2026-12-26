@@ -67,6 +67,13 @@ const makeConfig = (changes = {}) => ({
     ...changes,
 });
 
+/** A shutter in the sleep and in the children area too, so the overview shows all built-in areas */
+const allAreasUsed = (config = makeConfig()) => {
+    config.events[3] = { ...config.events[3], typeUp: 'sleep' };
+    config.events[4] = { ...config.events[4], typeUp: 'children' };
+    return config;
+};
+
 /** Sets an input like a user: with input and change event */
 const fill = async (locator, value) => {
     await locator.fill(value);
@@ -177,7 +184,7 @@ const UNITS = {
 const tests = {};
 
 tests['overview: shows all states of the adapter tab'] = async open => {
-    const page = await open({ language: 'de' });
+    const page = await open({ language: 'de', config: allAreasUsed() });
     const value = (id, scope = '.overview') => page.locator(`${scope} [data-state="${id}"]`).innerText();
     // the line of the day opens a list with all values of the sun
     assert.equal(await action(page, 'sun').getAttribute('aria-label'), 'Sonne: Sonnenaufgang 06:28, Sonnenuntergang 20:25');
@@ -211,9 +218,8 @@ tests['overview: shows all states of the adapter tab'] = async open => {
     await page.evaluate(() => window.mock.setValue('info.upTimeSleep', '07:15'));
     assert.equal(await value('info.upTimeSleep'), '07:15');
     assert.equal(await page.locator('.times-badge', { has: page.locator('[data-state="info.upTimeSleep"]') }).getAttribute('title'), 'öffnet 07:15');
-    // the order: areas, other shutters, areas without shutters
-    assert.deepEqual(await page.locator('.section-title').allInnerTexts(), ['Wohnbereich', 'Weitere Rollläden', 'Schlafbereich', 'Kinderbereich']);
-    assert.equal(await page.locator('.card', { hasText: 'Bereiche ohne Rollläden' }).locator('.section[data-area]').count(), 2);
+    // the order: areas, other shutters
+    assert.deepEqual(await page.locator('.section-title').allInnerTexts(), ['Wohnbereich', 'Schlafbereich', 'Kinderbereich', 'Weitere Rollläden']);
     // every text of the adapter tab is still there, except for the headings of the old layout
     const replaced = {
         'Control and information': 'Overview',
@@ -237,7 +243,7 @@ tests['overview: shows all states of the adapter tab'] = async open => {
 };
 
 tests['overview: buttons and switches send the commands'] = async open => {
-    const page = await open();
+    const page = await open({ config: allAreasUsed() });
     const expected = ['openAll', 'closeAll', 'sunProtect', 'autoAll'];
     expected.push(...['Living', 'Sleep', 'Children'].flatMap(a => [`open${a}`, `sunProtect${a}`, `close${a}`]));
     const ids = await page.locator('.control[data-action]').evaluateAll(els => els.map(e => e.dataset.action));
@@ -276,7 +282,7 @@ tests['overview: buttons and switches send the commands'] = async open => {
 };
 
 tests['overview: running state and reload of the entry'] = async open => {
-    const page = await open({ running: false });
+    const page = await open({ running: false, config: allAreasUsed() });
     const alert = page.locator('.overview .alert');
     assert.equal(await page.locator('.control[data-action]:disabled').count(), 13);
     assert.equal(await alert.innerText(), 'ShutterControl is not running');
@@ -1467,6 +1473,46 @@ const areaCard = (page, id) => page.locator(`details[data-section="${id}"]`);
 const areaTitle = (page, id) => areaCard(page, id).locator('.expansion-title').innerText();
 const overviewAreas = page => page.locator('.section[data-area] .section-title').allInnerTexts();
 
+tests['overview: only areas that a shutter uses are shown'] = async open => {
+    const areas = [ownArea(1, 'Büro'), ownArea(2, 'Leer')];
+    const config = makeConfig({ areas });
+    // the kitchen shutter stays in the living area
+    const types = [
+        ['lightsensor', 'lightsensor'],
+        // the sleep area only closes it, the children area is used with the automatic
+        ['living', 'sleep'],
+        ['children-auto', 'sunset'],
+        // disabled shutter
+        ['area1', 'sunset'],
+    ];
+    types.forEach(([typeUp, typeDown], i) => (config.events[i + 1] = { ...config.events[i + 1], typeUp, typeDown }));
+    config.events[3] = { ...config.events[3], enabled: true };
+    config.events[4] = { ...config.events[4], enabled: false };
+    const page = await open({ language: 'de', config });
+    const ids = () => page.locator('.section[data-area]').evaluateAll(els => els.map(el => el.dataset.area));
+    assert.deepEqual(await ids(), ['living', 'sleep', 'children', 'area1']);
+    assert.equal(await page.locator('[data-area="sleep"] .section-note').innerText(), 'Schließt hier auch: Schlafzimmer');
+    assert.equal(await page.locator('[data-area="area1"] [data-shutter]').count(), 1);
+    // all areas are still on their page
+    await goto(page, 'areas');
+    assert.deepEqual(
+        await page.locator('details[data-section]:visible').evaluateAll(els => els.map(el => el.dataset.section)),
+        ['living', 'sleep', 'children', 'area1', 'area2'],
+    );
+    // the empty area appears with its first shutter and disappears with its last one, after saving
+    for (const [type, expected] of [['area2', ['living', 'sleep', 'children', 'area1', 'area2']], ['sunrise', ['living', 'sleep', 'children', 'area1']]]) {
+        const before = await ids();
+        await openEditor(page, 6);
+        await cell(page, 'typeUp').locator('select').selectOption(type);
+        await closeEditor(page);
+        await goto(page, 'overview');
+        assert.deepEqual(await ids(), before);
+        await save(page);
+        await goto(page, 'overview');
+        assert.deepEqual(await ids(), expected);
+    }
+};
+
 tests['areas: add, edit, reorder and save'] = async open => {
     const page = await open({ language: 'de' });
     await goto(page, 'areas');
@@ -1594,6 +1640,8 @@ tests['areas: rename a built-in area'] = async open => {
 
 tests['areas: own icons'] = async open => {
     const config = makeConfig({ areas: [ownArea(1, 'Büro')], iconSleep: 'my:moon' });
+    config.events[1] = { ...config.events[1], typeUp: 'sleep' };
+    config.events[2] = { ...config.events[2], typeUp: 'area1' };
     const page = await open({ language: 'de', config });
     const overviewIcon = id => page.locator(`[data-area="${id}"] .section-main > ha-icon`).evaluateAll(els => els.map(el => el.icon));
     const cardIcon = id => page.locator(`[data-section="${id}"] .expansion-icon`);
@@ -1653,7 +1701,10 @@ tests['areas: own icons'] = async open => {
 tests['areas: overview and editor with an own area'] = async open => {
     const evil = '<img src=x onerror="window.xss=1">';
     const areas = [ownArea(7, evil), ownArea(1, 'Büro')];
-    const page = await open({ language: 'de', config: makeConfig({ areas }) });
+    const config = allAreasUsed(makeConfig({ areas }));
+    config.events[5] = { ...config.events[5], typeUp: 'area7' };
+    config.events[6] = { ...config.events[6], typeUp: 'area1' };
+    const page = await open({ language: 'de', config });
     assert.deepEqual(await overviewAreas(page), ['Wohnbereich', 'Schlafbereich', 'Kinderbereich', evil, 'Büro']);
     for (const [id, text] of [['openArea1', 'Büro öffnen'], ['closeArea1', 'Büro schließen'], ['sunProtectArea1', 'Sonnenschutz Büro'], ['openArea7', `${evil} öffnen`]]) {
         const button = page.locator(`.control[data-action="${id}"]`);
@@ -1695,6 +1746,9 @@ tests['areas: delete with and without shutters'] = async open => {
     config.events[0] = { ...config.events[0], typeUp: 'area1', typeDown: 'area1-auto' };
     config.events[1] = { ...config.events[1], typeUp: 'area2-auto', typeDown: 'area1' };
     config.events[2] = { ...config.events[2], typeUp: 'area2-auto', typeDown: 'area2' };
+    // not touched by the deleting, so the overview shows the built-in areas
+    config.events[4] = { ...config.events[4], typeUp: 'sleep' };
+    config.events[5] = { ...config.events[5], typeUp: 'children' };
     const page = await open({ language: 'de', config });
     await openSettings(page, 'areas');
     const remove = id => rowAction(page, areaCard(page, id), 'area-delete');
@@ -1957,11 +2011,35 @@ tests['i18n: complete in all languages'] = async () => {
     }
 };
 
+tests['layout: summary above a single card'] = async open => {
+    const config = makeConfig();
+    config.events = config.events.map(event => ({ ...event, typeUp: 'living', typeDown: 'living' }));
+    for (const language of ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'uk', 'zh-cn']) {
+        const page = await open({ language, width: 1440, sidebar: true, config });
+        assert.equal(await page.locator('.cards').count(), 1);
+        const { text, outside } = await page.evaluate(() => {
+            const root = window.mock.panel.shadowRoot;
+            const head = root.querySelector('.summary-head').getBoundingClientRect();
+            const actions = root.querySelector('.actions');
+            return {
+                text: root.querySelector('.summary-text').clientWidth,
+                outside: actions.getBoundingClientRect().right > head.right + 1 || actions.scrollWidth > actions.clientWidth + 1,
+            };
+        });
+        assert.ok(text >= 320, `${language} ${text}`);
+        assert.equal(outside, false, language);
+        await page.close();
+    }
+};
+
 tests['layout: no horizontal overflow'] = async open => {
     const long = 'Wohnküchenesszimmerbereichmitwintergartenundterrasse'.slice(0, 50);
     const areas = [ownArea(1, long), ownArea(2, 'Büro und Gästezimmer im ersten Obergeschoss links x')];
     const config = makeConfig({ nameSleep: long.toUpperCase().slice(0, 49), areas });
     config.events[0] = { ...config.events[0], shutterName: long, typeUp: 'area1', typeDown: 'area1-auto' };
+    // long names of areas are only in the overview with a shutter
+    config.events[1] = { ...config.events[1], typeUp: 'sleep' };
+    config.events[2] = { ...config.events[2], typeUp: 'area2' };
     for (const [width, sidebar] of [[320, false], [360, false], [600, false], [768, false], [1024, true], [1440, true]]) {
         for (const language of ['de', 'ru']) {
             const page = await open({ language, width, sidebar, narrow: width < 870, config });
