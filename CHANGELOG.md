@@ -1,4 +1,8 @@
 ## Changelog
+### 0.5.1 (2026-12-26)
+* (simatec) the overview only shows areas that have shutters
+* (simatec) layout of the overview with only one area corrected
+
 ### 0.5.0 (2026-12-26)
 * (simatec) own icons for the areas
 
