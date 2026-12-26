@@ -1,0 +1,1490 @@
+{
+  "native": {
+    "UseAstro": true,
+    "publicHolidays": true,
+    "publicHolInstance": "",
+    "HolidayDP": "",
+    "schoolfreeDP": "",
+    "UseSunMode": true,
+    "currentShutterState": false,
+    "currentShutterStateTime": 60,
+    "blockManuMode": false,
+    "shutterStateRound": 1,
+    "satIsWeek": false,
+    "W_shutterDownLiving": "22:00",
+    "W_shutterUpLivingMin": "05:00",
+    "W_shutterUpLivingMax": "06:00",
+    "WE_shutterDownLiving": "22:00",
+    "WE_shutterUpLivingMin": "05:00",
+    "WE_shutterUpLivingMax": "06:00",
+    "driveDelayUpLiving": 10,
+    "driveHeightUpLiving": 100,
+    "driveHeightDownLiving": 0,
+    "triggerAutoLiving": "hm-rpc.0.MEQ1234567.2.STATE",
+    "livingAutomatic": "livingSunriseSunset",
+    "W_shutterUpSleepMax": "06:30",
+    "W_shutterUpSleepMin": "06:00",
+    "W_shutterDownSleep": "20:00",
+    "WE_shutterUpSleepMax": "06:30",
+    "WE_shutterUpSleepMin": "06:00",
+    "WE_shutterDownSleep": "21:00",
+    "driveDelayUpSleep": 10,
+    "driveHeightUpSleep": 100,
+    "driveHeightDownSleep": 0,
+    "triggerAutoSleep": "hm-rpc.0.MEQ1234567.2.STATE",
+    "sleepAutomatic": "sleepSunriseSunset",
+    "W_shutterUpChildrenMax": "06:30",
+    "W_shutterUpChildrenMin": "06:00",
+    "W_shutterDownChildren": "20:00",
+    "WE_shutterUpChildrenMax": "06:30",
+    "WE_shutterUpChildrenMin": "06:00",
+    "WE_shutterDownChildren": "21:00",
+    "driveDelayUpChildren": 10,
+    "driveHeightUpChildren": 100,
+    "driveHeightDownChildren": 0,
+    "triggerAutoChildren": "hm-rpc.0.MEQ1234567.2.STATE",
+    "childrenAutomatic": "childrenSunriseSunset",
+    "astroDelayUp": 30,
+    "longitude": "",
+    "latitude": "",
+    "astroDelayDown": 30,
+    "driveHeightUpAstro": 100,
+    "driveHeightDownAstro": 0,
+    "driveDelayUpAstro": 10,
+    "sleepEnum": "",
+    "livingEnum": "",
+    "livingEnumAuto": "",
+    "sleepEnumAuto": "",
+    "sunMonthStart": 5,
+    "sunMonthEnd": 9,
+    "sun_shutterUp": "19:00",
+    "sun_shutterDown": "10:00",
+    "sunProtecEnum": "",
+    "driveHeightSun": 30,
+    "sunProtEndElevation": 10,
+    "LateAllDown": false,
+    "LateAllDownTime": "22:15",
+    "SummerStart": "01.03.",
+    "SummerEnd": "30.09.",
+    "XMasStart": "01.12.",
+    "XMasEnd": "06.01.",
+    "useXmasLevel": false,
+    "betweenPosition": false,
+    "noGoTime": 0,
+    "betweenPositionTime": "22:00",
+    "schoolfree": false,
+    "schoolfreeSleepArea": false,
+    "schoolfreeLivingArea": false,
+    "schoolfreeChildrenArea": true,
+    "schoolfreeInstance": "",
+    "lightsensorDown": 400,
+    "lightsensorDownTime": "16:00",
+    "lightsensorUp": 500,
+    "lightsensorUpTime": "05:00",
+    "lightsensorUpDown": "",
+    "alarmWind1Level": 100,
+    "alarmWind2Level": 100,
+    "alarmRainLevel": 100,
+    "alarmFrostLevel": 80,
+    "alarmFireLevel": 100,
+    "alarmWind1": "",
+    "alarmWind2": "",
+    "alarmRain": "",
+    "alarmFrost": "",
+    "alarmFire": "",
+    "heatProtection": false,
+    "events": [
+      {
+        "enabled": true,
+        "shutterName": "shutter example",
+        "name": "hm-rpc.0.MEQ1234567.2.LEVEL",
+        "triggerID": "",
+        "LateDown": true,
+        "inSummerNotDown": false,
+        "KeepSunProtect": false,
+        "heatProtection": false,
+        "tempHeatProtection": "30",
+        "typeUp": "goldenhour End",
+        "typeDown": "elevation",
+        "type": "in- & outside temperature",
+        "heightDownSun": "50",
+        "direction": "290",
+        "directionRange": "15",
+        "tempInside": "23",
+        "tempSensor": "",
+        "outsideTempSensor": "",
+        "tempOutside": "23",
+        "lightSensor": "",
+        "valueLight": "15",
+        "currentHeight": "",
+        "heightUp": "100",
+        "heightDown": "0",
+        "triggerState": "true",
+        "triggerStateTilted": "none",
+        "triggerDrive": "100",
+        "triggerChange": "upDown",
+        "elevation": "4",
+        "XmasLevel": 0,
+        "useXmasLevel": false,
+        "betweenPosition": false,
+        "betweenPositionLevel": "50",
+        "useOpenWindowLevel": false,
+        "trigDelyUp": 1,
+        "trigDelyDown": 1,
+        "sunProtectEndDely": 0,
+        "enableAlarmWind1": false,
+        "enableAlarmWind2": false,
+        "enableAlarmRain": false,
+        "enableAlarmFrost": false,
+        "enableAlarmFire": false,
+        "lightValueDown": "400",
+        "lightValueUp": "500"
+      }
+    ]
+  },
+  "time": [
+    {
+      "id": "_living",
+      "label": "Settings for Livingarea",
+      "items": [
+        {
+          "attr": "livingAutomatic",
+          "type": "select",
+          "label": "Automatic for living area",
+          "options": [
+            {
+              "label": "only living area time",
+              "value": "livingTime"
+            },
+            {
+              "label": "automatic living area time with sunrise and sunset",
+              "value": "livingSunriseSunset"
+            },
+            {
+              "label": "automatic living area time with Golden hour",
+              "value": "livingGoldenHour"
+            }
+          ]
+        },
+        {
+          "attr": "W_shutterDownLiving",
+          "type": "timePicker",
+          "label": "Shut down on the week",
+          "newLine": true
+        },
+        {
+          "attr": "W_shutterUpLivingMin",
+          "type": "timePicker",
+          "label": "Min Time for Driving up on the week",
+          "hidden": "data.livingAutomatic === 'livingTime'"
+        },
+        {
+          "attr": "W_shutterUpLivingMax",
+          "type": "timePicker",
+          "label": "Max Time for Driving up on the week"
+        },
+        {
+          "attr": "driveDelayUpLiving",
+          "type": "number",
+          "label": "Time delay for driving the shutters (seconds)"
+        },
+        {
+          "attr": "WE_shutterDownLiving",
+          "type": "timePicker",
+          "label": "Shut down on the weekend",
+          "newLine": true
+        },
+        {
+          "attr": "WE_shutterUpLivingMin",
+          "type": "timePicker",
+          "label": "Min Time for Driving up on the weekend",
+          "hidden": "data.livingAutomatic === 'livingTime'"
+        },
+        {
+          "attr": "WE_shutterUpLivingMax",
+          "type": "timePicker",
+          "label": "Max Time for Driving up on the weekend"
+        }
+      ]
+    },
+    {
+      "id": "_sleep",
+      "label": "Settings for Sleeparea",
+      "items": [
+        {
+          "attr": "sleepAutomatic",
+          "type": "select",
+          "label": "Automatic for sleep area",
+          "options": [
+            {
+              "label": "only sleep area time",
+              "value": "sleepTime"
+            },
+            {
+              "label": "automatic sleep area time with sunrise and sunset",
+              "value": "sleepSunriseSunset"
+            },
+            {
+              "label": "automatic sleep area time with Golden hour",
+              "value": "sleepGoldenHour"
+            }
+          ]
+        },
+        {
+          "attr": "W_shutterDownSleep",
+          "type": "timePicker",
+          "label": "Shut down on the week",
+          "newLine": true
+        },
+        {
+          "attr": "W_shutterUpSleepMin",
+          "type": "timePicker",
+          "label": "Min Time for Driving up on the week",
+          "hidden": "data.sleepAutomatic === 'sleepTime'"
+        },
+        {
+          "attr": "W_shutterUpSleepMax",
+          "type": "timePicker",
+          "label": "Max Time for Driving up on the week"
+        },
+        {
+          "attr": "driveDelayUpSleep",
+          "type": "number",
+          "label": "Time delay for driving the shutters (seconds)"
+        },
+        {
+          "attr": "WE_shutterDownSleep",
+          "type": "timePicker",
+          "label": "Shut down on the weekend",
+          "newLine": true
+        },
+        {
+          "attr": "WE_shutterUpSleepMin",
+          "type": "timePicker",
+          "label": "Min Time for Driving up on the weekend",
+          "hidden": "data.sleepAutomatic === 'sleepTime'"
+        },
+        {
+          "attr": "WE_shutterUpSleepMax",
+          "type": "timePicker",
+          "label": "Max Time for Driving up on the weekend"
+        }
+      ]
+    },
+    {
+      "id": "_children",
+      "label": "Settings for Childrenarea",
+      "items": [
+        {
+          "attr": "childrenAutomatic",
+          "type": "select",
+          "label": "Automatic for children area",
+          "options": [
+            {
+              "label": "only children area time",
+              "value": "childrenTime"
+            },
+            {
+              "label": "automatic children area time with sunrise and sunset",
+              "value": "childrenSunriseSunset"
+            },
+            {
+              "label": "automatic children area time with Golden hour",
+              "value": "childrenGoldenHour"
+            }
+          ]
+        },
+        {
+          "attr": "W_shutterDownChildren",
+          "type": "timePicker",
+          "label": "Shut down on the week",
+          "newLine": true
+        },
+        {
+          "attr": "W_shutterUpChildrenMin",
+          "type": "timePicker",
+          "label": "Min Time for Driving up on the week",
+          "hidden": "data.childrenAutomatic === 'childrenTime'"
+        },
+        {
+          "attr": "W_shutterUpChildrenMax",
+          "type": "timePicker",
+          "label": "Max Time for Driving up on the week"
+        },
+        {
+          "attr": "driveDelayUpChildren",
+          "type": "number",
+          "label": "Time delay for driving the shutters (seconds)"
+        },
+        {
+          "attr": "WE_shutterDownChildren",
+          "type": "timePicker",
+          "label": "Shut down on the weekend",
+          "newLine": true
+        },
+        {
+          "attr": "WE_shutterUpChildrenMin",
+          "type": "timePicker",
+          "label": "Min Time for Driving up on the weekend",
+          "hidden": "data.childrenAutomatic === 'childrenTime'"
+        },
+        {
+          "attr": "WE_shutterUpChildrenMax",
+          "type": "timePicker",
+          "label": "Max Time for Driving up on the weekend"
+        }
+      ]
+    }
+  ],
+  "extra": [
+    {
+      "id": "_astro",
+      "label": "Astro settings",
+      "items": [
+        {
+          "attr": "_coordinates",
+          "type": "coordinates"
+        },
+        {
+          "attr": "_coordinatesInfo",
+          "type": "staticText"
+        },
+        {
+          "attr": "sunProtEndElevation",
+          "type": "number",
+          "label": "Sun Protect End with Elevation",
+          "unit": "°",
+          "step": 0.1,
+          "newLine": true
+        },
+        {
+          "attr": "astroDelayUp",
+          "type": "number",
+          "label": "Time delay for Driving up (minutes)",
+          "newLine": true
+        },
+        {
+          "attr": "astroDelayDown",
+          "type": "number",
+          "label": "Time delay for Driving down (minutes)"
+        },
+        {
+          "attr": "driveDelayUpAstro",
+          "type": "number",
+          "label": "Time delay for driving the shutters (seconds)"
+        }
+      ]
+    },
+    {
+      "id": "_summer",
+      "label": "summer settings",
+      "items": [
+        {
+          "attr": "SummerStart",
+          "type": "text",
+          "label": "SummerStart",
+          "help": "Format: DD.MM."
+        },
+        {
+          "attr": "SummerEnd",
+          "type": "text",
+          "label": "SummerEnd",
+          "help": "Format: DD.MM."
+        }
+      ]
+    },
+    {
+      "id": "_xmas",
+      "label": "xmas settings",
+      "items": [
+        {
+          "attr": "XMasStart",
+          "type": "text",
+          "label": "XMasStart",
+          "help": "Format: DD.MM."
+        },
+        {
+          "attr": "XMasEnd",
+          "type": "text",
+          "label": "XMasEnd",
+          "help": "Format: DD.MM."
+        }
+      ]
+    },
+    {
+      "id": "_holiday",
+      "label": "holiday settings",
+      "items": [
+        {
+          "attr": "publicHolidays",
+          "type": "checkbox",
+          "label": "Use public holidays"
+        },
+        {
+          "attr": "publicHolInstance",
+          "type": "instance",
+          "label": "public holidays Instance",
+          "hidden": "!data.publicHolidays",
+          "newLine": true
+        },
+        {
+          "attr": "HolidayDP",
+          "type": "objectId",
+          "label": "Object ID for holiday today",
+          "newLine": true
+        }
+      ]
+    },
+    {
+      "id": "_lightsensor",
+      "label": "lightsensor settings",
+      "items": [
+        {
+          "attr": "lightsensorDown",
+          "type": "number",
+          "label": "Brightness value for down with lightsensor",
+          "help": "Default for new shutters and for shutters without own value",
+          "unit": "lux"
+        },
+        {
+          "attr": "lightsensorUp",
+          "type": "number",
+          "label": "Brightness value for up with lightsensor",
+          "help": "Default for new shutters and for shutters without own value",
+          "unit": "lux"
+        },
+        {
+          "attr": "_lightsensorApply",
+          "type": "custom"
+        },
+        {
+          "attr": "lightsensorUpTime",
+          "type": "timePicker",
+          "label": "earliest time for opening with light sensor",
+          "newLine": true
+        },
+        {
+          "attr": "lightsensorDownTime",
+          "type": "timePicker",
+          "label": "earliest time for closing with light sensor"
+        },
+        {
+          "attr": "lightsensorUpDown",
+          "type": "objectId",
+          "label": "Object ID for Lightsensor",
+          "newLine": true
+        }
+      ]
+    },
+    {
+      "id": "_schoolfree",
+      "label": "schoolfree settings",
+      "items": [
+        {
+          "attr": "schoolfree",
+          "type": "checkbox",
+          "label": "Use the Schoolfree adapter"
+        },
+        {
+          "attr": "schoolfreeInstance",
+          "type": "instance",
+          "label": "schoolfree Instance",
+          "hidden": "!data.schoolfree"
+        },
+        {
+          "attr": "schoolfreeDP",
+          "type": "objectId",
+          "label": "Object ID to activate / deactivate the school holidays",
+          "hidden": "data.schoolfree"
+        },
+        {
+          "attr": "schoolfreeChildrenArea",
+          "type": "checkbox",
+          "label": "Use schoolfree for Children Area",
+          "newLine": true
+        },
+        {
+          "attr": "schoolfreeSleepArea",
+          "type": "checkbox",
+          "label": "Use schoolfree for Sleep Area"
+        },
+        {
+          "attr": "schoolfreeLivingArea",
+          "type": "checkbox",
+          "label": "Use schoolfree for Living Area"
+        }
+      ]
+    },
+    {
+      "id": "_special",
+      "label": "Special times",
+      "items": [
+        {
+          "attr": "LateAllDown",
+          "type": "checkbox",
+          "label": "close certain shutters later (the individual shutters must be activated in the shutter settings)"
+        },
+        {
+          "attr": "LateAllDownTime",
+          "type": "timePicker",
+          "label": "Time at which the roller shutters configured for this should close late",
+          "hidden": "!data.LateAllDown",
+          "newLine": true
+        },
+        {
+          "attr": "betweenPositionTime",
+          "type": "timePicker",
+          "label": "Time to completely close the shutters from the intermediate position"
+        },
+        {
+          "attr": "noGoTime",
+          "type": "number",
+          "label": "Time left to detect second sleep (minutes)"
+        },
+        {
+          "attr": "satIsWeek",
+          "type": "checkbox",
+          "label": "Saturday is working week",
+          "newLine": true
+        }
+      ]
+    },
+    {
+      "id": "_extraSettings",
+      "label": "Extra Settings",
+      "items": [
+        {
+          "attr": "currentShutterState",
+          "type": "checkbox",
+          "label": "check current Shutter State"
+        },
+        {
+          "attr": "currentShutterStateTime",
+          "type": "number",
+          "label": "Waiting time for checking the shutter status (seconds)",
+          "hidden": "!data.currentShutterState"
+        },
+        {
+          "attr": "blockManuMode",
+          "type": "checkbox",
+          "label": "Blocking the Manu mode for known shutter heights",
+          "newLine": true
+        },
+        {
+          "attr": "shutterStateRound",
+          "type": "select",
+          "label": "Rounding up or down the current shutter heights",
+          "options": [
+            {
+              "label": "off",
+              "value": 1
+            },
+            {
+              "label": "on 5s rounds",
+              "value": 5
+            },
+            {
+              "label": "on 10s rounds",
+              "value": 10
+            }
+          ],
+          "newLine": true
+        },
+        {
+          "attr": "triggerAutoSleep",
+          "type": "objectId",
+          "label": "Object ID of trigger for Auto Sleep",
+          "newLine": true
+        },
+        {
+          "attr": "triggerAutoLiving",
+          "type": "objectId",
+          "label": "Object ID of trigger for Auto Living"
+        },
+        {
+          "attr": "triggerAutoChildren",
+          "type": "objectId",
+          "label": "Object ID of trigger for Auto Children"
+        }
+      ]
+    },
+    {
+      "id": "_alarm",
+      "label": "Alarm Settings",
+      "items": [
+        {
+          "attr": "alarmWind1Level",
+          "type": "number",
+          "label": "Alarm Wind 1 Level",
+          "unit": "%",
+          "newLine": true
+        },
+        {
+          "attr": "alarmWind1",
+          "type": "objectId",
+          "label": "Object ID of alarm wind 1"
+        },
+        {
+          "attr": "alarmWind2Level",
+          "type": "number",
+          "label": "Alarm Wind 2 Level",
+          "unit": "%",
+          "newLine": true
+        },
+        {
+          "attr": "alarmWind2",
+          "type": "objectId",
+          "label": "Object ID of alarm wind 2"
+        },
+        {
+          "attr": "alarmRainLevel",
+          "type": "number",
+          "label": "Alarm Rain Level",
+          "unit": "%",
+          "newLine": true
+        },
+        {
+          "attr": "alarmRain",
+          "type": "objectId",
+          "label": "Object ID of alarm Rain"
+        },
+        {
+          "attr": "alarmFrostLevel",
+          "type": "number",
+          "label": "Alarm Frost Level",
+          "unit": "%",
+          "newLine": true
+        },
+        {
+          "attr": "alarmFrost",
+          "type": "objectId",
+          "label": "Object ID of alarm Frost"
+        },
+        {
+          "attr": "alarmFireLevel",
+          "type": "number",
+          "label": "Alarm Fire Level",
+          "unit": "%",
+          "newLine": true
+        },
+        {
+          "attr": "alarmFire",
+          "type": "objectId",
+          "label": "Object ID of alarm Fire"
+        }
+      ]
+    }
+  ],
+  "dialog": {
+    "main": [
+      {
+        "title": "Automatic",
+        "fields": [
+          {
+            "attr": "typeUp",
+            "label": "type up",
+            "type": "select",
+            "options": [
+              {
+                "value": "off",
+                "label": "off"
+              },
+              {
+                "value": "living",
+                "label": "living"
+              },
+              {
+                "value": "living-auto",
+                "label": "living-auto"
+              },
+              {
+                "value": "sleep",
+                "label": "sleep"
+              },
+              {
+                "value": "sleep-auto",
+                "label": "sleep-auto"
+              },
+              {
+                "value": "children",
+                "label": "children"
+              },
+              {
+                "value": "children-auto",
+                "label": "children-auto"
+              },
+              {
+                "value": "sunrise",
+                "label": "sunrise"
+              },
+              {
+                "value": "goldenhour End",
+                "label": "goldenhour End"
+              },
+              {
+                "value": "lightsensor",
+                "label": "lightsensor"
+              },
+              {
+                "value": "manual-only",
+                "label": "manual-only"
+              }
+            ],
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "typeDown",
+            "label": "type down",
+            "type": "select",
+            "options": [
+              {
+                "value": "off",
+                "label": "off"
+              },
+              {
+                "value": "living",
+                "label": "living"
+              },
+              {
+                "value": "living-auto",
+                "label": "living-auto"
+              },
+              {
+                "value": "sleep",
+                "label": "sleep"
+              },
+              {
+                "value": "sleep-auto",
+                "label": "sleep-auto"
+              },
+              {
+                "value": "children",
+                "label": "children"
+              },
+              {
+                "value": "children-auto",
+                "label": "children-auto"
+              },
+              {
+                "value": "sunset",
+                "label": "sunset"
+              },
+              {
+                "value": "elevation",
+                "label": "elevation"
+              },
+              {
+                "value": "goldenhour",
+                "label": "goldenhour"
+              },
+              {
+                "value": "lightsensor",
+                "label": "lightsensor"
+              },
+              {
+                "value": "manual-only",
+                "label": "manual-only"
+              }
+            ],
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "lightValueUp",
+            "label": "Brightness value for up with lightsensor",
+            "type": "number",
+            "min": 0,
+            "max": 100000,
+            "step": 1,
+            "unit": "lux",
+            "size": 1,
+            "newLine": true,
+            "visibleWhen": "data => data.typeUp === 'lightsensor'",
+            "globalDefault": "lightsensorUp"
+          },
+          {
+            "attr": "lightValueDown",
+            "label": "Brightness value for down with lightsensor",
+            "type": "number",
+            "min": 0,
+            "max": 100000,
+            "step": 1,
+            "unit": "lux",
+            "size": 1,
+            "newLine": true,
+            "visibleWhen": "data => data.typeDown === 'lightsensor'",
+            "globalDefault": "lightsensorDown"
+          },
+          {
+            "attr": "heightUp",
+            "label": "height up",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "unit": "%",
+            "size": 1,
+            "newLine": true
+          },
+          {
+            "attr": "heightDown",
+            "label": "height down",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "unit": "%",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "elevation",
+            "label": "Elevation",
+            "type": "number",
+            "min": -50,
+            "max": 100,
+            "step": 0.1,
+            "unit": "°",
+            "size": 1,
+            "newLine": false
+          }
+        ]
+      },
+      {
+        "title": "Window contact / trigger",
+        "fields": [
+          {
+            "attr": "triggerID",
+            "label": "Trigger ID",
+            "type": "objectId",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "triggerState",
+            "label": "State from Trigger",
+            "type": "select",
+            "options": [
+              {
+                "value": "none",
+                "label": "unavailable"
+              },
+              {
+                "value": "true",
+                "label": "true"
+              },
+              {
+                "value": "false",
+                "label": "false"
+              },
+              {
+                "value": "0",
+                "label": "0"
+              },
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              }
+            ],
+            "size": 1,
+            "newLine": true
+          },
+          {
+            "attr": "triggerStateTilted",
+            "label": "State from Trigger Tilted",
+            "type": "select",
+            "options": [
+              {
+                "value": "none",
+                "label": "unavailable"
+              },
+              {
+                "value": "true",
+                "label": "true"
+              },
+              {
+                "value": "false",
+                "label": "false"
+              },
+              {
+                "value": "0",
+                "label": "0"
+              },
+              {
+                "value": "1",
+                "label": "1"
+              },
+              {
+                "value": "2",
+                "label": "2"
+              }
+            ],
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "triggerChange",
+            "label": "Drive by Trigger",
+            "type": "select",
+            "options": [
+              {
+                "value": "off",
+                "label": "off"
+              },
+              {
+                "value": "onlyUp",
+                "label": "only up"
+              },
+              {
+                "value": "onlyDown",
+                "label": "only Down"
+              },
+              {
+                "value": "upDown",
+                "label": "up and down"
+              }
+            ],
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "autoDrive",
+            "label": "Automatic operation when trigger deviation",
+            "type": "select",
+            "options": [
+              {
+                "value": "off",
+                "label": "off"
+              },
+              {
+                "value": "onlyUp",
+                "label": "only up"
+              },
+              {
+                "value": "onlyDown",
+                "label": "only Down"
+              },
+              {
+                "value": "upDown",
+                "label": "up and down"
+              }
+            ],
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "triggerDrive",
+            "label": "height for trigger",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "unit": "%",
+            "size": 1,
+            "newLine": true
+          },
+          {
+            "attr": "triggerDriveTildet",
+            "label": "height for trigger tildet",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "unit": "%",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "useOpenWindowLevel",
+            "label": "Also use these heights when an automatic closes with an open or tilted window",
+            "type": "checkbox",
+            "size": 3,
+            "newLine": true
+          }
+        ]
+      }
+    ],
+    "sun": [
+      {
+        "title": "sun protection settings",
+        "fields": [
+          {
+            "attr": "type",
+            "label": "Type of control",
+            "type": "select",
+            "options": [
+              {
+                "value": "off",
+                "label": "off"
+              },
+              {
+                "value": "in- & outside temperature",
+                "label": "in and outside temperature"
+              },
+              {
+                "value": "only direction",
+                "label": "only direction"
+              },
+              {
+                "value": "in- & outside temperature and direction",
+                "label": "in and outside temperature and direction"
+              },
+              {
+                "value": "outside temperature and direction",
+                "label": "outside temperature and direction"
+              },
+              {
+                "value": "only outside temperature",
+                "label": "only outside temperature"
+              },
+              {
+                "value": "only inside temperature",
+                "label": "only inside temperature"
+              }
+            ],
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "heightDownSun",
+            "label": "shutter height for sun protection (percent)",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "unit": "%",
+            "size": 1,
+            "newLine": true
+          },
+          {
+            "attr": "direction",
+            "label": "direction",
+            "type": "number",
+            "min": 0,
+            "max": 400,
+            "unit": "°",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "directionRange",
+            "label": "+/- range direction",
+            "type": "number",
+            "min": 0,
+            "max": 400,
+            "unit": "°",
+            "size": 1,
+            "newLine": false
+          }
+        ]
+      },
+      {
+        "title": "Outside temperature",
+        "fields": [
+          {
+            "attr": "tempOutside",
+            "label": "setpoint of the sun protection temperature",
+            "type": "number",
+            "min": 0,
+            "max": 40,
+            "step": 0.1,
+            "unit": "°C",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "hysteresisOutside",
+            "label": "hysteresis Outsidetemperature (percent)",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "step": 0.1,
+            "unit": "%",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "outsideTempSensor",
+            "label": "Object ID Actual value of the sun protection temperature",
+            "type": "objectId",
+            "size": 1,
+            "newLine": true
+          }
+        ]
+      },
+      {
+        "title": "Light sensor",
+        "fields": [
+          {
+            "attr": "valueLight",
+            "label": "setpoint of the sun protection Lightsensor",
+            "type": "number",
+            "min": 0,
+            "max": 20000,
+            "step": 1,
+            "unit": "lux",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "hysteresisLight",
+            "label": "hysteresis Lightsensor (percent)",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "step": 0.1,
+            "unit": "%",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "lightSensor",
+            "label": "Object ID of the sun protection Lightsensor",
+            "type": "objectId",
+            "size": 1,
+            "newLine": true
+          }
+        ]
+      },
+      {
+        "title": "Inside temperature",
+        "fields": [
+          {
+            "attr": "tempInside",
+            "label": "Temp Inside",
+            "type": "number",
+            "min": 0,
+            "max": 40,
+            "step": 0.1,
+            "unit": "°C",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "hysteresisInside",
+            "label": "hysteresis Insidetemperature (percent)",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "step": 0.1,
+            "unit": "%",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "tempSensor",
+            "label": "Object ID of the Inside Temperature",
+            "type": "objectId",
+            "size": 1,
+            "newLine": true
+          }
+        ]
+      }
+    ],
+    "extra": [
+      {
+        "title": "Shutter config",
+        "fields": [
+          {
+            "attr": "LateDown",
+            "label": "late_down",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "inSummerNotDown",
+            "label": "inSummerNotDown",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "driveAfterClose",
+            "label": "DriveAfterClose",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          }
+        ]
+      },
+      {
+        "title": "xmas settings",
+        "fields": [
+          {
+            "attr": "useXmasLevel",
+            "label": "useXmasLevel",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "XmasLevel",
+            "label": "XmasLevel",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "unit": "%",
+            "visibleIf": "useXmasLevel",
+            "size": 1,
+            "newLine": false
+          }
+        ]
+      },
+      {
+        "title": "sun protection settings",
+        "fields": [
+          {
+            "attr": "KeepSunProtect",
+            "label": "KeepSunProtect",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "heatProtection",
+            "label": "Heat protection (completely close the roller shutter in the heat)",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "sunProtectEndDely",
+            "label": "sunProtectEndDely",
+            "type": "number",
+            "min": 0,
+            "max": 999,
+            "size": 1,
+            "newLine": true
+          },
+          {
+            "attr": "tempHeatProtection",
+            "label": "Outdoor temperature upper limit for activating thermal protection",
+            "type": "number",
+            "min": 0,
+            "max": 40,
+            "step": 0.1,
+            "unit": "°C",
+            "visibleIf": "heatProtection",
+            "size": 1,
+            "newLine": false
+          }
+        ]
+      },
+      {
+        "title": "Extra Settings",
+        "fields": [
+          {
+            "attr": "ignoreTriggerAutoState",
+            "label": "Ignore the status of autoUp and autoDown when opening the window",
+            "type": "checkbox",
+            "size": 3,
+            "newLine": false
+          },
+          {
+            "attr": "betweenPosition",
+            "label": "First move to an intermediate position and close later",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": true
+          },
+          {
+            "attr": "betweenPositionLevel",
+            "label": "shutter height in the intermediate position",
+            "type": "number",
+            "min": 0,
+            "max": 100,
+            "unit": "%",
+            "visibleIf": "betweenPosition",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "trigDelyUp",
+            "label": "trigDelyUp",
+            "type": "number",
+            "min": 0,
+            "max": 999,
+            "size": 1,
+            "newLine": true
+          },
+          {
+            "attr": "trigDelyDown",
+            "label": "trigDelyDown",
+            "type": "number",
+            "min": 0,
+            "max": 999,
+            "size": 1,
+            "newLine": false
+          }
+        ]
+      },
+      {
+        "title": "Alarm Settings",
+        "fields": [
+          {
+            "attr": "enableAlarmWind1",
+            "label": "enableAlarmWind1",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "enableAlarmWind2",
+            "label": "enableAlarmWind2",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "enableAlarmRain",
+            "label": "enableAlarmRain",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "enableAlarmFrost",
+            "label": "enableAlarmFrost",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          },
+          {
+            "attr": "enableAlarmFire",
+            "label": "enableAlarmFire",
+            "type": "checkbox",
+            "size": 1,
+            "newLine": false
+          }
+        ]
+      }
+    ]
+  },
+  "newShutter": {
+    "enabled": true,
+    "shutterName": "X",
+    "name": "",
+    "triggerID": "",
+    "triggerState": "none",
+    "triggerStateTilted": "none",
+    "typeUp": "sunrise",
+    "typeDown": "sunset",
+    "heightUp": "100",
+    "heightDown": "0",
+    "triggerDrive": "100",
+    "triggerDriveTildet": "50",
+    "triggerChange": "off",
+    "elevation": "8",
+    "type": "in- & outside temperature and direction",
+    "heightDownSun": "30",
+    "direction": "120",
+    "directionRange": "50",
+    "tempInside": "23",
+    "tempSensor": "",
+    "outsideTempSensor": "",
+    "tempOutside": "23",
+    "lightSensor": "",
+    "valueLight": "15",
+    "autoDrive": "off",
+    "hysteresisOutside": "5",
+    "hysteresisInside": "5",
+    "hysteresisLight": "5",
+    "XmasLevel": "0",
+    "betweenPositionLevel": "50",
+    "trigDelyUp": "0",
+    "trigDelyDown": "0",
+    "sunProtectEndDely": "0",
+    "tempHeatProtection": "30",
+    "LateDown": true,
+    "inSummerNotDown": false,
+    "KeepSunProtect": true,
+    "heatProtection": false,
+    "driveAfterClose": true,
+    "useXmasLevel": true,
+    "betweenPosition": false,
+    "useOpenWindowLevel": false,
+    "enableAlarmWind1": false,
+    "enableAlarmWind2": false,
+    "enableAlarmRain": false,
+    "enableAlarmFrost": false,
+    "enableAlarmFire": false,
+    "ignoreTriggerAutoState": false,
+    "lightValueDown": "400",
+    "lightValueUp": "500"
+  },
+  "tabTexts": [
+    "All shutters",
+    "Automatic children's area",
+    "Automatic closing",
+    "Automatic living area",
+    "Automatic mode",
+    "Automatic mode for all shutters",
+    "Automatic opening",
+    "Automatic sleeping area",
+    "Automatic sun protection",
+    "Children Area",
+    "Close",
+    "Close all shutters",
+    "Close all shutters in children's area",
+    "Close all shutters in sleeping area",
+    "Close all shutters in the living area",
+    "Control and information",
+    "Control and monitoring of Shuttercontrol",
+    "Control unit settings",
+    "current Azimut",
+    "current Elevation",
+    "down Time Children Area",
+    "down Time Living Area",
+    "down Time Sleep Area",
+    "End GoldenHour",
+    "Error",
+    "Holiday",
+    "Information and journey times",
+    "Instance is not running",
+    "Instance is running",
+    "Living Area",
+    "More",
+    "Move children's area into the sun protection",
+    "Move Living area into the sun protection",
+    "Move shutters into the sun protection",
+    "Move Sleep area into the sun protection",
+    "Name",
+    "No shutters configured",
+    "Open",
+    "Open adapter configuration",
+    "Open all shutters",
+    "Open all shutters in children's area",
+    "Open all shutters in sleeping area",
+    "Open all shutters in the living area",
+    "Schoolfree",
+    "Show adapter documentation",
+    "Shutter control",
+    "Shutter level",
+    "Shutter Mode",
+    "Shutter mode control",
+    "Sleep Area",
+    "Start GoldenHour",
+    "status_down",
+    "status_fire",
+    "status_frost",
+    "status_Manu_Mode",
+    "status_manu_sunProtect",
+    "status_middle",
+    "status_none",
+    "status_OpenInSunProtect",
+    "status_rain",
+    "status_sunProtect",
+    "status_triggered",
+    "status_up",
+    "status_wind1",
+    "status_wind2",
+    "status_Xmas",
+    "Sun protection",
+    "Sunrise Time",
+    "Sunset Time",
+    "Up Time Children Area",
+    "Up Time Living Area",
+    "Up Time Sleep Area"
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configura ShutterControl",
+        "description": "ShutterControl muove le tapparelle in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nTapparelle, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **ShutterControl**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
+        "data": {
+          "publicHolInstance": "Giorni festivi",
+          "publicHolInvert": "L'entità è un sensore di giorno lavorativo"
+        },
+        "data_description": {
+          "publicHolInstance": "Un calendario con i giorni festivi o un sensore binario acceso nei giorni festivi. In questi giorni valgono gli orari del fine settimana.",
+          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Workday (acceso = giorno lavorativo)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl è già configurato",
+      "single_instance_allowed": "ShutterControl è già configurato. È possibile una sola istanza."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Impostazioni generali di ShutterControl",
+        "description": "Qui si modificano solo alcune impostazioni generali. Tapparelle, orari, protezione solare, allarmi e tutte le altre impostazioni si trovano nella barra laterale, in **ShutterControl**.",
+        "data": {
+          "publicHolInstance": "Giorni festivi",
+          "publicHolInvert": "L'entità è un sensore di giorno lavorativo",
+          "latitude": "Latitudine",
+          "longitude": "Longitudine",
+          "satIsWeek": "Il sabato è un giorno lavorativo",
+          "blockManuMode": "Mantieni la modalità automatica dopo un movimento manuale verso una posizione configurata",
+          "currentShutterState": "Controlla la posizione dopo un movimento",
+          "currentShutterStateTime": "Tempo di attesa prima del controllo della posizione",
+          "shutterStateRound": "Arrotonda le posizioni a"
+        },
+        "data_description": {
+          "publicHolInstance": "Un calendario con i giorni festivi o un sensore binario acceso nei giorni festivi",
+          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Workday (acceso = giorno lavorativo)",
+          "latitude": "Lasciare vuoto per usare la posizione di Home Assistant",
+          "longitude": "Lasciare vuoto per usare la posizione di Home Assistant",
+          "currentShutterStateTime": "Deve essere maggiore del tempo che la tapparella più lenta impiega per una corsa completa",
+          "shutterStateRound": "Compensa le tapparelle che non si fermano esattamente nella posizione richiesta"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Periodo natalizio attivo"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Chiudi tutte le tapparelle"
+      },
+      "open_all": {
+        "name": "Apri tutte le tapparelle"
+      },
+      "close_living": {
+        "name": "Chiudi le tapparelle della zona giorno"
+      },
+      "open_living": {
+        "name": "Apri le tapparelle della zona giorno"
+      },
+      "close_sleep": {
+        "name": "Chiudi le tapparelle della zona notte"
+      },
+      "open_sleep": {
+        "name": "Apri le tapparelle della zona notte"
+      },
+      "close_children": {
+        "name": "Chiudi le tapparelle della zona bambini"
+      },
+      "open_children": {
+        "name": "Apri le tapparelle della zona bambini"
+      },
+      "sun_protect": {
+        "name": "Protezione solare per tutte le tapparelle"
+      },
+      "sun_protect_sleep": {
+        "name": "Protezione solare zona notte"
+      },
+      "sun_protect_living": {
+        "name": "Protezione solare zona giorno"
+      },
+      "sun_protect_children": {
+        "name": "Protezione solare zona bambini"
+      },
+      "auto_all": {
+        "name": "Imposta tutte le tapparelle in automatico"
+      },
+      "open_area": {
+        "name": "Apri le tapparelle {area}"
+      },
+      "close_area": {
+        "name": "Chiudi le tapparelle {area}"
+      },
+      "sun_protect_area": {
+        "name": "Protezione solare {area}"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Ultima azione automatica"
+      },
+      "auto_level": {
+        "name": "Posizione attuale"
+      },
+      "up_time_sleep": {
+        "name": "Orario di salita zona notte"
+      },
+      "up_time_children": {
+        "name": "Orario di salita zona bambini"
+      },
+      "up_time_living": {
+        "name": "Orario di salita zona giorno"
+      },
+      "down_time_sleep": {
+        "name": "Orario di discesa zona notte"
+      },
+      "down_time_children": {
+        "name": "Orario di discesa zona bambini"
+      },
+      "down_time_living": {
+        "name": "Orario di discesa zona giorno"
+      },
+      "sunrise": {
+        "name": "Alba"
+      },
+      "sunset": {
+        "name": "Tramonto"
+      },
+      "golden_hour": {
+        "name": "Ora d'oro"
+      },
+      "golden_hour_end": {
+        "name": "Fine dell'ora d'oro"
+      },
+      "elevation": {
+        "name": "Elevazione solare attuale"
+      },
+      "azimut": {
+        "name": "Azimut solare attuale"
+      },
+      "up_time_area": {
+        "name": "Orario di salita {area}"
+      },
+      "down_time_area": {
+        "name": "Orario di discesa {area}"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Salita automatica"
+      },
+      "auto_down": {
+        "name": "Discesa automatica"
+      },
+      "auto_sun": {
+        "name": "Protezione solare automatica"
+      },
+      "holiday": {
+        "name": "Festivo / vacanza"
+      },
+      "schoolfree": {
+        "name": "Vacanze scolastiche"
+      },
+      "xmas": {
+        "name": "Modalità Natale"
+      },
+      "auto_living": {
+        "name": "Modalità automatica zona giorno"
+      },
+      "auto_sleep": {
+        "name": "Modalità automatica zona notte"
+      },
+      "auto_children": {
+        "name": "Modalità automatica zona bambini"
+      },
+      "auto_area": {
+        "name": "Modalità automatica {area}"
+      }
+    }
+  }
+}

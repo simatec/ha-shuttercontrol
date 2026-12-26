@@ -1,0 +1,723 @@
+"""Host of the core in Home Assistant: does what the js-controller and node-schedule do for the original."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import deque
+from collections.abc import Awaitable, Callable, Coroutine
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+import inspect
+import logging
+from typing import Any
+
+from homeassistant.components.cover import CoverState
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State as HassState, callback, valid_entity_id
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+    async_track_state_report_event,
+    async_track_time_change,
+)
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import CONF_EVENTS, DOMAIN, SIGNAL_RUNTIME, SIGNAL_STATE, STORAGE_VERSION
+from .core.host import Host
+from .core.js import is_finite, strict_eq
+from .core.types import State
+from .foreign import DriveCommand, convert_text, drive_command, is_cover, is_moving, state_value
+from .holidays import HolidayProvider
+from .scheduler import CronTime
+from .settings import runtime_config, strip_runtime_fields
+from .states import default_states, is_deleted_area_state
+
+_LOGGER = logging.getLogger(__package__)
+
+# A cover that is still "opening"/"closing" after this time, or that still reports the old position after a
+# command, is not waited for any longer (seconds).
+MOVING_TIMEOUT = 180
+# Covers often report their final position shortly after they stopped (seconds) ...
+STOP_SETTLE = 5
+# ... and some report positions while driving without the state "opening"/"closing" (seconds).
+REPORT_SETTLE = 10
+
+# Delay of the store after a change (seconds). Sensor values are only needed after a restart.
+SAVE_DELAY_OWN = 10
+SAVE_DELAY_FOREIGN = 300
+
+FROM_HASS = "system.adapter.homeassistant.0"
+FROM_USER = "system.adapter.admin.0"
+
+
+@dataclass(slots=True)
+class _Job:
+    """A scheduled job."""
+
+    name: str
+    cron: CronTime
+    callback: Callable[[], Awaitable[None] | None]
+    unsub: CALLBACK_TYPE | None = None
+
+
+@dataclass(slots=True)
+class _Drive:
+    """A drive of a shutter that is not finished yet."""
+
+    # level before the command and the requested level; both None for a drive that was started elsewhere
+    previous: Any = None
+    target: Any = None
+    commanded: bool = False
+    # the cover was seen driving
+    moved: bool = False
+    # the cover did not finish in time: every report is taken over until it stops
+    timed_out: bool = False
+    deadline: float = 0
+    # position that is held back until the timer ends
+    held: Any = None
+    timer: asyncio.TimerHandle | None = field(default=None, repr=False)
+
+    def cancel_timer(self) -> None:
+        """Stop the running timer."""
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+
+
+# previous level of a drive that was continued after a restart, until the entity reports for the first time
+_UNKNOWN = object()
+
+
+def _same(left: Any, right: Any) -> bool:
+    return left is right or strict_eq(left, right)
+
+
+def _state_to_dict(state: State) -> dict[str, Any]:
+    return {"val": state.val, "ack": state.ack, "ts": state.ts, "lc": state.lc, "from": state.from_}
+
+
+def _state_from_dict(data: dict[str, Any]) -> State:
+    return State(data.get("val"), bool(data.get("ack")), data.get("ts", 0), data.get("lc", 0), data.get("from", ""))
+
+
+class HassHost(Host):
+    """Runtime of one config entry."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        """Initialize the host with a private copy of the configuration."""
+        self.hass = hass
+        self.entry = entry
+        self.log = _LOGGER
+        self.config = runtime_config(entry.options)
+        self.adapter: Any = None
+        self.running = False
+
+        self.states: dict[str, State] = {}
+        self.objects: dict[str, dict[str, Any]] = {}
+        self._foreign: dict[str, State] = {}
+        # level that a cover without positions reports -> level that was requested
+        self._aliases: dict[str, dict[str, Any]] = {}
+        self._drives: dict[str, _Drive] = {}
+
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
+        self._save_handle: asyncio.TimerHandle | None = None
+
+        self._subscribed: set[str] = set()
+        self._subscribed_prefixes: set[str] = set()
+        self._tracked: dict[str, CALLBACK_TYPE] = {}
+        self._unsubs: list[CALLBACK_TYPE] = []
+
+        self._queue: deque[tuple[str, State]] = deque()
+        self._drain_scheduled = False
+        self._timers: set[asyncio.TimerHandle] = set()
+        self._jobs: dict[str, _Job] = {}
+        self._tasks: set[asyncio.Task[Any]] = set()
+        self._unloading = False
+        self._stopped = False
+        self._stop_lock = asyncio.Lock()
+
+        self._holidays = HolidayProvider(hass, self.config, self._write_holiday, self.log)
+
+    # ---- life cycle ---------------------------------------------------------------------------------
+
+    async def async_load(self) -> None:
+        """Restore the states of the last run."""
+        data = await self._store.async_load() or {}
+        self.states = {key: _state_from_dict(value) for key, value in data.get("states", {}).items()}
+        for state_id in [key for key in self.states if is_deleted_area_state(key, self.config)]:
+            del self.states[state_id]
+        self.objects = dict(data.get("objects", {}))
+        self._foreign = {key: _state_from_dict(value) for key, value in data.get("foreign", {}).items()}
+        self._aliases = dict(data.get("aliases", {}))
+
+        # the js-controller writes the default value into states without a value
+        now = self.now_ms()
+        for state_id, value in default_states(self.config).items():
+            if state_id not in self.states:
+                self.states[state_id] = State(value, True, now, now, self._own_from)
+        async_dispatcher_send(self.hass, SIGNAL_RUNTIME)
+
+    async def async_start(self, factory: Callable[[Host], Any]) -> None:
+        """Start the core. Home Assistant has to be running, so the entities have their values."""
+        if self._unloading:
+            return
+        self._unsubs.append(async_track_time_change(self.hass, self._refresh_holidays, minute=0, second=1))
+        if self._holidays.sources:
+            self._unsubs.append(
+                async_track_state_change_event(self.hass, self._holidays.entity_ids, self._holiday_entity_changed)
+            )
+            await self._holidays.async_refresh()
+        if self._unloading:  # unloaded while waiting for a calendar
+            return
+        self.adapter = factory(self)
+        self.running = True
+        async_dispatcher_send(self.hass, SIGNAL_RUNTIME)
+        task = self.create_task(self.adapter.on_ready(), "onReady")
+        if task is not None and not task.done():
+            await asyncio.wait([task])
+
+    async def async_stop(self) -> None:
+        """Stop the core and store everything. Used for unloading and for the stop of Home Assistant."""
+        async with self._stop_lock:
+            if self._stopped:
+                return
+            self._unloading = True
+            if self.adapter is not None:
+                try:
+                    await self.adapter.on_unload()
+                except Exception:
+                    self.log.exception("onUnload failed")
+            self._stopped = True
+            self.running = False
+
+            for name in list(self._jobs):
+                self.cancel_job(name)
+            for timer in self._timers:
+                timer.cancel()
+            self._timers.clear()
+            for drive in self._drives.values():
+                drive.cancel_timer()
+            self._drives.clear()
+            for unsub in (*self._tracked.values(), *self._unsubs):
+                unsub()
+            self._tracked.clear()
+            self._unsubs.clear()
+            self._queue.clear()
+
+            tasks = [task for task in self._tasks if task is not asyncio.current_task()]
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                await asyncio.wait(tasks, timeout=5)
+
+            if self._save_handle is not None:
+                self._save_handle.cancel()
+                self._save_handle = None
+            await self._store.async_save(self._stored_data())
+        async_dispatcher_send(self.hass, SIGNAL_RUNTIME)
+
+    # ---- persistence --------------------------------------------------------------------------------
+
+    @callback
+    def _stored_data(self) -> dict[str, Any]:
+        return {
+            "states": {key: _state_to_dict(state) for key, state in self.states.items()},
+            "objects": dict(self.objects),
+            "foreign": {key: _state_to_dict(state) for key, state in self._foreign.items()},
+            "aliases": dict(self._aliases),
+        }
+
+    @callback
+    def _schedule_save(self, delay: float) -> None:
+        """Store the data after the delay at the latest; further changes do not postpone it."""
+        if self._stopped:
+            return
+        when = self.hass.loop.time() + delay
+        if self._save_handle is not None:
+            if self._save_handle.when() <= when:
+                return
+            self._save_handle.cancel()
+        self._save_handle = self.hass.loop.call_at(when, self._save_now)
+
+    @callback
+    def _save_now(self) -> None:
+        self._save_handle = None
+        self._store.async_delay_save(self._stored_data, 0)
+
+    # ---- time ---------------------------------------------------------------------------------------
+
+    def now(self) -> datetime:
+        """Return the current local time."""
+        return dt_util.now()
+
+    async def delay(self, ms: float) -> None:
+        """Wait. After the unload the waiting task ends here."""
+        if self._unloading:
+            raise asyncio.CancelledError
+        await asyncio.sleep(self._seconds(ms))
+
+    @staticmethod
+    def _seconds(ms: Any) -> float:
+        # setTimeout uses 1 ms for everything that is no valid time
+        return max(float(ms), 1) / 1000 if is_finite(ms) else 0.001
+
+    def set_timeout(self, callback: Callable[[], Any], ms: float) -> asyncio.TimerHandle | None:
+        """Call a function later."""
+        if self._unloading:
+            return None
+
+        def run() -> None:
+            self._timers.discard(handle)
+            self._run_callback(callback, "timeout")
+
+        handle = self.hass.loop.call_later(self._seconds(ms), run)
+        self._timers.add(handle)
+        return handle
+
+    def clear_timeout(self, handle: asyncio.TimerHandle | None) -> None:
+        """Cancel a function call."""
+        if handle is not None:
+            handle.cancel()
+            self._timers.discard(handle)
+
+    def _run_callback(self, function: Callable[[], Any], name: str) -> None:
+        """Run a callback, which may be a coroutine function. Errors must not reach the event loop."""
+        try:
+            result = function()
+        except Exception:
+            self.log.exception("%s failed", name)
+            return
+        if inspect.iscoroutine(result):
+            self.create_task(result, name)
+
+    # ---- node-schedule ------------------------------------------------------------------------------
+
+    def schedule_job(self, name: str, cron: str, callback: Callable[[], Awaitable[None] | None]) -> bool:
+        """Schedule a job in local time."""
+        if self._unloading or name in self._jobs:
+            return False
+        time = CronTime.parse(cron)
+        if time is None:
+            self.log.debug("job %s: invalid time '%s'", name, cron)
+            return False
+        self._jobs[name] = job = _Job(name, time, callback)
+        self._arm_job(job, self.now())
+        return True
+
+    def cancel_job(self, name: str) -> None:
+        """Remove a job."""
+        job = self._jobs.pop(name, None)
+        if job is not None and job.unsub is not None:
+            job.unsub()
+            job.unsub = None
+
+    @callback
+    def _arm_job(self, job: _Job, after: datetime) -> None:
+        planned = job.cron.next_after(after)
+
+        @callback
+        def fire(_now: datetime) -> None:
+            job.unsub = None
+            # the next execution is planned before the callback, it may cancel or replace the job
+            self._arm_job(job, max(planned, self.now()))
+            self._run_callback(job.callback, job.name)
+
+        job.unsub = async_track_point_in_utc_time(self.hass, fire, planned)
+
+    def next_run(self, name: str) -> datetime | None:
+        """Next execution of a job (for diagnostics and tests)."""
+        job = self._jobs.get(name)
+        return None if job is None else job.cron.next_after(self.now())
+
+    # ---- tasks --------------------------------------------------------------------------------------
+
+    def create_task(self, coro: Coroutine[Any, Any, Any], name: str) -> asyncio.Task[Any] | None:
+        """Start a background task, it runs immediately until it has to wait."""
+        if self._stopped:
+            coro.close()
+            return None
+
+        async def guard() -> None:
+            try:
+                await coro
+            except Exception as err:  # noqa: BLE001 - as runTask() of the original
+                self.log.error("%s failed: %s", name, err, exc_info=err)
+
+        task = self.hass.async_create_background_task(guard(), f"{DOMAIN} {name}", eager_start=True)
+        if not task.done():
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+        return task
+
+    # ---- own states ---------------------------------------------------------------------------------
+
+    @property
+    def _own_from(self) -> str:
+        return f"system.adapter.{self.namespace}"
+
+    async def get_state(self, state_id: str) -> State | None:
+        """Read an own state."""
+        return self.states.get(state_id)
+
+    async def set_state(self, state_id: str, val: Any, ack: bool = False) -> None:
+        """Write an own state."""
+        self._write_own(state_id, val, ack, self._own_from)
+
+    @callback
+    def async_user_command(self, state_id: str, val: Any) -> None:
+        """Write an own state as command of the user (entity, sidebar panel)."""
+        self._write_own(state_id, val, False, FROM_USER)
+
+    @callback
+    def _write_own(self, state_id: str, val: Any, ack: bool, from_: str) -> None:
+        old = self.states.get(state_id)
+        now = self.now_ms()
+        changed = old is None or not _same(old.val, val)
+        state = State(val, ack, now, now if changed else old.lc, from_)
+        self.states[state_id] = state
+        if changed or old.ack != ack:
+            self._schedule_save(SAVE_DELAY_OWN)
+        async_dispatcher_send(self.hass, SIGNAL_STATE, state_id, state)
+        self._emit(f"{self.namespace}.{state_id}", state)
+
+    def _relative(self, state_id: str) -> str | None:
+        """Relative id of an own state, None for a foreign state."""
+        prefix = f"{self.namespace}."
+        return state_id[len(prefix) :] if state_id.startswith(prefix) else None
+
+    # ---- foreign states -----------------------------------------------------------------------------
+
+    async def get_foreign_state(self, state_id: str) -> State | None:
+        """Read the cached state of an entity, or an own state by its full id."""
+        if not state_id:
+            return None
+        if (relative := self._relative(state_id)) is not None:
+            return self.states.get(relative)
+        self._track(state_id)
+        return self._foreign.get(state_id)
+
+    async def set_foreign_state(self, state_id: str, val: Any, ack: bool = False) -> None:
+        """Drive a shutter, or write an own state by its full id."""
+        if not state_id:
+            self.log.warning("no entity is configured - '%s' cannot be written", val)
+            return
+        if (relative := self._relative(state_id)) is not None:
+            self._write_own(relative, val, ack, self._own_from)
+            return
+        self._command(state_id, val, ack, self._own_from)
+
+    @callback
+    def async_user_drive(self, entity_id: str, level: float) -> None:
+        """Drive a shutter as the user does it in the overview, the core sees a manual drive."""
+        self._command(entity_id, level, False, FROM_USER)
+
+    @callback
+    def _command(self, entity_id: str, val: Any, ack: bool, from_: str) -> None:
+        if isinstance(val, str):
+            val = convert_text(val)
+        self._track(entity_id)
+        old = self._foreign.get(entity_id)
+        if ack:
+            self._write_foreign(entity_id, val, True, from_)
+            return
+        command = drive_command(entity_id, val, self.hass.states.get(entity_id), self.log)
+
+        # the requested level is the state at once, as with every command in ioBroker
+        self._aliases.pop(entity_id, None)
+        if command is not None:
+            if command.reported is not None:
+                self._aliases[entity_id] = {"reported": command.reported, "val": val}
+            if (drive := self._drives.pop(entity_id, None)) is not None:
+                drive.cancel_timer()
+            self._drives[entity_id] = _Drive(
+                previous=None if old is None else old.val,
+                target=val,
+                commanded=True,
+                deadline=self.hass.loop.time() + MOVING_TIMEOUT,
+            )
+        self._write_foreign(entity_id, val, False, from_)
+        if command is not None:
+            # not cancelled by an unload: a command that was sent must reach the device
+            self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
+
+    async def _call_service(self, entity_id: str, val: Any, command: DriveCommand) -> None:
+        try:
+            await self.hass.services.async_call(command.domain, command.service, dict(command.data), blocking=True)
+        except Exception as err:  # noqa: BLE001 - errors of any integration end up here
+            self.log.error("%s cannot be driven to %s%%: %s", entity_id, val, err or type(err).__name__)
+
+    @callback
+    def _write_foreign(self, state_id: str, val: Any, ack: bool, from_: str) -> None:
+        old = self._foreign.get(state_id)
+        now = self.now_ms()
+        if old is None or not _same(old.val, val):
+            state = State(val, ack, now, now, from_)
+            self._schedule_save(SAVE_DELAY_FOREIGN if from_ == FROM_HASS else SAVE_DELAY_OWN)
+        else:
+            # ts == lc means "changed" for the core, so a refresh in the same millisecond must differ
+            state = State(val, ack, max(now, old.lc + 1), old.lc, from_)
+        self._foreign[state_id] = state
+        self._emit(state_id, state)
+
+    # ---- reports of the entities --------------------------------------------------------------------
+
+    @callback
+    def _track(self, entity_id: str) -> None:
+        """Follow an entity and take over its current value."""
+        if entity_id in self._tracked or self._stopped or not valid_entity_id(entity_id):
+            return
+        unsub_change = async_track_state_change_event(self.hass, entity_id, self._state_changed)
+        unsub_report = async_track_state_report_event(self.hass, entity_id, self._state_reported)
+
+        @callback
+        def unsub() -> None:
+            unsub_change()
+            unsub_report()
+
+        self._tracked[entity_id] = unsub
+
+        cached = self._foreign.get(entity_id)
+        age = 0 if cached is None else (self.now_ms() - cached.ts) / 1000
+        pending = cached is not None and not cached.ack
+        if pending and 0 <= age < MOVING_TIMEOUT:
+            # restarted between a command and the end of the drive: go on waiting for the requested level
+            self._drives[entity_id] = _Drive(
+                previous=_UNKNOWN,
+                target=cached.val,
+                commanded=True,
+                deadline=self.hass.loop.time() + MOVING_TIMEOUT - age,
+            )
+
+        state = self.hass.states.get(entity_id)
+        if state is None or (value := state_value(state)) is None:
+            return
+        if entity_id not in self._foreign:
+            # first contact: the time of the last change is known, but there is no change to be reported
+            # (the position of a cover is an attribute, last_changed only follows open/closed)
+            changed = state.last_updated if is_cover(entity_id) else state.last_changed
+            self._foreign[entity_id] = State(
+                value,
+                True,
+                int(state.last_reported.timestamp() * 1000),
+                int(changed.timestamp() * 1000),
+                FROM_HASS,
+            )
+            self._schedule_save(SAVE_DELAY_FOREIGN)
+        elif pending or is_moving(state) or not _same(cached.val, self._unalias(entity_id, value)):
+            # changed while the integration was not running, or the result of a drive is still open
+            self._report(state)
+
+    @callback
+    def _state_changed(self, event: Event[Any]) -> None:
+        self._report(event.data["new_state"])
+
+    @callback
+    def _state_reported(self, event: Event[Any]) -> None:
+        self._report(event.data["new_state"])
+
+    def _unalias(self, entity_id: str, value: Any) -> Any:
+        alias = self._aliases.get(entity_id)
+        return alias["val"] if alias is not None and _same(alias["reported"], value) else value
+
+    @callback
+    def _report(self, state: HassState | None) -> None:
+        """Handle a state of an entity. An entity without a value keeps the last one."""
+        if state is None or (value := state_value(state)) is None:
+            return
+        entity_id = state.entity_id
+        drive = self._drives.get(entity_id)
+
+        if is_moving(state):
+            self._report_moving(state, value, drive)
+            return
+        if drive is None:
+            self._accept(entity_id, value)
+            return
+
+        if not drive.commanded or drive.timed_out:
+            self._finish_drive(entity_id, value)
+            return
+        value = self._unalias(entity_id, value)
+        if drive.previous is _UNKNOWN:
+            drive.previous = value
+        if _same(value, drive.target):
+            self._finish_drive(entity_id, value)
+        elif not drive.moved and self.hass.loop.time() >= drive.deadline:
+            self._finish_drive(entity_id, value)
+        elif drive.timer is None or drive.held is None or not _same(drive.held, value):
+            drive.held = value
+            if drive.moved:
+                # stopped, but the final position may follow
+                seconds: float = STOP_SETTLE
+            elif _same(value, drive.previous):
+                # the command did not reach the motor yet
+                seconds = drive.deadline - self.hass.loop.time()
+            else:
+                seconds = REPORT_SETTLE
+            self._start_timer(entity_id, drive, seconds)
+
+    @callback
+    def _report_moving(self, state: HassState, value: Any, drive: _Drive | None) -> None:
+        """Hold back the positions of a driving cover until it stops."""
+        entity_id = state.entity_id
+        now = self.hass.loop.time()
+        if drive is not None and drive.timed_out:
+            self._accept(entity_id, value)
+            return
+        if drive is None or (not drive.moved and now >= drive.deadline):
+            # not caused by a command, or by one that is long gone
+            if drive is not None:
+                drive.cancel_timer()
+            drive = self._drives[entity_id] = _Drive(deadline=now + MOVING_TIMEOUT)
+        drive.held = None
+        if not drive.moved:
+            if drive.commanded:
+                alias = self._aliases.get(entity_id)
+                goal = drive.target if alias is None else alias["reported"]
+                # still driving in the other direction: this stop is not the end of the requested drive
+                drive.moved = value <= goal if state.state == CoverState.OPENING else value >= goal
+            else:
+                drive.moved = True
+            if drive.moved:
+                drive.deadline = now + MOVING_TIMEOUT
+        self._start_timer(entity_id, drive, max(drive.deadline - now, 0))
+
+    @callback
+    def _start_timer(self, entity_id: str, drive: _Drive, seconds: float) -> None:
+        drive.cancel_timer()
+        drive.timer = self.hass.loop.call_later(seconds, self._drive_timeout, entity_id, drive)
+
+    @callback
+    def _drive_timeout(self, entity_id: str, drive: _Drive) -> None:
+        """Take over what the entity reports now."""
+        drive.timer = None
+        if self._drives.get(entity_id) is not drive:
+            return
+        state = self.hass.states.get(entity_id)
+        value = state_value(state)
+        if state is not None and is_moving(state):
+            self.log.debug("%s is still %s after %s s", entity_id, state.state, MOVING_TIMEOUT)
+            drive.timed_out = True
+        else:
+            del self._drives[entity_id]
+        if value is not None:
+            self._accept(entity_id, value)
+
+    @callback
+    def _finish_drive(self, entity_id: str, value: Any) -> None:
+        if (drive := self._drives.pop(entity_id, None)) is not None:
+            drive.cancel_timer()
+        self._accept(entity_id, value)
+
+    @callback
+    def _accept(self, entity_id: str, value: Any) -> None:
+        value = self._unalias(entity_id, value)
+        alias = self._aliases.get(entity_id)
+        if alias is not None and not _same(alias["val"], value):
+            del self._aliases[entity_id]
+        self._write_foreign(entity_id, value, True, FROM_HASS)
+
+    # ---- holidays -----------------------------------------------------------------------------------
+
+    @callback
+    def _write_holiday(self, state_id: str, value: bool) -> None:
+        old = self._foreign.get(state_id)
+        if not self._stopped and (old is None or old.val is not value):
+            self._write_foreign(state_id, value, True, FROM_HASS)
+
+    @callback
+    def _refresh_holidays(self, _now: datetime | None = None) -> None:
+        if self._holidays.sources and not self._unloading:
+            self.create_task(self._holidays.async_refresh(), "refresh of the holidays")
+
+    @callback
+    def _holiday_entity_changed(self, _event: Event[Any]) -> None:
+        self._refresh_holidays()
+
+    # ---- events -------------------------------------------------------------------------------------
+
+    def subscribe_states(self, pattern: str) -> None:
+        """Subscribe to own states."""
+        self.subscribe_foreign_states(f"{self.namespace}.{pattern}")
+
+    def subscribe_foreign_states(self, pattern: str) -> None:
+        """Subscribe to foreign states."""
+        if not pattern:
+            return
+        if pattern.endswith("*"):
+            self._subscribed_prefixes.add(pattern[:-1])
+            return
+        self._subscribed.add(pattern)
+        if self._relative(pattern) is None:
+            self._track(pattern)
+
+    def _is_subscribed(self, state_id: str) -> bool:
+        return state_id in self._subscribed or any(state_id.startswith(prefix) for prefix in self._subscribed_prefixes)
+
+    @callback
+    def _emit(self, state_id: str, state: State) -> None:
+        """Deliver an event, but never within the call that caused it."""
+        if self.adapter is None or self._unloading or not self._is_subscribed(state_id):
+            return
+        self._queue.append((state_id, replace(state)))
+        if not self._drain_scheduled:
+            self._drain_scheduled = True
+            self.hass.loop.call_soon(self._drain)
+
+    @callback
+    def _drain(self) -> None:
+        self._drain_scheduled = False
+        # only the events of this round, the others follow with the next one
+        for _ in range(len(self._queue)):
+            if self._unloading or not self._queue:
+                return
+            state_id, state = self._queue.popleft()
+            self.create_task(self.adapter.on_state_change(state_id, state), "onStateChange")
+        if self._queue and not self._drain_scheduled:
+            self._drain_scheduled = True
+            self.hass.loop.call_soon(self._drain)
+
+    # ---- objects / configuration --------------------------------------------------------------------
+
+    async def create_state_object(self, state_id: str, common: dict[str, Any]) -> None:
+        """Create an own state unless it exists."""
+        if state_id not in self.objects:
+            self.objects[state_id] = dict(common)
+            self._schedule_save(SAVE_DELAY_OWN)
+
+    async def get_state_objects(self, pattern: str) -> list[str]:
+        """Return the ids of the own states."""
+        if pattern.endswith("*"):
+            return [state_id for state_id in self.objects if state_id.startswith(pattern[:-1])]
+        return [pattern] if pattern in self.objects else []
+
+    def del_object(self, state_id: str) -> None:
+        """Delete an own state."""
+        state_id = self._relative(state_id) or state_id
+        self.objects.pop(state_id, None)
+        self.states.pop(state_id, None)
+        self._schedule_save(SAVE_DELAY_OWN)
+        async_dispatcher_send(self.hass, SIGNAL_STATE, state_id, None)
+
+    async def update_config(self, changes: dict[str, Any]) -> None:
+        """Store changed settings. The running core already uses them, so there is no reload."""
+        changes = dict(changes)
+        if changes.get(CONF_EVENTS) is not None:
+            changes[CONF_EVENTS] = [strip_runtime_fields(row) for row in changes[CONF_EVENTS]]
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, **changes})
+
+    async def get_system_coordinates(self) -> tuple[Any, Any] | None:
+        """Return the location of Home Assistant."""
+        return self.hass.config.latitude, self.hass.config.longitude
+
+
+def storage_key(entry_id: str) -> str:
+    """Name of the store of a config entry."""
+    return f"{DOMAIN}.{entry_id}"
+
+
+async def async_remove_store(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete the stored states of a config entry."""
+    await Store(hass, STORAGE_VERSION, storage_key(entry_id)).async_remove()

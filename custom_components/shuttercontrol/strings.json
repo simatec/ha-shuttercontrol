@@ -1,0 +1,188 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up ShutterControl",
+        "description": "ShutterControl moves your shutters by time, sun position, temperature, brightness, window contacts and alarms.\n\nShutters, times and all other settings are configured afterwards in the sidebar under **ShutterControl**. The fields below are optional and can be changed later.",
+        "data": {
+          "publicHolInstance": "Public holidays",
+          "publicHolInvert": "The entity is a workday sensor"
+        },
+        "data_description": {
+          "publicHolInstance": "A calendar with public holidays or a binary sensor that is on on public holidays. On these days the weekend times are used.",
+          "publicHolInvert": "Turn this on for the binary sensor of the Workday integration (on = working day)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl is already configured",
+      "single_instance_allowed": "ShutterControl is already configured. Only one instance is possible."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ShutterControl general settings",
+        "description": "Only a few general settings are changed here. Shutters, times, sun protection, alarms and all other settings are found in the sidebar under **ShutterControl**.",
+        "data": {
+          "publicHolInstance": "Public holidays",
+          "publicHolInvert": "The entity is a workday sensor",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "satIsWeek": "Saturday is a working day",
+          "blockManuMode": "Keep the automatic mode after manual drives to a configured position",
+          "currentShutterState": "Check the position after a drive",
+          "currentShutterStateTime": "Waiting time before the position check",
+          "shutterStateRound": "Round positions to"
+        },
+        "data_description": {
+          "publicHolInstance": "A calendar with public holidays or a binary sensor that is on on public holidays",
+          "publicHolInvert": "Turn this on for the binary sensor of the Workday integration (on = working day)",
+          "latitude": "Leave empty to use the location of Home Assistant",
+          "longitude": "Leave empty to use the location of Home Assistant",
+          "currentShutterStateTime": "Has to be longer than the slowest shutter takes for a complete drive",
+          "shutterStateRound": "Compensates for shutters that do not stop exactly at the requested position"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Christmas period active"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Close all shutters"
+      },
+      "open_all": {
+        "name": "Open all shutters"
+      },
+      "close_living": {
+        "name": "Close shutters of the living area"
+      },
+      "open_living": {
+        "name": "Open shutters of the living area"
+      },
+      "close_sleep": {
+        "name": "Close shutters of the sleep area"
+      },
+      "open_sleep": {
+        "name": "Open shutters of the sleep area"
+      },
+      "close_children": {
+        "name": "Close shutters of the children area"
+      },
+      "open_children": {
+        "name": "Open shutters of the children area"
+      },
+      "sun_protect": {
+        "name": "Sun protection for all shutters"
+      },
+      "sun_protect_sleep": {
+        "name": "Sun protection sleep area"
+      },
+      "sun_protect_living": {
+        "name": "Sun protection living area"
+      },
+      "sun_protect_children": {
+        "name": "Sun protection children area"
+      },
+      "auto_all": {
+        "name": "Set all shutters to automatic mode"
+      },
+      "open_area": {
+        "name": "Open shutters {area}"
+      },
+      "close_area": {
+        "name": "Close shutters {area}"
+      },
+      "sun_protect_area": {
+        "name": "Sun protection {area}"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Last automatic action"
+      },
+      "auto_level": {
+        "name": "Current position"
+      },
+      "up_time_sleep": {
+        "name": "Up time sleep area"
+      },
+      "up_time_children": {
+        "name": "Up time children area"
+      },
+      "up_time_living": {
+        "name": "Up time living area"
+      },
+      "down_time_sleep": {
+        "name": "Down time sleep area"
+      },
+      "down_time_children": {
+        "name": "Down time children area"
+      },
+      "down_time_living": {
+        "name": "Down time living area"
+      },
+      "sunrise": {
+        "name": "Sunrise"
+      },
+      "sunset": {
+        "name": "Sunset"
+      },
+      "golden_hour": {
+        "name": "Golden hour"
+      },
+      "golden_hour_end": {
+        "name": "End of golden hour"
+      },
+      "elevation": {
+        "name": "Current sun elevation"
+      },
+      "azimut": {
+        "name": "Current sun azimuth"
+      },
+      "up_time_area": {
+        "name": "Up time {area}"
+      },
+      "down_time_area": {
+        "name": "Down time {area}"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Automatic up"
+      },
+      "auto_down": {
+        "name": "Automatic down"
+      },
+      "auto_sun": {
+        "name": "Automatic sun protection"
+      },
+      "holiday": {
+        "name": "Holiday"
+      },
+      "schoolfree": {
+        "name": "School holidays"
+      },
+      "xmas": {
+        "name": "Christmas mode"
+      },
+      "auto_living": {
+        "name": "Automatic mode living area"
+      },
+      "auto_sleep": {
+        "name": "Automatic mode sleep area"
+      },
+      "auto_children": {
+        "name": "Automatic mode children area"
+      },
+      "auto_area": {
+        "name": "Automatic mode {area}"
+      }
+    }
+  }
+}

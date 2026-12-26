@@ -1,0 +1,188 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "设置 ShutterControl",
+        "description": "ShutterControl 根据时间、太阳位置、温度、亮度、窗户传感器和警报控制卷帘。\n\n卷帘、时间和所有其他设置随后在侧边栏的 **ShutterControl** 中配置。以下字段为可选项，以后可以更改。",
+        "data": {
+          "publicHolInstance": "公共假日",
+          "publicHolInvert": "该实体是工作日传感器"
+        },
+        "data_description": {
+          "publicHolInstance": "包含公共假日的日历，或在公共假日开启的二元传感器。这些日子使用周末的时间。",
+          "publicHolInvert": "使用 Workday 集成的二元传感器时请开启（开启 = 工作日）"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl 已配置",
+      "single_instance_allowed": "ShutterControl 已配置。只能有一个实例。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ShutterControl 常规设置",
+        "description": "此处仅更改少量常规设置。卷帘、时间、遮阳、警报和所有其他设置位于侧边栏的 **ShutterControl** 中。",
+        "data": {
+          "publicHolInstance": "公共假日",
+          "publicHolInvert": "该实体是工作日传感器",
+          "latitude": "纬度",
+          "longitude": "经度",
+          "satIsWeek": "星期六是工作日",
+          "blockManuMode": "手动移动到已配置的位置后保持自动模式",
+          "currentShutterState": "移动后检查位置",
+          "currentShutterStateTime": "检查位置前的等待时间",
+          "shutterStateRound": "位置取整到"
+        },
+        "data_description": {
+          "publicHolInstance": "包含公共假日的日历，或在公共假日开启的二元传感器",
+          "publicHolInvert": "使用 Workday 集成的二元传感器时请开启（开启 = 工作日）",
+          "latitude": "留空则使用 Home Assistant 的位置",
+          "longitude": "留空则使用 Home Assistant 的位置",
+          "currentShutterStateTime": "必须长于最慢的卷帘完成一次全程移动所需的时间",
+          "shutterStateRound": "补偿未准确停在所请求位置的卷帘"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "圣诞期间已激活"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "关闭所有卷帘"
+      },
+      "open_all": {
+        "name": "打开所有卷帘"
+      },
+      "close_living": {
+        "name": "关闭客厅区域卷帘"
+      },
+      "open_living": {
+        "name": "打开客厅区域卷帘"
+      },
+      "close_sleep": {
+        "name": "关闭卧室区域卷帘"
+      },
+      "open_sleep": {
+        "name": "打开卧室区域卷帘"
+      },
+      "close_children": {
+        "name": "关闭儿童区域卷帘"
+      },
+      "open_children": {
+        "name": "打开儿童区域卷帘"
+      },
+      "sun_protect": {
+        "name": "所有卷帘遮阳"
+      },
+      "sun_protect_sleep": {
+        "name": "卧室区域遮阳"
+      },
+      "sun_protect_living": {
+        "name": "客厅区域遮阳"
+      },
+      "sun_protect_children": {
+        "name": "儿童区域遮阳"
+      },
+      "auto_all": {
+        "name": "所有卷帘设为自动模式"
+      },
+      "open_area": {
+        "name": "打开{area}卷帘"
+      },
+      "close_area": {
+        "name": "关闭{area}卷帘"
+      },
+      "sun_protect_area": {
+        "name": "{area}遮阳"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "最后一次自动操作"
+      },
+      "auto_level": {
+        "name": "当前位置"
+      },
+      "up_time_sleep": {
+        "name": "卧室区域上升时间"
+      },
+      "up_time_children": {
+        "name": "儿童区域上升时间"
+      },
+      "up_time_living": {
+        "name": "客厅区域上升时间"
+      },
+      "down_time_sleep": {
+        "name": "卧室区域下降时间"
+      },
+      "down_time_children": {
+        "name": "儿童区域下降时间"
+      },
+      "down_time_living": {
+        "name": "客厅区域下降时间"
+      },
+      "sunrise": {
+        "name": "日出"
+      },
+      "sunset": {
+        "name": "日落"
+      },
+      "golden_hour": {
+        "name": "黄金时刻"
+      },
+      "golden_hour_end": {
+        "name": "黄金时刻结束"
+      },
+      "elevation": {
+        "name": "当前太阳高度角"
+      },
+      "azimut": {
+        "name": "当前太阳方位角"
+      },
+      "up_time_area": {
+        "name": "{area}上升时间"
+      },
+      "down_time_area": {
+        "name": "{area}下降时间"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "自动上升"
+      },
+      "auto_down": {
+        "name": "自动下降"
+      },
+      "auto_sun": {
+        "name": "自动遮阳"
+      },
+      "holiday": {
+        "name": "节假日 / 假期"
+      },
+      "schoolfree": {
+        "name": "学校假期"
+      },
+      "xmas": {
+        "name": "圣诞模式"
+      },
+      "auto_living": {
+        "name": "客厅区域自动模式"
+      },
+      "auto_sleep": {
+        "name": "卧室区域自动模式"
+      },
+      "auto_children": {
+        "name": "儿童区域自动模式"
+      },
+      "auto_area": {
+        "name": "{area}自动模式"
+      }
+    }
+  }
+}

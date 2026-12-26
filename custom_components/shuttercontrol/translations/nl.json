@@ -1,0 +1,188 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ShutterControl instellen",
+        "description": "ShutterControl beweegt je rolluiken op basis van tijd, zonnestand, temperatuur, helderheid, raamcontacten en alarmen.\n\nRolluiken, tijden en alle andere instellingen configureer je daarna in de zijbalk onder **ShutterControl**. De onderstaande velden zijn optioneel en kunnen later worden gewijzigd.",
+        "data": {
+          "publicHolInstance": "Feestdagen",
+          "publicHolInvert": "De entiteit is een werkdagsensor"
+        },
+        "data_description": {
+          "publicHolInstance": "Een kalender met feestdagen of een binaire sensor die op feestdagen aan is. Op deze dagen gelden de tijden van het weekend.",
+          "publicHolInvert": "Inschakelen voor de binaire sensor van de integratie Workday (aan = werkdag)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "ShutterControl is al ingesteld",
+      "single_instance_allowed": "ShutterControl is al ingesteld. Er is maar één instantie mogelijk."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Algemene instellingen van ShutterControl",
+        "description": "Hier wijzig je alleen enkele algemene instellingen. Rolluiken, tijden, zonwering, alarmen en alle andere instellingen vind je in de zijbalk onder **ShutterControl**.",
+        "data": {
+          "publicHolInstance": "Feestdagen",
+          "publicHolInvert": "De entiteit is een werkdagsensor",
+          "latitude": "Breedtegraad",
+          "longitude": "Lengtegraad",
+          "satIsWeek": "Zaterdag is een werkdag",
+          "blockManuMode": "Automatische modus behouden na een handmatige beweging naar een geconfigureerde positie",
+          "currentShutterState": "Positie na een beweging controleren",
+          "currentShutterStateTime": "Wachttijd voor de controle van de positie",
+          "shutterStateRound": "Posities afronden op"
+        },
+        "data_description": {
+          "publicHolInstance": "Een kalender met feestdagen of een binaire sensor die op feestdagen aan is",
+          "publicHolInvert": "Inschakelen voor de binaire sensor van de integratie Workday (aan = werkdag)",
+          "latitude": "Leeg laten om de locatie van Home Assistant te gebruiken",
+          "longitude": "Leeg laten om de locatie van Home Assistant te gebruiken",
+          "currentShutterStateTime": "Moet langer zijn dan de volledige beweging van het langzaamste rolluik",
+          "shutterStateRound": "Compenseert rolluiken die niet precies op de gevraagde positie stoppen"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "xmas": {
+        "name": "Kerstperiode actief"
+      }
+    },
+    "button": {
+      "close_all": {
+        "name": "Alle rolluiken sluiten"
+      },
+      "open_all": {
+        "name": "Alle rolluiken openen"
+      },
+      "close_living": {
+        "name": "Rolluiken woongedeelte sluiten"
+      },
+      "open_living": {
+        "name": "Rolluiken woongedeelte openen"
+      },
+      "close_sleep": {
+        "name": "Rolluiken slaapgedeelte sluiten"
+      },
+      "open_sleep": {
+        "name": "Rolluiken slaapgedeelte openen"
+      },
+      "close_children": {
+        "name": "Rolluiken kindergedeelte sluiten"
+      },
+      "open_children": {
+        "name": "Rolluiken kindergedeelte openen"
+      },
+      "sun_protect": {
+        "name": "Zonwering voor alle rolluiken"
+      },
+      "sun_protect_sleep": {
+        "name": "Zonwering slaapgedeelte"
+      },
+      "sun_protect_living": {
+        "name": "Zonwering woongedeelte"
+      },
+      "sun_protect_children": {
+        "name": "Zonwering kindergedeelte"
+      },
+      "auto_all": {
+        "name": "Alle rolluiken op automatisch"
+      },
+      "open_area": {
+        "name": "Rolluiken {area} openen"
+      },
+      "close_area": {
+        "name": "Rolluiken {area} sluiten"
+      },
+      "sun_protect_area": {
+        "name": "Zonwering {area}"
+      }
+    },
+    "sensor": {
+      "auto_state": {
+        "name": "Laatste automatische actie"
+      },
+      "auto_level": {
+        "name": "Huidige positie"
+      },
+      "up_time_sleep": {
+        "name": "Tijd omhoog slaapgedeelte"
+      },
+      "up_time_children": {
+        "name": "Tijd omhoog kindergedeelte"
+      },
+      "up_time_living": {
+        "name": "Tijd omhoog woongedeelte"
+      },
+      "down_time_sleep": {
+        "name": "Tijd omlaag slaapgedeelte"
+      },
+      "down_time_children": {
+        "name": "Tijd omlaag kindergedeelte"
+      },
+      "down_time_living": {
+        "name": "Tijd omlaag woongedeelte"
+      },
+      "sunrise": {
+        "name": "Zonsopgang"
+      },
+      "sunset": {
+        "name": "Zonsondergang"
+      },
+      "golden_hour": {
+        "name": "Gouden uur"
+      },
+      "golden_hour_end": {
+        "name": "Einde gouden uur"
+      },
+      "elevation": {
+        "name": "Huidige zonnehoogte"
+      },
+      "azimut": {
+        "name": "Huidig zonneazimut"
+      },
+      "up_time_area": {
+        "name": "Tijd omhoog {area}"
+      },
+      "down_time_area": {
+        "name": "Tijd omlaag {area}"
+      }
+    },
+    "switch": {
+      "auto_up": {
+        "name": "Automatisch omhoog"
+      },
+      "auto_down": {
+        "name": "Automatisch omlaag"
+      },
+      "auto_sun": {
+        "name": "Automatische zonwering"
+      },
+      "holiday": {
+        "name": "Feestdag / vakantie"
+      },
+      "schoolfree": {
+        "name": "Schoolvakantie"
+      },
+      "xmas": {
+        "name": "Kerstmodus"
+      },
+      "auto_living": {
+        "name": "Automatische modus woongedeelte"
+      },
+      "auto_sleep": {
+        "name": "Automatische modus slaapgedeelte"
+      },
+      "auto_children": {
+        "name": "Automatische modus kindergedeelte"
+      },
+      "auto_area": {
+        "name": "Automatische modus {area}"
+      }
+    }
+  }
+}
