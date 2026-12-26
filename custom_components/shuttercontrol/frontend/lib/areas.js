@@ -212,9 +212,15 @@ export function checkAreaName(config, area) {
     return same ? 'The name is used more than once' : null;
 }
 
-/** Creates an own area. The id is never reused, as long as the old area is still saved. */
+/**
+ * Creates an own area. The id of a deleted area is never used again (`lastArea` is kept by the backend),
+ * otherwise Home Assistant would restore the entities of the deleted area for the new one.
+ */
 export function createArea(t, draft, saved) {
-    const numbers = [draft, saved].flatMap(config => (config?.areas || []).map(area => Number(area.id.slice(4))));
+    const numbers = [draft, saved].flatMap(config => [
+        Number(config?.lastArea) || 0,
+        ...(config?.areas || []).map(area => Number(area.id.slice(4))),
+    ]);
     const id = `area${Math.max(0, ...numbers) + 1}`;
     const used = getAreas(draft).map(area => areaText(t, draft, area, 'name').toLowerCase());
     let name = defaultAreaName(t, id);
@@ -269,6 +275,9 @@ export function cleanAreas(list, ignored) {
             } else if (key !== 'id' && key !== 'name') {
                 ignored?.add(`areas.${key}`);
             }
+        }
+        if (!['Time', 'SunriseSunset', 'GoldenHour'].includes(area.automatic)) {
+            area.automatic = NEW_AREA.automatic;
         }
         result.push(area);
     }

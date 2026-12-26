@@ -35,6 +35,7 @@ SHUTTER_SENSORS: Final = ("autoState", "autoLevel")
 # ---- configuration ----------------------------------------------------------------------------------
 CONF_EVENTS: Final = "events"
 CONF_AREAS: Final = "areas"
+CONF_LAST_AREA: Final = "lastArea"
 CONF_PUBLIC_HOLIDAYS: Final = "publicHolidays"
 CONF_PUBLIC_HOLIDAY_SOURCE: Final = "publicHolInstance"
 CONF_PUBLIC_HOLIDAY_SOURCE_TOMORROW: Final = "publicHolInstanceTomorrow"
@@ -152,6 +153,8 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "nameSleep": "",
     "nameChildren": "",
     "areas": [],
+    # highest number an own area ever had: a new area must not inherit the entities of a deleted one
+    "lastArea": 0,
 }
 
 # A new own area. The id ("area1") never changes, the name can.

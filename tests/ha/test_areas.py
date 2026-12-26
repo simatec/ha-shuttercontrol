@@ -35,7 +35,8 @@ def entities(hass: HomeAssistant, token: str) -> dict[str, tuple[str, str]]:
 
 def test_defaults() -> None:
     """Older configurations get the new keys, missing values of an area are completed."""
-    old = {key: value for key, value in DEFAULT_CONFIG.items() if key != "areas" and not key.startswith("name")}
+    new = ("nameLiving", "nameSleep", "nameChildren", "areas", "lastArea")
+    old = {key: value for key, value in DEFAULT_CONFIG.items() if key not in new}
     assert stored_config(old) == DEFAULT_CONFIG
     assert runtime_config(old) == DEFAULT_CONFIG
     assert stored_config({"areas": None})["areas"] == []
@@ -165,6 +166,24 @@ async def test_add_rename_delete(
     await save(areas=[OFFICE])
     assert hass.states.get(entities(hass, "Area1")["control.autoArea1"][0]).state == "off"
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_number_of_a_deleted_area(
+    hass: HomeAssistant, stub_core: type[StubCore], hass_ws_client: WebSocketGenerator
+) -> None:
+    """The highest number is kept, an import cannot lower it: entities of a deleted area are never inherited."""
+    entry = await setup(hass, make_entry(shutter()))
+    client = await hass_ws_client(hass)
+
+    async def save(**changes: Any) -> dict[str, Any]:
+        await client.send_json_auto_id({"type": f"{DOMAIN}/config/save", "config": changes})
+        assert (await client.receive_json())["success"]
+        await hass.async_block_till_done()
+        return dict(entry.options)
+
+    assert (await save(areas=[OFFICE, {"id": "area3", "name": "Attic"}]))["lastArea"] == 3
+    assert (await save(areas=[]))["lastArea"] == 3
+    assert (await save(areas=[OFFICE], lastArea=0))["lastArea"] == 3
 
 
 async def test_rename_base_area(hass: HomeAssistant, stub_core: type[StubCore]) -> None:

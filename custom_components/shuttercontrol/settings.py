@@ -12,6 +12,7 @@ from homeassistant.core import valid_entity_id
 from .const import (
     CONF_AREAS,
     CONF_EVENTS,
+    CONF_LAST_AREA,
     DEFAULT_AREA,
     DEFAULT_CONFIG,
     DEFAULT_SHUTTER,
@@ -134,6 +135,13 @@ def _time(value: Any) -> str | None:
     return f"{int(match[1]):02d}:{match[2]}"
 
 
+def last_area(options: Mapping[str, Any]) -> int:
+    """Highest number an own area has or had. It is never given to another area."""
+    ids = [str(area.get("id")) for area in options.get(CONF_AREAS) or []]
+    used = [int(area_id.removeprefix("area")) for area_id in ids if AREA_ID.fullmatch(area_id)]
+    return max(int(_number(options.get(CONF_LAST_AREA)) or 0), *used, 0)
+
+
 def validate_config(raw: Any) -> dict[str, Any]:
     """Check a configuration from the panel and return the version to be stored.
 
@@ -214,6 +222,7 @@ def validate_config(raw: Any) -> dict[str, Any]:
 
     if errors:
         raise InvalidConfig("; ".join(errors))
+    config[CONF_LAST_AREA] = last_area(config)
     return config
 
 
@@ -225,9 +234,9 @@ def _validate_areas(config: dict[str, Any], errors: list[str]) -> None:
         name = value.strip() if isinstance(value, str) else ""
         if len(name) > MAX_AREA_NAME:
             errors.append(f"{label}: the name is longer than {MAX_AREA_NAME} characters")
-        if name and name.casefold() in used:
+        if name and name.lower() in used:
             errors.append(f"{label}: the name '{name}' is not unique")
-        used.add(name.casefold())
+        used.add(name.lower())
         return name
 
     for token in BASE_TOKENS:

@@ -31,6 +31,7 @@ const defaults = {
     nameSleep: '',
     nameChildren: '',
     areas: [],
+    lastArea: 0,
 };
 const ownArea = (id, name, changes = {}) => ({
     id: `area${id}`,
@@ -868,6 +869,13 @@ tests['areas: add, edit, reorder and save'] = async open => {
     await page.locator('dialog .btn.danger').click();
     await action(page, 'area-add').click();
     assert.equal(await order(), 'area1,area2,area4');
+};
+
+tests['areas: the id of a deleted area is not used again'] = async open => {
+    const page = await open({ language: 'de', config: { ...makeConfig(), lastArea: 4 } });
+    await goto(page, 'time');
+    await action(page, 'area-add').click();
+    assert.equal((await draft(page)).areas[0].id, 'area5');
 };
 
 tests['areas: rename a built-in area'] = async open => {

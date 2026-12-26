@@ -14,6 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
     CONF_EVENTS,
+    CONF_LAST_AREA,
     DEFAULT_CONFIG,
     DOMAIN,
     SHUTTER_SWITCHES,
@@ -24,7 +25,7 @@ from .core.js import is_finite, is_nan, norm
 from .core.types import State
 from .hass_host import HassHost
 from .panel import async_get_version
-from .settings import InvalidConfig, stored_config, validate_config
+from .settings import InvalidConfig, last_area, stored_config, validate_config
 from .states import control_buttons, control_switches
 
 ERR_INVALID_CONFIG = "invalid_config"
@@ -90,6 +91,8 @@ async def ws_config_save(
     try:
         # settings the panel does not know are kept
         config = validate_config({**entry.options, **msg["config"]})
+        # an import may bring a lower number
+        config[CONF_LAST_AREA] = max(config[CONF_LAST_AREA], last_area(entry.options))
     except InvalidConfig as err:
         connection.send_error(msg["id"], ERR_INVALID_CONFIG, str(err))
         return

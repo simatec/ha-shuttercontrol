@@ -307,6 +307,7 @@ export const settingsFields = config =>
 
 /** Keys, which do not exist in the adapter (Home Assistant only) */
 export const EXTRA_KEYS = {
+    lastArea: 0,
     publicHolInstanceTomorrow: '',
     schoolfreeInstanceTomorrow: '',
     publicHolInvert: false,
