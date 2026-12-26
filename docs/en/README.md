@@ -273,6 +273,7 @@ An area is a group of shutters with common times. The living area, the sleeping 
 | Setting | Default | Meaning |
 |---|---|---|
 | **Name** | – | Built-in areas: empty = default name. At most 50 characters |
+| **Icon** | – | Shown next to the area on the pages **Overview** and **Areas**. Search all icons of Home Assistant, for example "sofa" or "desk" (in English), or enter the name of an icon from another icon set. The cross brings back the default icon |
 | **Type of automatic control** | Sunrise and sunset | **Fixed times**, **Sunrise and sunset** or **Golden hour** |
 | **Open at the earliest** | see below | Not with **Fixed times**. If the sun rises earlier, the area waits until this time |
 | **Open at the latest** | see below | The area opens at this time at the latest. With **Fixed times** the field is called **Open** and is the opening time |
@@ -301,7 +302,7 @@ There is one column of times for the **Working week** and one for the **Weekend*
 - **Add area** creates an own area, for example "Office". Up to 20 are possible. An own area has the same functions, buttons and entities as a built-in one
 - The three-dots menu of an own area moves it up or down or deletes it
 - If shutters use the area you delete, you select the area they belong to from now on
-- Built-in areas can be renamed, but not deleted
+- Built-in areas can be renamed and get their own icon, but not be deleted
 - If you rename an area, the ids of its entities stay the same. If you delete it, its entities are removed
 
 If several areas drive at the same time, they do this one after the other: living area, sleeping area, children's area, then the own areas in their order. Within an area the shutters with the addition **(automatic)** drive last.

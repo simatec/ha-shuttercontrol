@@ -3,6 +3,7 @@
  * help text on the left side and the input on the right side, like the settings of Home Assistant.
  */
 import { createEntityField } from './entity-field.js';
+import { createIconField } from './icon-field.js';
 import { areaText, MAX_AREA_NAME } from './areas.js';
 import { checkField, labelText, padTime } from './config-defs.js';
 import { contactKey, contactStates, describeValue, formatState, isUnavailable, wrongKind } from './ha.js';
@@ -81,6 +82,22 @@ function createControl(ctx, field, model) {
         };
         ctx.watch(picker.el, { ids: () => [toStr(value())], update: sync });
         return { el: picker.el, label, help, sync, open: picker.open };
+    }
+
+    if (field.type === 'icon') {
+        const picker = createIconField(ctx, {
+            id,
+            labelId: label.id,
+            helpId: help.id,
+            fallback: field.area.icon,
+            value: () => toStr(value()),
+            onSelect: name => model.set(field.attr, name),
+        });
+        const sync = () => {
+            update();
+            picker.sync();
+        };
+        return { el: picker.el, label, help, sync };
     }
 
     if (field.type === 'select') {

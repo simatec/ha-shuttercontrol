@@ -151,6 +151,10 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "nameLiving": "",
     "nameSleep": "",
     "nameChildren": "",
+    # icons of the base areas (empty: the default icon), only used by the panel
+    "iconLiving": "",
+    "iconSleep": "",
+    "iconChildren": "",
     "areas": [],
     # highest number an own area ever had: a new area must not inherit the entities of a deleted one
     "lastArea": 0,
@@ -160,6 +164,7 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
 DEFAULT_AREA: Final[dict[str, Any]] = {
     "id": "",
     "name": "",
+    "icon": "",
     "automatic": "SunriseSunset",
     "W_shutterUpMin": "06:00",
     "W_shutterUpMax": "06:30",
@@ -173,6 +178,7 @@ DEFAULT_AREA: Final[dict[str, Any]] = {
 }
 MAX_AREAS: Final = 20
 MAX_AREA_NAME: Final = 50
+MAX_ICON: Final = 100
 
 # Values of typeUp and typeDown besides the areas
 UP_TYPES: Final = ("off", "sunrise", "goldenhour End", "lightsensor", "manual-only")

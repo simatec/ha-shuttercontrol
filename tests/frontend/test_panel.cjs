@@ -30,12 +30,16 @@ const defaults = {
     nameLiving: '',
     nameSleep: '',
     nameChildren: '',
+    iconLiving: '',
+    iconSleep: '',
+    iconChildren: '',
     areas: [],
     lastArea: 0,
 };
 const ownArea = (id, name, changes = {}) => ({
     id: `area${id}`,
     name,
+    icon: '',
     automatic: 'SunriseSunset',
     W_shutterUpMin: '06:00',
     W_shutterUpMax: '06:30',
@@ -566,7 +570,7 @@ for (const name of ['areas', 'settings']) {
         const attrs = sections.flatMap(s => s.attrs);
         assert.equal(new Set(attrs).size, attrs.length);
         const added = name === 'areas'
-            ? ['nameLiving', 'nameSleep', 'nameChildren']
+            ? ['nameLiving', 'nameSleep', 'nameChildren', 'iconLiving', 'iconSleep', 'iconChildren']
             : ['publicHolInstanceTomorrow', 'publicHolInvert', 'schoolfreeInstanceTomorrow', '_position', '_lightsensorApply'];
         assert.deepEqual([...attrs].sort(), [...itemsOf(name).map(i => i.attr), ...added].sort());
         if (name === 'areas') {
@@ -1588,6 +1592,64 @@ tests['areas: rename a built-in area'] = async open => {
     assert.equal((await overviewAreas(page))[0], 'Wohnbereich');
 };
 
+tests['areas: own icons'] = async open => {
+    const config = makeConfig({ areas: [ownArea(1, 'Büro')], iconSleep: 'my:moon' });
+    const page = await open({ language: 'de', config });
+    const overviewIcon = id => page.locator(`[data-area="${id}"] .section-main > ha-icon`).evaluateAll(els => els.map(el => el.icon));
+    const cardIcon = id => page.locator(`[data-section="${id}"] .expansion-icon`);
+    const cardName = id => cardIcon(id).locator('ha-icon').evaluateAll(els => els.map(el => el.icon));
+    // the default icon is shown until the component of Home Assistant is available
+    assert.equal(await page.locator('[data-area="sleep"] .section-main > svg').count(), 1);
+    await page.evaluate(() => customElements.define('ha-icon', class extends HTMLElement {}));
+    assert.deepEqual(await overviewIcon('sleep'), ['my:moon']);
+    await openSettings(page, 'areas');
+    const field = attr => cell(page, attr).locator('.picker');
+    const grid = page.locator('dialog .icon-item');
+    const names = () => grid.evaluateAll(els => els.map(el => el.dataset.icon));
+    const search = page.locator('dialog input');
+    assert.equal(await field('iconLiving').innerText(), 'Standardsymbol');
+    assert.equal(await cell(page, 'iconLiving').locator('.clear').isVisible(), false);
+    // built-in area, by search with a keyword
+    await field('iconLiving').click();
+    assert.ok((await names()).includes('mdi:sofa'));
+    await search.fill('couch');
+    await page.waitForFunction(() => window.mock.panel.shadowRoot.querySelectorAll('.icon-item').length === 1);
+    assert.deepEqual(await names(), ['mdi:sofa-outline']);
+    await search.press('Enter');
+    assert.equal(await page.locator('dialog').count(), 0);
+    assert.equal(await field('iconLiving').innerText(), 'mdi:sofa-outline');
+    assert.deepEqual(await cardName('living'), ['mdi:sofa-outline']);
+    // own area, by keyboard; an exact name comes first
+    await field('area1.icon').click();
+    await search.fill('mdi:desk');
+    assert.deepEqual(await names(), ['mdi:desk', 'mdi:desk-lamp']);
+    await search.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await cardName('area1'), ['mdi:desk-lamp']);
+    // no result, icon of another set, cancel
+    await field('iconChildren').click();
+    await search.fill('xyz');
+    assert.equal(await page.locator('dialog .picker-note').innerText(), 'Keine passenden Symbole gefunden');
+    await search.press('Enter');
+    await search.fill('<b>:x');
+    assert.deepEqual(await names(), []);
+    await search.fill('my:star');
+    assert.deepEqual(await names(), ['my:star']);
+    await page.keyboard.press('Escape');
+    if (await page.locator('dialog').count()) {
+        await page.keyboard.press('Escape');
+    }
+    assert.equal((await draft(page)).iconChildren, '');
+    // back to the default
+    await cell(page, 'iconSleep').locator('.clear').click();
+    assert.equal(await cardIcon('sleep').locator('svg').count(), 1);
+    const saved = await save(page);
+    assert.deepEqual(saved, { ...config, iconSleep: '', iconLiving: 'mdi:sofa-outline', areas: [ownArea(1, 'Büro', { icon: 'mdi:desk-lamp' })] });
+    await goto(page, 'overview');
+    assert.deepEqual([await overviewIcon('living'), await overviewIcon('sleep'), await overviewIcon('area1')], [['mdi:sofa-outline'], [], ['mdi:desk-lamp']]);
+};
+
 tests['areas: overview and editor with an own area'] = async open => {
     const evil = '<img src=x onerror="window.xss=1">';
     const areas = [ownArea(7, evil), ownArea(1, 'Büro')];
@@ -1745,7 +1807,7 @@ tests['areas: export and import'] = async open => {
     assert.equal(await isDirty(page), false);
     // incomplete and invalid entries
     const areas = [
-        { id: 'area9', name: 'Neu', driveDelayUp: '7', W_shutterDown: '9:05', schoolfree: 'true', foo: 1 },
+        { id: 'area9', name: 'Neu', icon: 'desk', driveDelayUp: '7', W_shutterDown: '9:05', schoolfree: 'true', foo: 1 },
         { id: 'area9', name: 'again' },
         { id: 'x', name: 'wrong' },
         null,

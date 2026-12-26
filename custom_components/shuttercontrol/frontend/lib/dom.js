@@ -123,7 +123,7 @@ export function toStr(value) {
  * built again.
  *
  * @param {object} ctx context of the panel
- * @param {{ id: string, icon: string, title: Node, subtitle: Node, menu?: Node, content: any }} options
+ * @param {{ id: string, icon: string | Node, title: Node, subtitle: Node, menu?: Node, content: any }} options
  */
 export function expansionCard(ctx, { id, icon: iconName, title, subtitle, menu, content }) {
     const el = h(
@@ -134,7 +134,7 @@ export function expansionCard(ctx, { id, icon: iconName, title, subtitle, menu, 
             '.open': ctx.openCards.has(id),
             ontoggle: () => (el.open ? ctx.openCards.add(id) : ctx.openCards.delete(id)),
         },
-        h('summary', null, icon(iconName), h('div', { class: 'expansion-head' }, title, subtitle), menu, icon('chevron-down', 'chevron')),
+        h('summary', null, iconName instanceof Node ? iconName : icon(iconName), h('div', { class: 'expansion-head' }, title, subtitle), menu, icon('chevron-down', 'chevron')),
         h('div', { class: 'card-body' }, content),
     );
     return el;

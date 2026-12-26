@@ -5,6 +5,7 @@
  * with a path: `area1.W_shutterDown` is the value `W_shutterDown` of the entry with the id `area1` in `config.areas`.
  */
 import { toStr } from './dom.js';
+import { haIcon, isIcon } from './icon-field.js';
 
 export const MAX_AREAS = 20;
 export const MAX_AREA_NAME = 50;
@@ -32,6 +33,7 @@ const baseArea = (id, token, icon) => ({
     own: false,
     attrs: {
         name: `name${token}`,
+        icon: `icon${token}`,
         automatic: `${id}Automatic`,
         W_shutterUpMin: `W_shutterUp${token}Min`,
         W_shutterUpMax: `W_shutterUp${token}Max`,
@@ -58,9 +60,12 @@ const ownArea = id => ({
     token: id[0].toUpperCase() + id.slice(1),
     icon: 'floor-plan',
     own: true,
-    attrs: Object.fromEntries(['name', ...Object.keys(NEW_AREA)].map(key => [key, `${id}.${key}`])),
+    attrs: Object.fromEntries(['name', 'icon', ...Object.keys(NEW_AREA)].map(key => [key, `${id}.${key}`])),
     modes: { Time: 'Time', SunriseSunset: 'SunriseSunset', GoldenHour: 'GoldenHour' },
 });
+
+/** Icon of an area: the one the user chose or the default one */
+export const areaIcon = (config, area) => haIcon(toStr(getSetting(config, area.attrs.icon)), area.icon);
 
 /** All areas: `{ id, token, icon, own, attrs, modes }`. The token is the part of the state IDs. */
 export function getAreas(config) {
@@ -177,7 +182,7 @@ export function createArea(t, draft, saved) {
     for (let i = 2; used.includes(name.toLowerCase()); i++) {
         name = `${defaultAreaName(t, id)} (${i})`;
     }
-    return { id, name, ...NEW_AREA };
+    return { id, name, icon: '', ...NEW_AREA };
 }
 
 /** The area a shutter is shown in: the one that opens it, otherwise the one that closes it. Undefined without area. */
@@ -222,13 +227,13 @@ export function cleanAreas(list, ignored) {
             continue;
         }
         ids.add(id);
-        const area = { id, name: toStr(entry.name), ...NEW_AREA };
+        const area = { id, name: toStr(entry.name), icon: isIcon(toStr(entry.icon)) ? entry.icon : '', ...NEW_AREA };
         for (const [key, value] of Object.entries(entry)) {
             if (key in NEW_AREA) {
                 if (value !== null && value !== undefined) {
                     area[key] = value;
                 }
-            } else if (key !== 'id' && key !== 'name') {
+            } else if (!['id', 'name', 'icon'].includes(key)) {
                 ignored?.add(`areas.${key}`);
             }
         }

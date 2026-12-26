@@ -20,7 +20,7 @@ After the installation there is a new entry **Shutter control** in the sidebar o
 
 ### Features
 
-- 🕒 Areas with their own times for the working week and the weekend: living, sleep and children are built in, they can be renamed and up to 20 own areas can be added
+- 🕒 Areas with their own times for the working week and the weekend: living, sleep and children are built in, they can be renamed, get their own icons and up to 20 own areas can be added
 - 🌅 Drives at sunrise, sunset, golden hour or a given elevation of the sun, each with an offset
 - ☀️ Sun protection by direction, inside and outside temperature and light sensor, with hysteresis and heat protection
 - 💡 Opening and closing with a brightness sensor, with separate values per shutter
@@ -71,7 +71,7 @@ Home Assistant 2025.9.0 or newer is required.
 
 1. Go to **Settings** → **Devices & services** → **Add integration** and search for **ShutterControl**
 2. Open **Shutter control** in the sidebar (administrators only)
-3. **Areas:** set when the shutters of the areas open and close, rename areas or add your own ones
+3. **Areas:** set when the shutters of the areas open and close, rename areas, choose their icons or add your own ones
 4. **Shutters:** add a shutter, select its entity and what opens and closes it
 5. **Save:** the control starts with the new settings
 
