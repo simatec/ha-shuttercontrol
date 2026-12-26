@@ -104,10 +104,11 @@ button:disabled { cursor: default; }
 @container app (max-width: 1000px) {
     .screen.main .toolbar { grid-template-columns: auto 1fr auto; }
     .screen.main .title { display: none; }
+    .screen.editor .toolbar { grid-template-columns: minmax(0, 1fr) auto auto; }
     .tabs { justify-content: center; }
 }
 @container app (max-width: 759px) {
-    .toolbar, .screen.main .toolbar { grid-template-columns: 1fr auto; padding-inline: 4px; }
+    .toolbar, .screen.main .toolbar, .screen.editor .toolbar { grid-template-columns: 1fr auto; padding-inline: 4px; }
     .screen.main .title { display: block; }
     .tabs {
         position: absolute;

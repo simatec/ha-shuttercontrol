@@ -156,7 +156,10 @@ class ShuttercontrolPanel extends HTMLElement {
         this.views.overview?.flush();
         this.unsubscribe();
         this.started = false;
-        stash = this.store.dirty ? this.store.draft : null;
+        // while Home Assistant starts, the panel can be replaced before it has read the configuration and the stash
+        if (this.store.loaded) {
+            stash = this.store.dirty ? this.store.draft : null;
+        }
     }
 
     async start() {
@@ -510,7 +513,8 @@ class ShuttercontrolPanel extends HTMLElement {
      * @param {{ attr?: string, tab?: string, isNew?: boolean }} options `attr` is the field that gets the focus
      */
     openEditor(index, options = {}) {
-        if (!this.editor) {
+        // the entry can still be there, e.g. after a reload of the browser: "back" must not lead from editor to editor
+        if (!this.editor && history.state?.shuttercontrol !== EDITOR_STATE.shuttercontrol) {
             history.pushState(EDITOR_STATE, '');
         }
         this.showEditor(index, options);
@@ -526,7 +530,7 @@ class ShuttercontrolPanel extends HTMLElement {
         this.editor.start(options);
     }
 
-    /** Back to the list */
+    /** Back to the page the settings were opened from */
     closeEditor() {
         if (history.state?.shuttercontrol === EDITOR_STATE.shuttercontrol) {
             history.back();
@@ -552,8 +556,10 @@ class ShuttercontrolPanel extends HTMLElement {
         this.editorSlot.replaceChildren();
         this.editorSlot.hidden = true;
         this.pageView.el.hidden = false;
-        this.showPage('shutters');
-        this.views.shutters.focusRow(index);
+        this.showPage(this.page);
+        if (this.page === 'shutters') {
+            this.views.shutters.focusRow(index);
+        }
     }
 
     updateFabs() {

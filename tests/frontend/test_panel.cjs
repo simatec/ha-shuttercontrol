@@ -367,8 +367,8 @@ tests['overview: shutters are shown in the area that opens them'] = async open =
     // opened by another area and closed by this one: mentioned, but not shown twice
     assert.equal(await area('living').locator('.section-note').innerText(), 'Schließt hier auch: Schlafzimmer');
     // the switch of the area only has an effect for the types with "automatic"
-    assert.equal(await area('living').locator('.tile-state').first().innerText(), 'für 2 von 3 Rollläden');
-    assert.equal(await area('sleep').locator('.tile-state').first().innerText(), 'für 0 von 1 Rollläden');
+    assert.equal(await area('living').locator('.tile-state').first().innerText(), 'Rollläden: 2 von 3');
+    assert.equal(await area('sleep').locator('.tile-state').first().innerText(), 'Rollläden: 0 von 1');
     assert.match(await area('sleep').locator('label.tile-main').getAttribute('title'), /Schaltet nur die Rollläden/);
 };
 
@@ -575,9 +575,9 @@ tests['settings: position and brightness for all shutters'] = async open => {
     assert.equal(await cell(page, 'longitude').locator('input').inputValue(), '13.4');
     await fill(cell(page, 'lightsensorDown').locator('input'), '321');
     await action(page, 'brightness-apply').click();
-    assert.match(await page.locator('dialog .dialog-text').innerText(), /all 7 shutters are set to 321 lux \(down\) and 500 lux/);
+    assert.match(await page.locator('dialog .dialog-text').innerText(), /all shutters \(7\) are set to 321 lux \(down\) and 500 lux/);
     await page.locator('dialog .btn.filled').click();
-    assert.match(await cell(page, '_lightsensorApply').innerText(), /7 shutters changed/);
+    assert.match(await cell(page, '_lightsensorApply').innerText(), /Shutters changed: 7/);
     const saved = await save(page);
     assert.deepEqual([saved.latitude, saved.longitude], [52.52, 13.4]);
     assert.ok(saved.events.every(e => e.lightValueDown === '321' && e.lightValueUp === '500'));
@@ -658,7 +658,7 @@ tests['shutters: add, copy, move, delete, enable, names'] = async open => {
     // the overview shows the saved shutters
     await goto(page, 'overview');
     assert.equal(await page.locator('.tile[data-shutter]').count(), 2);
-    assert.match(await page.locator('.tile.wide').first().innerText(), /2 shutters configured, 2 active/);
+    assert.match(await page.locator('.tile.wide').first().innerText(), /Shutters: 2, active: 2/);
 };
 
 tests['shutters: search and change of the order with the mouse'] = async open => {
@@ -666,7 +666,7 @@ tests['shutters: search and change of the order with the mouse'] = async open =>
     await goto(page, 'shutters');
     const visible = () => page.locator('.table li:visible .name').allInnerTexts();
     const search = page.locator('.table-search input');
-    assert.equal(await search.getAttribute('placeholder'), '7 Rollläden durchsuchen');
+    assert.equal(await search.getAttribute('placeholder'), 'Rollläden durchsuchen (7)');
     await search.fill('wohnz');
     assert.deepEqual(await visible(), ['Wohnzimmer links']);
     assert.equal(await page.locator('.handle:visible').count(), 0);
@@ -927,7 +927,7 @@ tests['entity field: selection with keyboard, unknown and deleted entities'] = a
     assert.ok((await items.count()) < 10);
     await page.locator('dialog .show-all').click();
     assert.equal(await items.count(), 200);
-    assert.match(await page.locator('dialog .picker-note').innerText(), /more entities/);
+    assert.match(await page.locator('dialog .picker-note').innerText(), /More entities: \d+/);
     await search.fill('lamp');
     assert.match(await items.innerText(), /<img src=x/);
     assert.equal(await page.evaluate(() => window.xss), undefined);
@@ -1025,6 +1025,47 @@ tests['unsaved changes: leaving and coming back'] = async open => {
     assert.equal(await prevented(), false);
 };
 
+tests['unsaved changes: survive a panel that is replaced before it is loaded'] = async open => {
+    const page = await open();
+    await openEditor(page);
+    await fill(cell(page, 'elevation').locator('input'), '33');
+    // Home Assistant does this while it starts
+    await page.evaluate(() => {
+        for (let i = 0; i < 3; i++) {
+            window.mock.panel.remove();
+            window.mock.attach();
+        }
+    });
+    await action(page, 'save').waitFor();
+    assert.equal((await draft(page)).events[0].elevation, '33');
+};
+
+tests['editor: the back button leads to the page before'] = async open => {
+    const page = await open();
+    const editor = page.locator('.editor');
+    const selected = () => page.locator('.main .tab.active').getAttribute('data-tab');
+    await tile(page, 'Küche').locator('[data-action="details"]').click();
+    await action(page, 'edit-shutter').click();
+    await closeEditor(page);
+    assert.equal(await selected(), 'overview');
+    await openEditor(page);
+    await page.goBack();
+    await editor.waitFor({ state: 'detached' });
+    assert.equal(await selected(), 'shutters');
+    // the entry of the history is active again, but the settings are closed: forward button or reload of the browser
+    await page.goForward();
+    await openEditor(page);
+    await page.goBack();
+    await editor.waitFor({ state: 'detached' });
+    await openEditor(page);
+    await page.evaluate(() => {
+        window.mock.panel.remove();
+        window.mock.attach();
+    });
+    await openEditor(page);
+    await closeEditor(page);
+};
+
 tests['export and import'] = async open => {
     const page = await open({ language: 'de' });
     await action(page, 'more').click();
@@ -1057,7 +1098,7 @@ tests['export and import'] = async open => {
     old.events = [{ enabled: 'true', shutterName: 'Bad', name: 'hm-rpc.0.X.1.LEVEL', heightDown: 0, triggerState: false, currentAction: 'up', foo: 1 }];
     await load(JSON.stringify({ 'system.adapter.shuttercontrol.0': { _id: 'x', native: old } }));
     const result = await page.locator('dialog').innerText();
-    assert.match(result, /1 Rollläden wurden importiert/);
+    assert.match(result, /Importierte Rollläden: 1\./);
     assert.match(result, /somethingOld, events.foo/);
     assert.match(result, /Entität, die es in Home Assistant nicht gibt: 5/);
     await page.locator('dialog .btn.filled').click();
