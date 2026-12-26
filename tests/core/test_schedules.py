@@ -125,3 +125,35 @@ async def test_elevation_down() -> None:
     assert host.writes == [("cover.a", 0)]
     assert settings[0]["lastAutoAction"] == "Elevation_down"
     assert host.timers_started == 1
+
+
+async def test_golden_hour_end_during_an_alarm_is_saved() -> None:
+    host, settings = _host(0), [_row("goldenhour End", "off", enableAlarmRain=True)]
+    host.config["alarmRain"] = "rain"
+    host.foreign = lambda state_id: State(True if state_id == "rain" else host.level(state_id, 0), True)
+    await shutter_golden_hour(host, "08:15", "16:45", settings)
+    await host.run_job("shutterUpGoldenHourEnd")
+    assert host.writes == []
+    # position after the alarm
+    assert (settings[0]["alarmTriggerLevel"], settings[0]["alarmTriggerAction"]) == (100, "up")
+
+
+@pytest.mark.parametrize(("frost_enabled", "level", "action"), [(True, 80, "frost"), (False, 20, "Xmas")])
+@pytest.mark.parametrize(
+    ("plan", "job", "down_type"),
+    [(shutter_golden_hour, "shutterDownGoldenHour", "goldenhour"),
+     (shutter_sunrise_sunset, "shutterDownSunset", "sunset")],
+)
+async def test_frost_position_at_christmas(
+    plan: Any, job: str, down_type: str, frost_enabled: bool, level: int, action: str
+) -> None:
+    host = _host(100)
+    settings = [_row("off", down_type, enableAlarmFrost=frost_enabled, useXmasLevel=True, XmasLevel="20")]
+    host.config.update({"alarmFrost": "frost", "alarmFrostLevel": "80"})
+    host.states["control.Xmas"] = True
+    host.foreign = lambda state_id: State(True if state_id == "frost" else host.level(state_id, 100), True)
+    await plan(host, "08:15", "16:45", settings)
+    await host.run_job(job)
+    assert host.writes == [("cover.a", level)]
+    assert settings[0]["currentAction"] == action
+    assert (settings[0]["alarmTriggerLevel"], settings[0]["alarmTriggerAction"]) == (20, "Xmas")

@@ -10,7 +10,7 @@
         },
         "data_description": {
           "publicHolInstance": "Un calendario con i giorni festivi o un sensore binario acceso nei giorni festivi. In questi giorni valgono gli orari del fine settimana.",
-          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Workday (acceso = giorno lavorativo)"
+          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Giorno lavorativo (Workday) (acceso = giorno lavorativo)"
         }
       }
     },
@@ -37,7 +37,7 @@
         },
         "data_description": {
           "publicHolInstance": "Un calendario con i giorni festivi o un sensore binario acceso nei giorni festivi",
-          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Workday (acceso = giorno lavorativo)",
+          "publicHolInvert": "Attivare per il sensore binario dell'integrazione Giorno lavorativo (Workday) (acceso = giorno lavorativo)",
           "latitude": "Lasciare vuoto per usare la posizione di Home Assistant",
           "longitude": "Lasciare vuoto per usare la posizione di Home Assistant",
           "currentShutterStateTime": "Deve essere maggiore del tempo che la tapparella più lenta impiega per una corsa completa",

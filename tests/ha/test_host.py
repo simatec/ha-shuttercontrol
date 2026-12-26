@@ -74,7 +74,7 @@ async def pass_time(hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds
     ],
 )
 def test_value_conversion(entity_id: str, state: str, attributes: dict[str, Any], expected: Any) -> None:
-    """States of Home Assistant are converted into the types of ioBroker."""
+    """States of Home Assistant are converted into the types of the core."""
     value = state_value(HassState(entity_id, state, attributes))
     assert value == expected
     assert type(value) is type(expected)

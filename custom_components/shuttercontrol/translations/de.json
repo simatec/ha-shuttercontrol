@@ -10,7 +10,7 @@
         },
         "data_description": {
           "publicHolInstance": "Ein Kalender mit Feiertagen oder ein Binärsensor, der an Feiertagen an ist. An diesen Tagen gelten die Zeiten des Wochenendes.",
-          "publicHolInvert": "Für den Binärsensor der Integration Werktag (Workday) einschalten (an = Arbeitstag)"
+          "publicHolInvert": "Für den Binärsensor der Integration Arbeitstag (Workday) einschalten (an = Arbeitstag)"
         }
       }
     },
@@ -37,7 +37,7 @@
         },
         "data_description": {
           "publicHolInstance": "Ein Kalender mit Feiertagen oder ein Binärsensor, der an Feiertagen an ist",
-          "publicHolInvert": "Für den Binärsensor der Integration Werktag (Workday) einschalten (an = Arbeitstag)",
+          "publicHolInvert": "Für den Binärsensor der Integration Arbeitstag (Workday) einschalten (an = Arbeitstag)",
           "latitude": "Leer lassen, um den Standort von Home Assistant zu verwenden",
           "longitude": "Leer lassen, um den Standort von Home Assistant zu verwenden",
           "currentShutterStateTime": "Muss länger sein als die vollständige Fahrt des langsamsten Rollladens",

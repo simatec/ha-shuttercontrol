@@ -1,5 +1,5 @@
 /**
- * The areas: living, sleep and children of the adapter (built in, can be renamed) and the own areas of the user.
+ * The areas: living, sleep and children (built in, can be renamed) and the own areas of the user.
  *
  * This is the only place that knows where the settings of an area are stored. Settings of own areas are addressed
  * with a path: `area1.W_shutterDown` is the value `W_shutterDown` of the entry with the id `area1` in `config.areas`.
@@ -118,7 +118,7 @@ export const AREA_TEXTS = {
 const chosenName = (config, area) => toStr(getSetting(config, area.attrs.name)).trim();
 
 /**
- * Text of an area. Built-in areas without own name have the texts of the adapter.
+ * Text of an area. Built-in areas without own name have translated names.
  *
  * @param {(key: string, ...args: any[]) => string} t translate function
  * @param {object} config

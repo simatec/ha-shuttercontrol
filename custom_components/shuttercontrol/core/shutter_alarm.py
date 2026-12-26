@@ -163,7 +163,7 @@ class _ShutterAlarm:
         for alarm_type in others:
             if not self._on(alarm_type):
                 continue
-            if alarm_type == "alarmFrost" and row["alarmTriggerAction"] != "down":
+            if alarm_type == "alarmFrost" and row["alarmTriggerAction"] not in ("down", "Xmas"):
                 # frost only concerns closed shutters
                 row["currentAction"] = row["alarmTriggerAction"]
                 row["currentHeight"] = row["alarmTriggerLevel"]
@@ -339,6 +339,10 @@ async def shutter_alarm(
                 continue
             pending_alarm = await check_pending_alarm(adapter, row)
             status = {key: await _read_alarm(adapter, key) for key in _ENABLE_KEYS}
+            # an alarm that is not enabled for the shutter does not move it. The fire alarm stays: it only blocks drives
+            for key, enabled in _ENABLE_KEYS.items():
+                if key != "alarmFire" and not loose_eq(row[enabled], True):
+                    status[key] = False
             alarm = _ShutterAlarm(adapter, shutter_settings, row, levels, pending_alarm, status)
             await alarm.read_window()
             await _RUNS[alarm_type](alarm)
@@ -367,6 +371,11 @@ async def check_pending_alarm(adapter: Any, shutter: ShutterSettings) -> bool:
     if _uses_alarms(shutter):
         adapter.log.debug(f"status alarm pending for {js_str(shutter['name'])}: {js_str(pending)}")
     return pending
+
+
+async def is_fire_alarm(adapter: Any) -> bool:
+    """Check if there is a fire alarm."""
+    return loose_eq(await _read_alarm(adapter, "alarmFire"), True)
 
 
 async def check_frost_alarm(adapter: Any, shutter: ShutterSettings) -> Any:

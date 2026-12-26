@@ -244,3 +244,37 @@ async def test_alarm_position_of_the_elevation_drive(
     await elevation_down(adapter, elevation, 200, [row])
     assert adapter.values == drives
     assert (row["alarmTriggerLevel"], row["alarmTriggerAction"]) == saved
+
+
+@pytest.mark.parametrize("ended", ["alarmWind1", "alarmWind2", "alarmRain"])
+async def test_alarm_that_is_not_enabled_does_not_move(ended: str) -> None:
+    others = {entity: True for alarm, entity in ALL_ALARMS.items() if alarm not in (ended, "alarmFire")}
+    adapter = host(100, **others)
+    enabled = {f"enableA{alarm[1:]}": alarm == ended for alarm in ALL_ALARMS}
+    row = shutter(currentAction=ALL_ALARMS[ended], currentHeight=100, alarmTriggerLevel=0, alarmTriggerAction="down",
+                  **enabled)  # fmt: skip
+    await shutter_alarm(adapter, ended, [row])
+    # back to the position before the alarm, not to the position of another alarm
+    assert adapter.values == [0]
+    assert row["currentAction"] == "down"
+
+
+async def test_position_is_saved_while_an_alarm_that_is_not_enabled_is_active() -> None:
+    adapter = host(30, wind1=True, frost=True)
+    row = shutter(enableAlarmFrost=False, currentHeight=30, currentAction="sunProtect")
+    await shutter_alarm(adapter, "alarmWind1", [row])
+    assert adapter.values == [100]
+    assert (row["alarmTriggerAction"], row["alarmTriggerLevel"]) == ("sunProtect", 30)
+
+
+async def test_frost_position_after_a_storm_at_christmas() -> None:
+    adapter = host(100, frost=True)
+    row = shutter(currentAction="wind1", currentHeight=100, alarmTriggerLevel=0, alarmTriggerAction="Xmas")
+    await shutter_alarm(adapter, "alarmWind1", [row])
+    assert adapter.values == [10]
+    assert row["currentAction"] == "frost"
+
+    adapter.states["frost"] = False
+    await shutter_alarm(adapter, "alarmFrost", [row])
+    assert adapter.values == [10, 0]
+    assert row["currentAction"] == "Xmas"

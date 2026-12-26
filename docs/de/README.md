@@ -1,0 +1,1015 @@
+[English version](../en/README.md)
+
+# ShutterControl für Home Assistant – Dokumentation
+
+ShutterControl fährt Rollläden, Jalousien und Markisen automatisch: nach Uhrzeit, Sonnenstand, Temperatur und Helligkeit und mit Rücksicht auf offene Fenster und Wetteralarme. Du stellst alles auf einer eigenen Seite in der Seitenleiste von Home Assistant ein.
+
+**Fett** gedruckte Namen sind die Namen aus der Oberfläche.
+
+![Seite Übersicht mit Zusammenfassung, den nächsten Fahrten von heute und den Bereichen mit ihren Rollläden](../img/de/overview.png)
+
+## Inhalt
+
+- [Voraussetzungen](#voraussetzungen)
+- [Installation](#installation)
+- [Einrichtung](#einrichtung)
+- [Schnellstart: der erste Rollladen in 5 Minuten](#schnellstart-der-erste-rollladen-in-5-minuten)
+- [Die Seite Rollladensteuerung](#die-seite-rollladensteuerung)
+- [Einstellungen eines Rollladens](#einstellungen-eines-rollladens)
+- [Bereiche](#bereiche)
+- [Einstellungen](#einstellungen)
+- [So entscheidet die Automatik](#so-entscheidet-die-automatik)
+- [Sonnenschutz](#sonnenschutz)
+- [Fenster und Türen](#fenster-und-türen)
+- [Feiertage, Schulferien und Urlaub](#feiertage-schulferien-und-urlaub)
+- [Alarme](#alarme-1)
+- [Manueller Modus](#manueller-modus)
+- [Entitäten](#entitäten)
+- [Beispiele für Automationen und Dashboards](#beispiele-für-automationen-und-dashboards)
+- [Export, Import und Backup](#export-import-und-backup)
+- [Fehlersuche und häufige Fragen](#fehlersuche-und-häufige-fragen)
+- [Hilfe](#hilfe)
+
+## Voraussetzungen
+
+- Home Assistant 2025.9.0 oder neuer. Für die Installation über den Marketplace brauchst du Home Assistant 2026.11 oder neuer
+- Rollläden, die es in Home Assistant als Entität vom Typ `cover`, `number` oder `input_number` gibt
+- Administratorrechte. Andere Benutzer sehen die Seite in der Seitenleiste nicht
+
+Alles andere ist optional: Fensterkontakte, Temperatursensoren, Helligkeitssensoren, ein Kalender mit Feiertagen und Sensoren für Wind, Regen, Frost oder Feuer. Sie können aus jeder Integration stammen, solange es sie in Home Assistant als Entität gibt.
+
+## Installation
+
+### Installation über den Marketplace
+
+Der Marketplace ist Teil von Home Assistant ab Version 2026.11.
+
+1. Öffne **Einstellungen** > **Marketplace**. Lies beim ersten Öffnen die Warnung zu Inhalten aus der Community und akzeptiere sie
+2. Suche nach **ShutterControl**. Steht es nicht im Katalog, wähle oben rechts „Add from link“ (über einen Link hinzufügen), gib `https://github.com/simatec/ha-shuttercontrol` ein und bestätige. Dafür ist eine Verbindung zu GitHub nötig: Folge den Anweisungen, öffne den angezeigten Link und gib dort den Code ein
+3. Öffne **ShutterControl** in der Liste und wähle **Installieren**
+4. Nach der Installation öffnet sich die Einrichtung der Integration. Fordert dich eine Reparatur vorher zum Neustart von Home Assistant auf, starte neu und mache mit der [Einrichtung](#einrichtung) weiter
+
+### Manuelle Installation
+
+Diesen Weg nimmst du, wenn dein Home Assistant älter als 2026.11 ist.
+
+1. Lade `shuttercontrol.zip` aus dem [neuesten Release](https://github.com/simatec/ha-shuttercontrol/releases/latest) herunter
+2. Lege im Konfigurationsordner von Home Assistant (dem Ordner mit `configuration.yaml`) den Ordner `custom_components/shuttercontrol` an
+3. Entpacke die Zip-Datei in diesen Ordner. Die Datei `manifest.json` muss unter `config/custom_components/shuttercontrol/manifest.json` liegen
+4. Starte Home Assistant neu
+
+### Update
+
+- **Marketplace:** Neue Versionen erscheinen unter **Einstellungen** > **Updates**. Installiere das Update und starte Home Assistant neu
+- **Manuell:** Lösche den Inhalt des Ordners `custom_components/shuttercontrol`, entpacke die neue Zip-Datei hinein und starte Home Assistant neu
+
+Die Konfiguration bleibt in beiden Fällen erhalten. Lade die Seite im Browser neu, falls sie noch wie vorher aussieht.
+
+### Deinstallation
+
+1. Exportiere die Konfiguration, wenn du sie vielleicht noch brauchst, siehe [Export, Import und Backup](#export-import-und-backup)
+2. Öffne **Einstellungen** > **Geräte & Dienste** > **ShutterControl** und lösche den Eintrag über das Drei-Punkte-Menü. Damit werden die Konfiguration und alle Entitäten von ShutterControl entfernt
+3. Deinstalliere es im Marketplace (Seite des Repositorys, Drei-Punkte-Menü, „Uninstall“) oder lösche den Ordner `custom_components/shuttercontrol`
+4. Starte Home Assistant neu
+
+## Einrichtung
+
+1. Öffne **Einstellungen** > **Geräte & Dienste** > **Integration hinzufügen** und suche nach **ShutterControl**
+2. Fülle die beiden Felder aus oder lass sie, wie sie sind. Du kannst beide später ändern
+
+| Feld | Bedeutung |
+|---|---|
+| **Feiertage** | Kalender mit Feiertagen oder eine Entität, die an Feiertagen an ist |
+| **Die Entität ist ein Arbeitstag-Sensor** | Einschalten, wenn du den Sensor der Integration Arbeitstag (Workday) ausgewählt hast (an = Arbeitstag) |
+
+In der Seitenleiste gibt es jetzt den Eintrag **Rollladensteuerung**. ShutterControl kann nur einmal eingerichtet werden.
+
+Einige allgemeine Einstellungen findest du auch unter **Einstellungen** > **Geräte & Dienste** > **ShutterControl** > **Konfigurieren**: Feiertage, Standort, Samstag, manueller Modus, Prüfung der Position und Runden. Es sind dieselben Einstellungen wie auf der Seite [Einstellungen](#einstellungen), teilweise mit etwas anderem Namen.
+
+## Schnellstart: der erste Rollladen in 5 Minuten
+
+In diesem Beispiel öffnet der Rollladen in der Küche an Arbeitstagen um 07:00 Uhr und am Wochenende um 08:30 Uhr und schließt bei Sonnenuntergang.
+
+1. Öffne **Rollladensteuerung** in der Seitenleiste und wähle **Bereiche**
+2. Öffne den **Wohnbereich**. Stelle **Art der Automatik** auf **Sonnenauf- und -untergang**
+3. Stelle **Frühestens öffnen** und **Spätestens öffnen** für die Arbeitswoche beide auf `07:00` und für das Wochenende beide auf `08:30`. Stelle **Spätestens schließen** auf `22:00`
+4. Wähle **Rollläden** und dann **Rollladen hinzufügen**. Wähle die Entität des Rollladens aus. Der Name wird übernommen, du kannst ihn ändern
+5. Stelle **Öffnen nach** und **Schließen nach** auf **Wohnbereich**. Möchtest du noch keinen Sonnenschutz, stelle im Tab **Sonnenschutz** die Einstellung **Sonnenschutz abhängig von** auf **Aus**
+6. Wähle unten rechts **Speichern**
+7. Öffne die **Übersicht**. Beim Wohnbereich stehen die Zeiten von heute, zum Beispiel ↑ 07:00 ↓ 21:15. Fahre den Rollladen einmal mit **Öffnen**, damit ShutterControl seine Position kennt
+
+Der Rollladen folgt jetzt dem Wohnbereich. Er schließt 30 Minuten nach Sonnenuntergang, weil die **Verzögerung beim Schließen** standardmäßig 30 Minuten beträgt.
+
+## Die Seite Rollladensteuerung
+
+Oben findest du die vier Seiten **Übersicht**, **Rollläden**, **Bereiche** und **Einstellungen** und ein Menü mit drei Punkten.
+
+![Menü mit Export, Import und Dokumentation](../img/de/menu.png)
+
+**Speichern:** Änderungen werden erst aktiv, wenn du **Speichern** wählst. Der Button erscheint unten rechts, sobald etwas geändert ist. Das Symbol daneben verwirft die Änderungen. Ist ein Wert nicht erlaubt, kannst du nicht speichern und die Seite springt zum Feld. Ein Hinweis wie „Empfohlenes Maximum“ ist nur eine Warnung.
+
+Beim Speichern startet die Steuerung neu. Der Zustand der Rollläden bleibt erhalten.
+
+### Übersicht
+
+Die Karte ganz oben ist eine Zusammenfassung:
+
+| Teil | Bedeutung |
+|---|---|
+| Großer Text | Wie viele Rollläden offen, geschlossen, im Sonnenschutz, nicht verfügbar oder deaktiviert sind |
+| **Als Nächstes** | Die nächsten Fahrten von heute, höchstens zwei Uhrzeiten. Sind alle erledigt: „Für heute sind alle geplanten Fahrten erledigt“ |
+| Tageslinie | Der Verlauf des heutigen Tages mit Sonnenaufgang, Sonnenuntergang und der aktuellen Uhrzeit. Die Pfeile sind die Fahrten. Wähle die Linie aus, um alle Werte der Sonne zu sehen: Sonnenaufgang, Sonnenuntergang, goldene Stunde, Sonnenhöhe und Azimut |
+| **Öffnen**, **Schließen**, **Sonnenschutz**, **Automatik** | Aktionen für alle Rollläden |
+| **Urlaub**, **Schulferien**, **Weihnachtszeit** | Schalter für die Art des Tages, siehe [Feiertage und Urlaub](#feiertage-schulferien-und-urlaub) und [Weihnachten](#weihnachten-1) |
+| Rote Hinweise | Alarme, die gerade aktiv sind |
+
+Die Linie und **Als Nächstes** zeigen nur Fahrten mit fester Uhrzeit: Bereiche, Sonnenaufgang, Sonnenuntergang und goldene Stunde. Fahrten nach Helligkeitssensor oder Sonnenhöhe, der Sonnenschutz, das späte Schließen und der zweite Schritt der Zwischenposition fehlen dort. Ein offenes Fenster, ein Alarm oder die Einstellung **Nur öffnen, wenn die letzte Bewegung so lange her ist** kann eine angezeigte Fahrt noch verhindern.
+
+Darunter gibt es eine Karte für jeden Bereich:
+
+- Unter dem Namen stehen die Öffnungs- und Schließzeit von heute
+- Der erste Button schaltet die Automatik des Bereichs ein und aus. Mit den Pfeilen und der Sonne öffnest du die Rollläden, fährst sie in den Sonnenschutz und schließt sie
+- Wähle den Namen des Bereichs aus, um die Zeiten und eine Erklärung zu sehen. „Rollläden: 1 von 3“ bedeutet zum Beispiel, dass die Automatik nur einen von drei Rollläden schaltet, siehe [Bereich oder Bereich (Automatik)](#bereich-oder-bereich-automatik)
+- **Weitere Rollläden** enthält die Rollläden, die zu keinem Bereich gehören. Bereiche ohne Rollläden stehen ganz unten
+
+![Dialog des Wohnbereichs mit den Zeiten von heute und dem Schalter für die Automatik](../img/de/area-dialog.png)
+
+Jeder Rollladen hat eine eigene Zeile mit einem kleinen Bild des Fensters, seinem Zustand und einem Schieberegler. Rollläden ohne Position haben stattdessen zwei Buttons. Während ein Rollladen fährt, erscheint ein Button zum Stoppen, wenn der Rollladen das unterstützt. Fahren und Stoppen zählen hier als [manuelle Fahrt](#manueller-modus). Eine kleine durchgestrichene Uhr neben dem Namen bedeutet, dass eine Automatik dieses Rollladens ausgeschaltet ist.
+
+Wähle den Namen eines Rollladens aus, um seine Details zu sehen. Dort schaltest du automatisches Öffnen, Schließen und den Sonnenschutz ein und aus:
+
+![Dialog eines Rollladens mit den Schaltern für automatisches Öffnen, Schließen und Sonnenschutz](../img/de/shutter-dialog.png)
+
+### Rollläden
+
+![Liste der Rollläden mit der Art der Steuerung für Öffnen und Schließen](../img/de/shutters.png)
+
+- **Rollladen hinzufügen** legt einen Rollladen an. Wähle seinen Namen, um seine Einstellungen zu öffnen
+- Mit dem Schalter in der Spalte **Aktiv** nimmst du einen Rollladen ganz aus der Steuerung
+- Über das Drei-Punkte-Menü einer Zeile kopierst, verschiebst oder löschst du den Rollladen. Eine Kopie übernimmt alle Einstellungen, du musst nur Entität und Name ändern
+- In der Reihenfolge der Liste fahren die Rollläden. Ziehe eine Zeile am Griff, um sie zu ändern
+
+## Einstellungen eines Rollladens
+
+Die Einstellungen eines Rollladens haben drei Tabs: **Allgemein**, **Sonnenschutz** und **Weitere Einstellungen**.
+
+### Tab Allgemein
+
+![Einstellungen des Rollladens Küche, Tab Allgemein](../img/de/shutter-general.png)
+
+**Rollladen**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Entität des Rollladens** | – | Die `cover`-, `number`- oder `input_number`-Entität, die den Rollladen fährt |
+| **Name** | Name der Entität | Muss eindeutig sein. Aus ihm entstehen die Namen der Entitäten |
+| **Aktiv** | an | Aus: Der Rollladen wird gar nicht gesteuert, auch nicht bei Alarmen |
+
+**Automatik**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Öffnen nach** | Sonnenaufgang | Was den Rollladen öffnet, siehe [Arten der Steuerung](#arten-der-steuerung) |
+| **Schließen nach** | Sonnenuntergang | Was den Rollladen schließt |
+| **Helligkeit zum Öffnen** | globaler Wert | Nur bei der Art **Helligkeitssensor**. Leer: Es gilt der Wert der Seite Einstellungen |
+| **Helligkeit zum Schließen** | globaler Wert | Nur bei der Art **Helligkeitssensor**. Leer: Es gilt der Wert der Seite Einstellungen |
+| **Position geöffnet** | 100 % | Position des offenen Rollladens |
+| **Position geschlossen** | 0 % | Position des geschlossenen Rollladens |
+| **Sonnenhöhe (Elevation)** | 8° | Gilt nur, wenn **Schließen nach** auf **Sonnenhöhe (Elevation)** steht: Höhe der Sonne, bei der der Rollladen am Nachmittag schließt |
+
+Arbeitet dein Gerät andersherum (0 = offen, 100 = geschlossen), vertausche die beiden Positionen: geöffnet 0, geschlossen 100. Auch alle anderen Positionen sind dann Werte des Geräts.
+
+**Fensterkontakt** – siehe auch [Fenster und Türen](#fenster-und-türen)
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Entität des Fensterkontakts** | – | Kontakt oder Griffsensor des Fensters oder der Tür. Leer: Fenster werden nicht beachtet |
+| **Zustand bei geschlossenem Fenster** | geschlossen, falls eindeutig | Pflichtfeld. Nur mit einem Kontakt sichtbar. Siehe [Kontakt einrichten](#kontakt-einrichten) |
+| **Zustand bei gekipptem Fenster** | Nicht verwendet | Nur sichtbar, wenn der Kontakt mehr als zwei Zustände haben kann |
+| **Rollladen bei Änderung am Fenster bewegen** | Aus | Ob sich der Rollladen bewegt, wenn das Fenster geöffnet oder geschlossen wird |
+| **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)** | Aus | Was die Automatik bei offenem Fenster darf: nichts (**Aus**), nur öffnen, nur schließen oder beides |
+| **Position bei offenem Fenster** | 100 % | Position für das offene Fenster |
+| **Position bei gekipptem Fenster** | 50 % | Position für das gekippte Fenster. Nur sichtbar, wenn ein Zustand für das gekippte Fenster gewählt ist |
+| **Diese Positionen auch verwenden, wenn eine Automatik bei offenem oder gekipptem Fenster schließt** | aus | Lüftungsposition am Abend, siehe [Lüften](#lüften) |
+
+### Tab Sonnenschutz
+
+![Einstellungen des Rollladens Wohnzimmer, Tab Sonnenschutz](../img/de/shutter-sun.png)
+
+Wie die Werte zusammenwirken, zeigt ein Beispiel im Kapitel [Sonnenschutz](#sonnenschutz).
+
+Die Schwellwerte werden mit der reinen Zahl des Sensors verglichen. Das Feld zeigt die Einheit des ausgewählten Sensors. Wählst du einen Sensor mit einer anderen Einheit aus, passe den Wert an. Bei neuen Rollläden sind die Temperaturen schon umgerechnet, wenn Home Assistant °F verwendet.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Sonnenschutz abhängig von** | Innen- und Außentemperatur/Helligkeit und Himmelsrichtung | Welche Bedingungen erfüllt sein müssen, siehe [Arten des Sonnenschutzes](#arten-des-sonnenschutzes) |
+| **Position im Sonnenschutz** | 30 % | Position während des Sonnenschutzes |
+| **Himmelsrichtung des Fensters** | 120° | Richtung, in die das Fenster zeigt: 90 = Osten, 180 = Süden, 270 = Westen |
+| **Bereich um die Himmelsrichtung (+/-)** | 50° | Der Sonnenschutz ist möglich, solange die Sonne zu beiden Seiten in diesem Bereich steht |
+| **Schwellwert Außentemperatur** | 23 °C | Draußen muss es wärmer sein. Der Wert hat die Einheit des ausgewählten Sensors, zum Beispiel °F |
+| **Hysterese Außentemperatur** | 5 % | Um so viel liegt der Endwert unter dem Schwellwert |
+| **Entität des Außentemperatursensors** | – | Nötig für alle Arten mit Außentemperatur |
+| **Schwellwert Helligkeit** | 15 lux | Es muss heller sein. Der Standardwert ist sehr niedrig. Trage einen Wert ein, der zu deinem Sensor passt, zum Beispiel 20000 Lux. Der Wert hat die Einheit des Sensors |
+| **Hysterese Helligkeit** | 5 % | Um so viel liegt der Endwert unter dem Schwellwert. Bei wechselnder Bewölkung sind 20 bis 40 % sinnvoll |
+| **Entität des Helligkeitssensors** | – | Leer: Die Helligkeit wird nicht beachtet |
+| **Schwellwert Innentemperatur** | 23 °C | Drinnen muss es wärmer sein. Der Wert hat die Einheit des ausgewählten Sensors |
+| **Hysterese Innentemperatur** | 5 % | Um so viel liegt der Endwert unter dem Schwellwert |
+| **Entität des Innentemperatursensors** | – | Nötig für alle Arten mit Innentemperatur |
+
+### Tab Weitere Einstellungen
+
+![Einstellungen des Rollladens Wohnzimmer, Tab Weitere Einstellungen](../img/de/shutter-more.png)
+
+**Rollladen-Einstellungen**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Rollladen spät schließen** | an | Der Rollladen nimmt am [späten Schließen](#spätes-schließen) teil, wenn es auf der Seite Einstellungen eingeschaltet ist |
+| **Im Sommer nicht schließen** | aus | Kein automatisches Schließen während des Sommers |
+| **Position nach dem Schließen des Fensters anfahren** | an | Eine Fahrt, die wegen eines offenen Fensters nicht möglich war, wird nach dem Schließen des Fensters nachgeholt, siehe [Fenster und Türen](#fenster-und-türen) |
+
+**Weihnachten** – siehe [Weihnachten](#weihnachten-1)
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Zur Weihnachtszeit eine eigene Position verwenden** | an | In der Weihnachtszeit schließt die Automatik bis zur folgenden Position |
+| **Position zur Weihnachtszeit** | 0 % | Zum Beispiel 20 %, damit die Dekoration am Fenster sichtbar bleibt |
+
+**Sonnenschutz**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Rollladen im Sonnenschutz halten** | an | An: Der Sonnenschutz endet **nicht** von selbst. Der Rollladen bleibt in dieser Position, bis er am Abend schließt. Aus: Er öffnet wieder, wenn die Bedingungen nicht mehr erfüllt sind |
+| **Hitzeschutz (Rollladen bei Hitze ganz schließen)** | aus | Schließt bei großer Hitze ganz, statt in die Position für den Sonnenschutz zu fahren |
+| **Sonnenschutz erst beenden, wenn es so lange dunkler ist** | 0 min | Wartezeit, bevor der Sonnenschutz wegen Wolken endet. Gilt nur für den Helligkeitssensor |
+| **Außentemperatur, ab der der Hitzeschutz aktiv wird** | 30 °C | Nur mit Hitzeschutz sichtbar. In der Einheit des Außensensors |
+
+**Weitere Einstellungen**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Beim Öffnen des Fensters auch bei ausgeschalteter Automatik fahren** | aus | Gilt für das Öffnen und das Schließen des Fensters: Der Rollladen fährt dann auch, wenn seine Schalter für automatisches Öffnen oder Schließen aus sind |
+| **Erst in Zwischenposition fahren und später ganz schließen** | aus | Schließt in zwei Schritten, siehe [Zwischenposition](#zwischenposition) |
+| **Position in der Zwischenposition** | 50 % | Position des ersten Schritts |
+| **Verzögerung beim Öffnen des Fensters** | 0 s | Wartezeit, bevor der Rollladen auf das geöffnete Fenster reagiert |
+| **Verzögerung beim Schließen des Fensters** | 0 s | Wartezeit, bevor der Rollladen auf das geschlossene Fenster reagiert |
+
+**Alarme** – standardmäßig alle aus. Schalte die Alarme ein, auf die dieser Rollladen reagieren soll, siehe [Alarme](#alarme-1).
+
+| Einstellung | Bedeutung |
+|---|---|
+| **Windalarm 1** | Reagiert auf den ersten Windalarm |
+| **Windalarm 2** | Reagiert auf den zweiten Windalarm, zum Beispiel mit einem anderen Grenzwert für Markisen |
+| **Regenalarm** | Reagiert auf den Regenalarm |
+| **Frostalarm** | Schließt bei Frost nicht ganz |
+| **Feueralarm** | Öffnet bei Feueralarm |
+
+## Bereiche
+
+Ein Bereich ist eine Gruppe von Rollläden mit gemeinsamen Zeiten. Wohnbereich, Schlafbereich und Kinderbereich sind fest eingebaut. Ein Rollladen gehört zu einem Bereich, wenn du den Bereich bei **Öffnen nach** oder **Schließen nach** auswählst. Er kann für das Öffnen einen anderen Bereich verwenden als für das Schließen.
+
+![Seite Bereiche mit den Einstellungen des Wohnbereichs](../img/de/areas.png)
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Name** | – | Eingebaute Bereiche: leer = Standardname. Höchstens 50 Zeichen |
+| **Art der Automatik** | Sonnenauf- und -untergang | **Feste Uhrzeiten**, **Sonnenauf- und -untergang** oder **Goldene Stunde** |
+| **Frühestens öffnen** | siehe unten | Nicht bei **Feste Uhrzeiten**. Geht die Sonne früher auf, wartet der Bereich bis zu dieser Uhrzeit |
+| **Spätestens öffnen** | siehe unten | Spätestens um diese Uhrzeit öffnet der Bereich. Bei **Feste Uhrzeiten** heißt das Feld **Öffnen** und ist die Uhrzeit zum Öffnen |
+| **Spätestens schließen** | siehe unten | Spätestens um diese Uhrzeit schließt der Bereich. Bei **Feste Uhrzeiten** heißt das Feld **Schließen** und ist die Uhrzeit zum Schließen |
+| **Pause zwischen den einzelnen Rollläden** | 10 s | Zeit zwischen zwei Rollläden. 0: praktisch alle gleichzeitig |
+| **Schulferien berücksichtigen** | Kinderbereich an, sonst aus | Die Zeiten des Wochenendes gelten auch in den Schulferien |
+| **Entität, die die Automatik ein- und ausschaltet (z. B. Anwesenheit)** | – | Eine Entität mit an / aus, keine Person. Schaltet die Automatik des Bereichs, wenn sich die Entität ändert, siehe [Bereich oder Bereich (Automatik)](#bereich-oder-bereich-automatik) |
+
+Für die Zeiten gibt es eine Spalte **Arbeitswoche** und eine Spalte **Wochenende**. Welche an welchem Tag gilt, steht unter [Feiertage und Urlaub](#feiertage-schulferien-und-urlaub).
+
+| Zeiten im Auslieferungszustand | Arbeitswoche | Wochenende |
+|---|---|---|
+| Wohnbereich | öffnet 05:00–06:00, schließt 22:00 | öffnet 05:00–06:00, schließt 22:00 |
+| Schlafbereich, Kinderbereich, eigene Bereiche | öffnet 06:00–06:30, schließt 20:00 | öffnet 06:00–06:30, schließt 21:00 |
+
+**Beispiel:** **Frühestens öffnen** steht auf 06:30, **Spätestens öffnen** auf 07:30 und die **Verzögerung beim Öffnen** auf 30 Minuten.
+
+| Sonnenaufgang | Sonnenaufgang + 30 min | Der Bereich öffnet um |
+|---|---|---|
+| 05:10 | 05:40 | 06:30 |
+| 06:20 | 06:50 | 06:50 |
+| 08:00 | 08:30 | 07:30 |
+
+### Eigene Bereiche
+
+- **Bereich hinzufügen** legt einen eigenen Bereich an, zum Beispiel „Büro“. Es sind bis zu 20 möglich. Ein eigener Bereich hat dieselben Funktionen, Buttons und Entitäten wie ein eingebauter
+- Über das Drei-Punkte-Menü eines eigenen Bereichs verschiebst oder löschst du ihn
+- Verwenden Rollläden den Bereich, den du löschst, wählst du aus, zu welchem Bereich sie danach gehören
+- Eingebaute Bereiche kannst du umbenennen, aber nicht löschen
+- Benennst du einen Bereich um, bleiben die IDs seiner Entitäten gleich. Löschst du ihn, werden seine Entitäten entfernt
+
+Fahren mehrere Bereiche zur gleichen Zeit, fahren sie nacheinander: Wohnbereich, Schlafbereich, Kinderbereich, dann die eigenen Bereiche in ihrer Reihenfolge. Innerhalb eines Bereichs fahren die Rollläden mit dem Zusatz **(Automatik)** zuletzt.
+
+### Bereich oder Bereich (Automatik)
+
+Jeder Bereich steht zweimal in der Liste der Steuerungsarten:
+
+| Auswahl | Verhalten |
+|---|---|
+| **Wohnbereich** | Der Rollladen folgt immer den Zeiten des Bereichs |
+| **Wohnbereich (Automatik)** | Der Rollladen folgt den Zeiten nur, solange der Schalter **Automatik** des Bereichs an ist. **Am Anfang ist der Schalter aus** |
+
+Das passt zum Beispiel für Rollläden, die nur fahren sollen, wenn du nicht da bist. Wähle eine Entität bei **Entität, die die Automatik ein- und ausschaltet (z. B. Anwesenheit)**, dann folgt der Schalter dieser Entität. Das passiert bei jeder Änderung der Entität. Wählst du eine Entität neu aus, wird ihr aktueller Zustand noch nicht übernommen. Du kannst den Schalter weiterhin von Hand bedienen, bis sich die Entität das nächste Mal ändert.
+
+## Einstellungen
+
+![Seite Einstellungen mit allen Karten](../img/de/settings.png)
+
+### Sonnenauf- und -untergang
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Verzögerung beim Öffnen** | 30 min | Wird zu Sonnenaufgang oder Ende der goldenen Stunde addiert. Negative Werte: früher. Gilt auch für Bereiche |
+| **Verzögerung beim Schließen** | 30 min | Wird zu Sonnenuntergang oder goldener Stunde addiert. Negative Werte: früher. Gilt auch für Bereiche |
+| **Pause zwischen den einzelnen Rollläden** | 10 s | Zeit zwischen zwei Rollläden bei allen Fahrten ohne Bereich: Sonnenaufgang, Sonnenuntergang, goldene Stunde, Sonnenhöhe, Helligkeitssensor, Sonnenschutz und Alarme |
+| **Sonnenschutz beenden bei Sonnenhöhe** | 10° | Unter dieser Sonnenhöhe endet der Sonnenschutz. Er beginnt darunter auch nicht, auch nicht am Morgen |
+
+### Helligkeitssensor
+
+Für Rollläden mit der Steuerungsart **Helligkeitssensor**. Den Helligkeitssensor für den Sonnenschutz wählst du beim Rollladen aus.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Helligkeit zum Schließen** | 400 lux | Schließt bei diesem Wert oder darunter. In der Einheit des Sensors |
+| **Helligkeit zum Öffnen** | 500 lux | Öffnet über diesem Wert. In der Einheit des Sensors |
+| **Frühestens öffnen** | 05:00 | Vorher wird nicht geöffnet |
+| **Frühestens schließen** | 16:00 | Vorher wird nicht geschlossen. Danach wird nicht mehr geöffnet |
+| **Entität des Helligkeitssensors** | – | Jede Entität mit einer Zahl als Zustand. Ohne Auswahl fahren Rollläden mit dieser Art nicht |
+
+Der Button **Für alle Rollläden übernehmen** schreibt beide Helligkeitswerte in alle Rollläden. Eigene Werte der Rollläden werden überschrieben.
+
+### Urlaub und Feiertage
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Gesetzliche Feiertage berücksichtigen** | an | An Feiertagen gelten die Zeiten des Wochenendes |
+| **Entität für gesetzliche Feiertage (heute)** | – | Kalender, Arbeitstag-Sensor oder eine andere Entität mit an / aus |
+| **Entität für gesetzliche Feiertage (morgen, optional)** | – | Nur nötig, wenn der morgige Tag nicht automatisch ermittelt werden kann. Ein Kalender und die Integration Arbeitstag (Workday) brauchen sie nicht |
+| **Die Entität ist ein Arbeitstag-Sensor (an = Arbeitstag)** | aus | Einschalten für den Sensor der Integration Arbeitstag (Workday) |
+| **Entität für Urlaub** | – | Schaltet den Urlaub ein und aus, zum Beispiel ein `input_boolean` |
+
+### Schulferien
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Entität für Schulferien verwenden (z. B. einen Kalender)** | aus | An: Die Schulferien kommen aus einem Kalender oder einer anderen Entität. Aus: Es gilt der Schalter **Schulferien** |
+| **Entität für Schulferien (heute)** | – | Nur wenn eingeschaltet: Kalender oder Entität mit an / aus |
+| **Entität für Schulferien (morgen, optional)** | – | Nur wenn eingeschaltet: bei einem Kalender nicht nötig |
+| **Entität für Schulferien** | – | Nur wenn ausgeschaltet: Diese Entität stellt den Schalter **Schulferien** |
+
+### Sonderzeiten
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Bestimmte Rollläden später schließen (beim jeweiligen Rollladen aktivieren)** | aus | Schaltet das [späte Schließen](#spätes-schließen) ein |
+| **Uhrzeit für das späte Schließen** | 22:15 | Zeitpunkt des späten Schließens |
+| **Uhrzeit, zu der Rollläden aus der Zwischenposition ganz schließen** | 22:00 | Siehe [Zwischenposition](#zwischenposition) |
+| **Nur öffnen, wenn die letzte Bewegung so lange her ist** | 0 min | Ein Bereich öffnet einen Rollladen nicht, wenn er innerhalb dieser Zeit bewegt wurde. Beispiel: Bei 60 Minuten öffnet ein Rollladen, den du um 06:30 Uhr wieder geschlossen hast, um 07:00 Uhr nicht. Das Öffnen fällt aus und wird nicht nachgeholt. Gilt nur für Bereiche |
+| **Samstag zählt zur Arbeitswoche** | aus | Siehe [Feiertage und Urlaub](#feiertage-schulferien-und-urlaub) |
+
+### Sommer
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Beginn des Sommers** | 01.03. | Erster Tag des Zeitraums für **Im Sommer nicht schließen** |
+| **Ende des Sommers** | 30.09. | Letzter Tag des Zeitraums |
+
+Beide Angaben haben das Format Tag.Monat. mit einem Punkt am Ende. Der Zeitraum darf über den Jahreswechsel gehen.
+
+### Weihnachten
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Beginn der Weihnachtszeit** | 01.12. | An diesem Tag geht der Schalter **Weihnachtszeit** an |
+| **Ende der Weihnachtszeit** | 06.01. | Nach diesem Tag geht der Schalter aus |
+
+### Alarme
+
+Die Entität schaltet den Alarm ein und aus. Sie muss an oder aus melden, siehe [Welche Entitäten du auswählen kannst](#welche-entitäten-du-auswählen-kannst). Die Position gilt für alle Rollläden, die auf diesen Alarm reagieren.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Entität für Windalarm 1** | – | Entität mit an / aus |
+| **Position bei Windalarm 1** | 100 % | Position während des Alarms |
+| **Entität für Windalarm 2** | – | Entität mit an / aus |
+| **Position bei Windalarm 2** | 100 % | Position während des Alarms |
+| **Entität für Regenalarm** | – | Entität mit an / aus |
+| **Position bei Regenalarm** | 100 % | Position während des Alarms |
+| **Entität für Frostalarm** | – | Entität mit an / aus |
+| **Position bei Frostalarm** | 80 % | Position statt ganz geschlossen |
+| **Entität für Feueralarm** | – | Entität mit an / aus |
+| **Position bei Feueralarm** | 100 % | Position während des Alarms |
+
+### Weitere Einstellungen
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Aktuellen Rollladenstatus prüfen** | aus | Wartet nach einer Bewegung, bevor die Position bewertet wird. Für Rollläden, die ihre Position spät melden |
+| **Wartezeit bis zur Prüfung** | 60 s | Muss länger sein als eine ganze Fahrt des langsamsten Rollladens. Nur sichtbar, wenn die Prüfung an ist. Das [Lüften](#lüften) verwendet diese Zeit immer |
+| **Manuellen Modus bei bekannten Positionen nicht auslösen** | aus | Fährst du einen Rollladen genau auf seine Position für geöffnet, geschlossen oder Sonnenschutz, bleibt er im Automatikmodus |
+| **Aktuelle Positionen runden** | Aus | Rundet die gemeldete Position auf 5 oder 10. Hilft zum Beispiel, wenn ein Rollladen bei 29 statt 30 anhält |
+
+### Standort
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Breitengrad** | leer | Leer: Es gilt der Standort von Home Assistant |
+| **Längengrad** | leer | Leer: Es gilt der Standort von Home Assistant |
+
+Die Buttons **Position von Home Assistant übernehmen** und **Position des Browsers übernehmen** füllen beide Felder aus. Aus dem Standort werden alle Zeiten der Sonne berechnet.
+
+## So entscheidet die Automatik
+
+### Arten der Steuerung
+
+| Art | Öffnet | Schließt |
+|---|---|---|
+| **Aus** | nicht nach Zeitplan | nicht nach Zeitplan |
+| **Bereich** | zur Zeit des Bereichs | zur Zeit des Bereichs |
+| **Bereich (Automatik)** | wie der Bereich, aber nur, solange der Schalter **Automatik** des Bereichs an ist | ebenso |
+| **Sonnenaufgang** / **Sonnenuntergang** | bei Sonnenaufgang + **Verzögerung beim Öffnen** | bei Sonnenuntergang + **Verzögerung beim Schließen** |
+| **Ende der goldenen Stunde** / **Goldene Stunde** | wenn die Sonne am Morgen höher als etwa 6° steht, + Verzögerung | wenn die Sonne am Abend unter etwa 6° sinkt, + Verzögerung |
+| **Sonnenhöhe (Elevation)** | – | wenn die Sonne am Nachmittag auf den Wert des Rollladens gesunken ist |
+| **Helligkeitssensor** | wenn es heller als der Wert ist, ab **Frühestens öffnen** | wenn es dunkler als der Wert ist, ab **Frühestens schließen** |
+| **Nur manuell** | nicht nach Zeitplan, auch nicht mit dem Button „Öffnen“ für alle Rollläden oder einen Bereich | nicht nach Zeitplan, auch nicht mit dem Button „Schließen“ für alle Rollläden oder einen Bereich |
+
+Bitte beachte:
+
+- **Aus** und **Nur manuell** schalten nur das Öffnen und Schließen nach Zeitplan ab. Sonnenschutz, Alarme und das späte Schließen arbeiten weiter. Möchtest du das nicht, stelle **Sonnenschutz abhängig von** auf **Aus** und schalte **Rollladen spät schließen** aus. Um einen Rollladen ganz herauszunehmen, schalte **Aktiv** aus
+- **Sonnenaufgang**, **Sonnenuntergang** und **Goldene Stunde** haben keine früheste oder späteste Uhrzeit. Verwende dafür einen Bereich
+- **Sonnenhöhe (Elevation):** Geprüft wird alle 5 Minuten. Ist der Wert höher, als die Sonne an diesem Tag steigt, schließt der Rollladen nicht. Im Winter passiert das schnell: In Berlin erreicht die Sonne Ende Dezember nur 14°
+- **Helligkeitssensor:** Es gibt keine späteste Uhrzeit für das Schließen. Verwende das späte Schließen als Absicherung. Der Sensor öffnet nur geschlossene Rollläden und nur einmal am Tag
+- Hat ein Rollladen die Position schon erreicht, bewegt er sich nicht. Nur sein Modus ändert sich
+
+### Was hat Vorrang
+
+Vom höchsten zum niedrigsten Vorrang:
+
+1. **Buttons und manuelle Fahrten.** Buttons beachten weder Fenster, Automatikschalter, Sommer und Weihnachten noch die Alarme für Wind und Regen. Beim Schließen beachten sie Frost. Während eines Feueralarms funktioniert nur das Öffnen
+2. **Feueralarm.** Sperrt alle automatischen Fahrten und alle anderen Alarme
+3. **Andere Alarme.** Automatische Fahrten während eines Alarms werden gemerkt und danach nachgeholt
+4. **Offenes Fenster.** Sperrt automatische Fahrten, je nach **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)**
+5. **Spätes Schließen.** Schließt ganz, unabhängig von der Steuerungsart, vom Schalter für automatisches Schließen, vom Sommer und von Weihnachten
+6. **Sommer.** Verhindert das Schließen nach Zeitplan, wenn es beim Rollladen eingeschaltet ist
+7. **Weihnachtsposition**, dann **Zwischenposition**. Sie ersetzen beim Schließen die geschlossene Position
+8. **Öffnen und Schließen nach Zeitplan.** Es gilt, was zuletzt kommt. Fahrten nach Zeitplan laufen auch im manuellen Modus
+9. **Sonnenschutz.** Beginnt nur aus der offenen Position und nicht im manuellen Modus
+
+> **Warnung:** Die Buttons bewegen den Rollladen auch bei offener Tür oder während eines Alarms. Achte vor dem Schließen mit einem Button darauf, dass niemand draußen auf der Terrasse ist.
+
+### Zeiten im Laufe des Tages
+
+- Die Zeiten des Tages werden beim Start, jede Nacht um 02:30 Uhr und bei jeder Änderung von Feiertag oder Urlaub berechnet
+- Um 02:30 Uhr werden außerdem alle Rollläden zurückgesetzt: Der manuelle Modus endet
+- Läuft Home Assistant zum Zeitpunkt einer Fahrt nicht, wird diese Fahrt nicht nachgeholt
+
+### Zwischenposition
+
+Mit **Erst in Zwischenposition fahren und später ganz schließen** schließt der Rollladen in zwei Schritten. Beispiel: Er schließt bei Sonnenuntergang um 18:00 Uhr auf 50 % und um 22:00 Uhr ganz.
+
+- Der Zeitpunkt für den zweiten Schritt ist **Uhrzeit, zu der Rollläden aus der Zwischenposition ganz schließen**. Er gilt für alle Rollläden
+- Schließt der Rollladen erst nach diesem Zeitpunkt, schließt er sofort ganz
+- Ist die Weihnachtsposition aktiv, gibt es keine Zwischenposition
+
+### Spätes Schließen
+
+Das späte Schließen schließt Rollläden, die zu einer bestimmten Uhrzeit noch offen sind, zum Beispiel weil der Helligkeitssensor nicht reagiert hat. Du schaltest es auf der Seite Einstellungen unter **Sonderzeiten** ein. Bei jedem neuen Rollladen ist es schon eingeschaltet (**Rollladen spät schließen**).
+
+Das späte Schließen fährt immer auf **Position geschlossen**. Es schließt auch Rollläden mit der Art **Aus** oder **Nur manuell** und solche, die im Sommer nicht schließen sollen oder in der Weihnachtsposition stehen. Schalte bei ihnen **Rollladen spät schließen** aus. Offene Fenster und Alarme werden beachtet.
+
+### Weihnachten
+
+Der Schalter **Weihnachtszeit** geht am Anfang des Zeitraums an und am Ende aus. Du kannst ihn auch von Hand bedienen. Das gilt dann bis zum nächsten Anfang oder Ende.
+
+Solange er an ist, fahren Rollläden mit **Zur Weihnachtszeit eine eigene Position verwenden** beim Schließen nach Zeitplan auf **Position zur Weihnachtszeit** statt auf **Position geschlossen**. Buttons und das späte Schließen sind davon nicht betroffen.
+
+Während eines Frostalarms gilt auch in der Weihnachtszeit die **Position bei Frostalarm**. Danach fährt der Rollladen auf die Weihnachtsposition.
+
+## Sonnenschutz
+
+### Arten des Sonnenschutzes
+
+Alle Bedingungen einer Art müssen gleichzeitig erfüllt sein.
+
+| Art | Richtung der Sonne | Außentemperatur | Helligkeit | Innentemperatur |
+|---|---|---|---|---|
+| **Aus** | – | – | – | – |
+| **Innen- und Außentemperatur/Helligkeit** | – | ja | falls ausgewählt | ja |
+| **Himmelsrichtung** | ja | – | – | – |
+| **Innen- und Außentemperatur/Helligkeit und Himmelsrichtung** | ja | ja | falls ausgewählt | ja |
+| **Außentemperatur/Helligkeit und Himmelsrichtung** | ja | ja | falls ausgewählt | – |
+| **Außentemperatur/Helligkeit** | – | ja | falls ausgewählt | – |
+| **Innentemperatur** | – | – | – | ja |
+
+- „ja“ bei einer Temperatur bedeutet: **Der Sensor muss ausgewählt sein.** Ohne ihn beginnt der Sonnenschutz nie
+- „falls ausgewählt“ bedeutet: Die Helligkeit zählt nur, wenn ein Helligkeitssensor ausgewählt ist
+- Soll nur die Helligkeit entscheiden, wähle eine Art mit Außentemperatur, einen Temperatursensor und einen sehr niedrigen Schwellwert
+
+### Beispiel: Wohnzimmer nach Süden
+
+| Einstellung | Wert |
+|---|---|
+| **Sonnenschutz abhängig von** | Außentemperatur/Helligkeit und Himmelsrichtung |
+| **Position im Sonnenschutz** | 30 % |
+| **Himmelsrichtung des Fensters** | 180° |
+| **Bereich um die Himmelsrichtung (+/-)** | 60° |
+| **Schwellwert Außentemperatur** / Hysterese | 23 °C / 5 % |
+| **Schwellwert Helligkeit** / Hysterese | 20000 lux / 30 % |
+| **Sonnenschutz erst beenden, wenn es so lange dunkler ist** | 20 min |
+| **Rollladen im Sonnenschutz halten** | aus |
+
+**Beginn:** Der Rollladen fährt auf 30 %, wenn alles davon zutrifft:
+
+- Die Sonne steht zwischen 120° und 240° (180 − 60 und 180 + 60)
+- Draußen sind es mehr als 23 °C
+- Es ist heller als 20000 Lux
+- Die Sonne steht höher als 10° (**Sonnenschutz beenden bei Sonnenhöhe**)
+- Der Rollladen ist ganz offen und nicht im manuellen Modus
+- Das Fenster ist geschlossen oder die Automatik darf auch bei offenem Fenster schließen
+- Der Schalter **Automatischer Sonnenschutz** des Rollladens ist an
+
+**Ende:** Der Rollladen öffnet wieder, sobald eines davon zutrifft:
+
+- Die Sonne hat 240° überschritten
+- Die Außentemperatur liegt unter 21,85 °C (23 °C minus 5 %)
+- Es war 20 Minuten lang dunkler als 14000 Lux (20000 Lux minus 30 %). Wird es zwischendurch heller als 20000 Lux, beginnt die Zeit von vorn
+- Die Sonne steht tiefer als 10°
+
+Die Bedingungen werden alle 5 Minuten und bei Änderungen der Sensoren geprüft. Eine kleine Wolke bewegt den Rollladen deshalb nicht.
+
+### Gut zu wissen
+
+- **Rollladen im Sonnenschutz halten** ist standardmäßig **an**. Dann gilt keine der Bedingungen für das Ende, und der Rollladen bleibt bis zum Abend im Sonnenschutz
+- Der Bereich um die Himmelsrichtung kann nicht über Norden (0°/360°) hinausgehen
+- Ist der Rollladen beim Beginn des Sonnenschutzes noch geschlossen, zum Beispiel am Wochenende, fährt er beim nächsten automatischen Öffnen gleich in die Position für den Sonnenschutz
+- Einen neuen Rollladen muss ShutterControl erst einmal bewegt haben, oder es muss eine Nacht vergehen. Vorher kennt ShutterControl seine Position nicht und der Sonnenschutz beginnt nicht
+- Schaltest du **Automatischer Sonnenschutz** aus, bleibt der Rollladen, wo er ist. Der Sonnenschutz beginnt nicht und endet nicht
+- Der Button für den Sonnenschutz fährt den Rollladen unabhängig von den Bedingungen. Der Modus ist dann „Sonnenschutz (manuell)“. Er endet mit der nächsten Fahrt oder am Abend, wenn die Sonne unter **Sonnenschutz beenden bei Sonnenhöhe** sinkt und **Rollladen im Sonnenschutz halten** aus ist
+
+### Hitzeschutz
+
+Ist **Hitzeschutz (Rollladen bei Hitze ganz schließen)** an und ist es draußen wärmer als **Außentemperatur, ab der der Hitzeschutz aktiv wird**, schließt der Rollladen ganz.
+
+- Die Bedingungen des Sonnenschutzes müssen ebenfalls erfüllt sein
+- Wird es wieder kühler, fährt der Rollladen nicht zurück in die Position für den Sonnenschutz. Er öffnet, wenn der Sonnenschutz endet
+- Bei den Arten **Himmelsrichtung** und **Innentemperatur** gibt es keinen Hitzeschutz
+
+## Fenster und Türen
+
+### Kontakt einrichten
+
+1. Wähle den Kontakt bei **Entität des Fensterkontakts** aus
+2. Prüfe **Zustand bei geschlossenem Fenster**. Die Liste enthält die Zustände des Kontakts so, wie Home Assistant sie anzeigt. Der Zustand, den er gerade hat, ist mit „(aktuell)“ markiert
+3. Meldet der Kontakt auch ein gekipptes Fenster, wähle diesen Zustand bei **Zustand bei gekipptem Fenster** aus
+
+![Einstellungen des Rollladens Schlafzimmer mit einem Fenstergriff, der geschlossen, gekippt und offen meldet](../img/de/shutter-window.png)
+
+| Kontakt | Zustand geschlossen | Zustand gekippt |
+|---|---|---|
+| `binary_sensor` (Fenster, Tür) | **Geschlossen** (`off`), schon ausgewählt | wird nicht angeboten, er hat nur zwei Zustände |
+| Griffsensor mit Text | zum Beispiel `closed`, schon ausgewählt, wenn der Sensor seine Zustände nennt und einer davon `closed` ist | zum Beispiel `tilted` |
+| Griffsensor mit Zahlen | zum Beispiel `0`, bitte auswählen | zum Beispiel `1` |
+| `cover` für ein Fenster, zum Beispiel ein Dachfenster | **Geschlossen**, schon ausgewählt. Geschlossen ist nur die Position 0. Jede andere Position bedeutet offen | wird nicht angeboten |
+
+- Nennt dein Sensor seine möglichen Zustände nicht, steht nur der aktuelle in der Liste. Schließe das Fenster und wähle den Zustand mit „(aktuell)“, oder wähle **Anderer Zustand** und gib ihn ein. Groß- und Kleinschreibung zählen
+- Jeder Zustand, der weder „geschlossen“ noch „gekippt“ ist, bedeutet „offen“
+- Der Zustand für das geschlossene Fenster ist nötig. **Ohne ihn gilt das Fenster immer als offen**
+- Erscheint der Hinweis „Die ausgewählte Entität kennt diesen Zustand nicht“, wähle den Zustand neu aus
+
+**Nach einem Update von Version 0.3 oder älter:** Bestehende Einstellungen funktionieren weiter. Es gibt eine Ausnahme: Hattest du bei einem `binary_sensor` 0, 1 oder 2 gewählt, wähle den Zustand neu aus. Diese Werte haben nie gepasst, das Fenster galt deshalb immer als offen.
+
+### Schutz vor dem Aussperren
+
+Mit **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)** legst du fest, was die Automatik bei offenem Fenster darf:
+
+| Auswahl | Automatisches Öffnen | Automatisches Schließen und Sonnenschutz |
+|---|---|---|
+| **Aus** | nein | nein |
+| **Öffnen** | ja | nein |
+| **Schließen** | nein | ja |
+| **Öffnen und Schließen** | ja | ja |
+
+Für eine Terrassentür ist **Aus** oder **Öffnen** richtig. Bitte beachte:
+
+- Ein **gekipptes** Fenster gilt hier als geschlossen. Die Automatik fährt normal
+- Wind-, Regen- und Feueralarm bewegen den Rollladen auch bei offenem Fenster
+- Buttons und manuelle Fahrten werden nicht gesperrt
+
+### Fahrt nach dem Schließen nachholen
+
+Mit **Position nach dem Schließen des Fensters anfahren** holt der Rollladen die letzte gesperrte Fahrt nach, sobald das Fenster geschlossen ist. Das hängt von **Rollladen bei Änderung am Fenster bewegen** ab:
+
+| Bewegung durch das Fenster | Verpasstes Schließen | Verpasstes Öffnen eines geschlossenen Rollladens |
+|---|---|---|
+| **Aus** | wird nachgeholt | wird **nicht** nachgeholt |
+| **Öffnen** | wird **nicht** nachgeholt | Rollladen ist wegen des Fensters schon offen |
+| **Schließen** | wird nachgeholt | wird nachgeholt |
+| **Öffnen und Schließen** | wird nachgeholt | wird nachgeholt, falls der Rollladen nicht wegen des Fensters schon offen ist |
+
+### Rollladen mit dem Fenster bewegen
+
+Mit **Rollladen bei Änderung am Fenster bewegen** bewegt sich der Rollladen, wenn jemand das Fenster öffnet oder schließt:
+
+| Auswahl | Fenster wird geöffnet oder gekippt | Fenster wird geschlossen |
+|---|---|---|
+| **Aus** | nichts | nichts, außer bei einer verpassten Fahrt |
+| **Öffnen** | fährt hoch auf die Position für das offene oder gekippte Fenster | bleibt dort |
+| **Schließen** | nichts | fährt auf die Position, die jetzt gilt |
+| **Öffnen und Schließen** | fährt hoch auf die Position für das offene oder gekippte Fenster | fährt zurück oder auf die Position, die inzwischen gilt |
+
+- Beim Öffnen fährt der Rollladen nur, wenn er weiter geschlossen ist als die Position für das Fenster
+- Ist der Schalter **Automatisch öffnen** des Rollladens aus, fährt er nicht hoch. Ist **Automatisch schließen** aus, fährt er nicht zurück. Mit **Beim Öffnen des Fensters auch bei ausgeschalteter Automatik fahren** änderst du das
+- **Verzögerung beim Öffnen des Fensters** und **Verzögerung beim Schließen des Fensters** verhindern Fahrten, wenn das Fenster nur kurz offen ist. Nach der Wartezeit wird das Fenster noch einmal geprüft
+
+### Lüften
+
+Mit **Diese Positionen auch verwenden, wenn eine Automatik bei offenem oder gekipptem Fenster schließt** läuft ein automatisches Schließen bei gekipptem Fenster so ab: Der Rollladen schließt zuerst ganz, wartet und fährt dann hoch auf **Position bei gekipptem Fenster**. Die Lamellen sind dann etwas geöffnet.
+
+- Die Wartezeit ist **Wartezeit bis zur Prüfung**, standardmäßig 60 Sekunden
+- Bei offenem Fenster und **Position bei offenem Fenster** funktioniert es genauso, wenn **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)** das Schließen erlaubt
+- Es gilt nicht für Buttons und nicht während eines Frostalarms
+
+### Beispiel: Terrassentür
+
+Der Rollladen soll nicht schließen, solange die Tür offen ist. Ist er geschlossen und jemand öffnet die Tür, soll er öffnen und danach wieder schließen.
+
+| Einstellung | Wert |
+|---|---|
+| **Zustand bei geschlossenem Fenster** | Geschlossen |
+| **Rollladen bei Änderung am Fenster bewegen** | Öffnen und Schließen |
+| **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)** | Öffnen |
+| **Position bei offenem Fenster** | 100 % |
+| **Position nach dem Schließen des Fensters anfahren** | an |
+| **Verzögerung beim Schließen des Fensters** | 30 s |
+
+## Feiertage, Schulferien und Urlaub
+
+An Feiertagen, im Urlaub und in den Schulferien gelten die Zeiten des Wochenendes. Für den Abend zählt der **nächste** Tag: Kannst du morgen ausschlafen, gelten schon heute beim Schließen die Zeiten des Wochenendes.
+
+| Tag | Öffnen | Schließen |
+|---|---|---|
+| Montag bis Donnerstag | Arbeitswoche | Arbeitswoche |
+| Freitag | Arbeitswoche | Wochenende |
+| Samstag | Wochenende | Wochenende |
+| Sonntag | Wochenende | Arbeitswoche |
+| Tag vor einem Feiertag | wie sonst an diesem Tag | Wochenende |
+| Feiertag | Wochenende | hängt vom nächsten Tag ab |
+| Schalter Urlaub ist an | Wochenende | Wochenende |
+| **Samstag zählt zur Arbeitswoche**: Freitag | Arbeitswoche | Arbeitswoche |
+| **Samstag zählt zur Arbeitswoche**: Samstag | Arbeitswoche | Wochenende |
+
+Das ist nur für Bereiche wichtig. Sonnenaufgang, Sonnenuntergang, goldene Stunde, Sonnenhöhe und Helligkeitssensor arbeiten jeden Tag gleich.
+
+### Gesetzliche Feiertage
+
+| Quelle | Was du tun musst |
+|---|---|
+| Kalender, zum Beispiel aus der Integration Feiertag (Holiday) | Wähle den Kalender für heute aus. Der morgige Tag wird aus demselben Kalender gelesen |
+| Integration Arbeitstag (Workday) | Wähle ihren `binary_sensor` aus und schalte **Die Entität ist ein Arbeitstag-Sensor (an = Arbeitstag)** ein. Der morgige Tag wird automatisch abgefragt |
+| Andere Entität mit an / aus | Wähle sie für heute aus. Für den Abend davor ist eine zweite Entität für morgen nötig |
+
+Bei einem Kalender zählt jeder Termin des Tages. Verwende einen Kalender, der nur Feiertage enthält. Die Entitäten werden jede Stunde und bei Änderungen gelesen.
+
+### Schulferien im Kalender
+
+Schalte **Entität für Schulferien verwenden (z. B. einen Kalender)** ein und wähle einen Kalender mit den Schulferien aus, oder verwende den Schalter **Schulferien**. Zusätzlich muss beim Bereich **Schulferien berücksichtigen** an sein.
+
+### Urlaub
+
+Schalte auf der Seite Übersicht **Urlaub** ein. Alle Bereiche verwenden dann die Zeiten des Wochenendes. Soll das automatisch gehen, wähle bei **Entität für Urlaub** eine Entität aus, zum Beispiel ein `input_boolean` oder einen Kalender.
+
+## Alarme
+
+Für einen Alarm brauchst du drei Dinge:
+
+1. Eine Entität mit an / aus auf der Seite Einstellungen unter **Alarme**
+2. Die Position für diesen Alarm
+3. Den Schalter für diesen Alarm bei jedem Rollladen, der reagieren soll
+
+Meldet deine Wetterstation nur eine Windgeschwindigkeit, lege unter **Einstellungen** > **Geräte & Dienste** > **Helfer** einen Helfer vom Typ **Schwellenwertsensor** an und wähle ihn hier aus. Eine Windgeschwindigkeit selbst eignet sich nicht als Alarm.
+
+| Alarm | Am Anfang | Am Ende |
+|---|---|---|
+| Wind 1, Wind 2, Regen | Fährt auf die Position des Alarms, auch bei offenem Fenster oder im manuellen Modus | Fährt auf die Position, die inzwischen gilt |
+| Frost | Fährt einen ganz geschlossenen Rollladen bei geschlossenem Fenster auf die Position bei Frost, damit er nicht festfriert. Auch beim Schließen während des Frosts fährt er nur auf diese Position | Schließt ganz oder bis zur Weihnachtsposition, wenn er geschlossen sein soll |
+| Feuer | Fährt auf die Position des Alarms. Hat Vorrang vor allen anderen Alarmen und automatischen Fahrten | **Bleibt dort.** Die Automatik des Rollladens pausiert, bis du einen Button verwendest oder ihn von Hand bewegst oder bis 02:30 Uhr |
+
+- Ein Alarm reagiert, wenn sich die Entität **ändert**
+- Sind Wind und Regen gleichzeitig aktiv, gilt der Alarm, der zuletzt begonnen hat. Endet einer davon, fährt der Rollladen auf die Position des Alarms, der noch aktiv ist
+- Automatische Fahrten während eines Alarms gehen nicht verloren. Der Rollladen holt sie am Ende nach. Ausnahmen: Nach einem Feueralarm wird nichts nachgeholt, und das Öffnen mit dem Helligkeitssensor folgt mit dem nächsten Helligkeitswert
+- Ist das Fenster am Ende eines Wind- oder Regenalarms noch offen, fährt der Rollladen auf **Position bei offenem Fenster** und holt den Rest nach, wenn das Fenster geschlossen wird. Ist **Position nach dem Schließen des Fensters anfahren** aus, bleibt er bis zur nächsten Fahrt auf der Position des Alarms
+- Ein Alarm bewegt nur Rollläden, bei denen er eingeschaltet ist
+- Während eines Feueralarms schließt kein Button einen Rollladen und keiner fährt ihn in den Sonnenschutz. Das gilt für alle Rollläden, auch ohne eingeschalteten Feueralarm. Den Schieberegler eines einzelnen Rollladens kannst du weiter verwenden
+
+> **Warnung:** ShutterControl ist kein Sicherheitssystem. Verlass dich beim Brandschutz oder beim Schutz von Markisen vor Wind nicht allein darauf.
+
+## Manueller Modus
+
+Wird ein Rollladen mit dem Wandschalter, der Fernbedienung, der App oder dem Schieberegler bewegt, bemerkt ShutterControl, dass die Position nicht der erwarteten entspricht. Der Rollladen ist dann im **manuellen Modus**.
+
+| Im manuellen Modus | |
+|---|---|
+| Sonnenschutz | pausiert, er beginnt nicht und endet nicht |
+| Öffnen und Schließen nach Zeitplan | läuft weiter |
+| Spätes Schließen, Fenster, Alarme | laufen weiter |
+
+Der manuelle Modus endet
+
+- mit der nächsten automatischen Fahrt
+- mit jedem Button von ShutterControl für diesen Rollladen
+- nachts um 02:30 Uhr
+
+Bitte beachte:
+
+- Öffnest du einen Rollladen am Morgen von Hand ganz, bevor die Automatik es tut, geht er nicht in den manuellen Modus. Der Sonnenschutz bleibt möglich
+- Mit **Manuellen Modus bei bekannten Positionen nicht auslösen** zählt eine Fahrt genau auf die Position für geöffnet, geschlossen oder Sonnenschutz nicht als manuell
+- Der Button **Automatik** für alle Rollläden beendet den manuellen Modus. **Achtung:** Einen Rollladen, der weder offen noch geschlossen noch in der Position für den Sonnenschutz ist, öffnet er
+- Soll ein Rollladen nicht nach Zeitplan fahren, schalte bei ihm **Automatisch öffnen** und **Automatisch schließen** aus
+
+## Entitäten
+
+ShutterControl legt das Gerät **ShutterControl** und für jeden Rollladen ein eigenes Gerät an. Die IDs entstehen aus den Namen in der Sprache von Home Assistant. Die IDs hier stammen von einem deutschen System. Deine findest du unter **Einstellungen** > **Geräte & Dienste** > **ShutterControl**.
+
+### Gerät ShutterControl
+
+| Entität | Beispiel für eine ID | Bedeutung |
+|---|---|---|
+| Feiertag / Urlaub | `switch.shuttercontrol_feiertag_urlaub` | Urlaub, siehe [Feiertage](#feiertage-schulferien-und-urlaub) |
+| Schulfrei | `switch.shuttercontrol_schulfrei` | Schulferien |
+| Weihnachtsmodus | `switch.shuttercontrol_weihnachtsmodus` | Der Schalter **Weihnachtszeit** der Übersicht |
+| Automatik eines Bereichs | `switch.shuttercontrol_automatik_wohnbereich` | Der Schalter **Automatik** des Bereichs |
+| Alle Rollläden öffnen / schließen | `button.shuttercontrol_alle_rollladen_offnen` `button.shuttercontrol_alle_rollladen_schliessen` | Fährt alle Rollläden, außer denen mit **Nur manuell** |
+| Rollläden eines Bereichs öffnen / schließen | `button.shuttercontrol_rollladen_wohnbereich_offnen` `button.shuttercontrol_rollladen_wohnbereich_schliessen` | Fährt die Rollläden des Bereichs |
+| Sonnenschutz für alle / für einen Bereich | `button.shuttercontrol_sonnenschutz_fur_alle_rollladen` `button.shuttercontrol_sonnenschutz_wohnbereich` | Fährt in die Position für den Sonnenschutz |
+| Alle Rollläden auf Automatik | `button.shuttercontrol_alle_rollladen_auf_automatik` | Beendet den manuellen Modus, siehe [Manueller Modus](#manueller-modus) |
+| Hochfahrzeit / Runterfahrzeit eines Bereichs | `sensor.shuttercontrol_hochfahrzeit_wohnbereich` `sensor.shuttercontrol_runterfahrzeit_wohnbereich` | Zeiten von heute, zum Beispiel `06:30` |
+| Sonnenaufgang, Sonnenuntergang | `sensor.shuttercontrol_sonnenaufgang` `sensor.shuttercontrol_sonnenuntergang` | Zeiten von heute ohne Verzögerung |
+| Goldene Stunde, Ende goldene Stunde | `sensor.shuttercontrol_goldene_stunde` `sensor.shuttercontrol_ende_goldene_stunde` | Abends und morgens |
+| Aktuelle Sonnenhöhe / aktueller Sonnenstand (Azimut) | `sensor.shuttercontrol_aktuelle_sonnenhohe` `sensor.shuttercontrol_aktueller_sonnenstand_azimut` | In Grad, alle 5 Minuten |
+| Weihnachtszeit aktiv | `binary_sensor.shuttercontrol_weihnachtszeit_aktiv` | Heute liegt im eingestellten Zeitraum |
+
+Die IDs eines eigenen Bereichs enthalten seinen Namen, zum Beispiel `button.shuttercontrol_rollladen_buro_offnen`.
+
+### Gerät eines Rollladens
+
+| Entität | Beispiel für eine ID | Bedeutung |
+|---|---|---|
+| Automatisch hoch | `switch.kuche_automatisch_hoch` | Erlaubt das automatische Öffnen |
+| Automatisch runter | `switch.kuche_automatisch_runter` | Erlaubt das automatische Schließen, außer dem späten Schließen |
+| Automatischer Sonnenschutz | `switch.kuche_automatischer_sonnenschutz` | Erlaubt den Sonnenschutz |
+| Letzte automatische Aktion | `sensor.kuche_letzte_automatische_aktion` | Modus des Rollladens, siehe nächste Tabelle |
+| Aktuelle Position | `sensor.kuche_aktuelle_position` | Position in %, wie ShutterControl sie sieht |
+
+### Zustände von „Letzte automatische Aktion“
+
+| Zustand | Anzeige | Bedeutung |
+|---|---|---|
+| `none` | Keine Aktion | Keine Fahrt seit 02:30 Uhr |
+| `up` | Geöffnet | Geöffnet |
+| `down` | Geschlossen | Geschlossen |
+| `middle` | Zwischenposition | Erster Schritt beim Schließen |
+| `Xmas` | Weihnachtsposition | Bis zur Weihnachtsposition geschlossen |
+| `sunProtect` | Sonnenschutz | Sonnenschutz durch die Automatik |
+| `manu_sunProtect` | Sonnenschutz (manuell) | Sonnenschutz durch einen Button |
+| `OpenInSunProtect` | Offen im Sonnenschutz | Das nächste automatische Öffnen fährt in die Position für den Sonnenschutz |
+| `Manu_Mode` | Manueller Modus | Von Hand bewegt |
+| `triggered` | Fenster/Tür offen | Wegen des Fensters bewegt |
+| `wind1` `wind2` `rain` `frost` `fire` | Name des Alarms | Wegen eines Alarms bewegt |
+
+### Welche Entitäten du auswählen kannst
+
+| Einstellung | Passende Entitäten |
+|---|---|
+| Rollladen | `cover`, `number`, `input_number`. Ein `cover` verwendet Positionen von 0 (geschlossen) bis 100 (offen). Eine `number` darf andere Werte verwenden, zum Beispiel 0 bis 255 |
+| Fensterkontakt | Eine Entität mit festen Zuständen: `binary_sensor`, ein Griffsensor, `input_select`, `select`, `input_boolean`, `switch` oder ein `cover` für ein Fenster oder eine Tür. Zahlen werden als Zahlen verglichen (`0` und `0.0` sind gleich), Texte genau so, wie sie sind |
+| Alarme, Urlaub, Automatik eines Bereichs | Nur Entitäten mit den Zuständen an / aus: `binary_sensor`, `input_boolean`, `switch`, `calendar` oder `schedule` |
+| Temperatur, Helligkeit | Jede Entität mit einer Zahl als Zustand |
+| Feiertage, Schulferien | `calendar` oder eine Entität mit den Zuständen an / aus |
+
+Die Liste zeigt zuerst nur passende Entitäten. **Alle Entitäten anzeigen** zeigt auch die anderen. Liefert die ausgewählte Entität nicht die richtige Art von Wert, erscheint ein Hinweis unter dem Feld.
+
+Entitäten mit anderen Zuständen, zum Beispiel eine `person` (`home` / `not_home`) oder ein Sensor mit einer Windgeschwindigkeit, funktionieren als Entität mit an / aus nicht zuverlässig. Lege unter **Einstellungen** > **Geräte & Dienste** > **Helfer** einen Helfer an und wähle ihn stattdessen aus:
+
+| Du hast | Helfer |
+|---|---|
+| Eine Zahl, zum Beispiel Windgeschwindigkeit oder Regen | **Schwellenwertsensor**: an über oder unter einem Grenzwert |
+| Eine Person oder einen Text | **Template** > **Binärsensor** mit einem Template wie `{{ is_state('person.anna', 'home') }}` |
+
+Ist eine Entität nicht verfügbar, gilt ihr letzter Zustand weiter. Nach einem Neustart lösen nur echte Änderungen eine Fahrt aus.
+
+## Beispiele für Automationen und Dashboards
+
+Ersetze die IDs durch deine eigenen.
+
+### Wohnbereich schließen, wenn der Fernseher angeht
+
+```yaml
+alias: Wohnbereich für den Fernseher schließen
+triggers:
+  - trigger: state
+    entity_id: media_player.fernseher
+    from: "off"
+    to: "on"
+conditions:
+  - condition: sun
+    after: sunset
+actions:
+  - action: button.press
+    target:
+      entity_id: button.shuttercontrol_rollladen_wohnbereich_schliessen
+mode: single
+```
+
+### Meldung, wenn ein Rollladen auf Wind oder Regen reagiert
+
+```yaml
+alias: Meldung bei Wetteralarm
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.kuche_letzte_automatische_aktion
+      - sensor.wohnzimmer_letzte_automatische_aktion
+    to:
+      - wind1
+      - wind2
+      - rain
+actions:
+  - action: persistent_notification.create
+    data:
+      title: Rollläden
+      message: "{{ trigger.to_state.name }}: {{ trigger.to_state.state }}"
+mode: queued
+```
+
+### Kein Sonnenschutz während einer Videokonferenz
+
+Solange der Schalter aus ist, bleibt der Rollladen in seiner Position. Der Button öffnet vorher den ganzen Bereich.
+
+```yaml
+alias: Kein Sonnenschutz in der Videokonferenz
+triggers:
+  - trigger: state
+    entity_id: input_boolean.videokonferenz
+    to:
+      - "on"
+      - "off"
+actions:
+  - if:
+      - condition: state
+        entity_id: input_boolean.videokonferenz
+        state: "on"
+    then:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.buro_automatischer_sonnenschutz
+      - action: button.press
+        target:
+          entity_id: button.shuttercontrol_rollladen_buro_offnen
+    else:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.buro_automatischer_sonnenschutz
+mode: single
+```
+
+### Dashboard
+
+Füge eine Karte hinzu, wähle **Manuell** und füge diesen Code ein:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: tile
+    entity: cover.kueche
+    name: Küche
+    features:
+      - type: cover-open-close
+      - type: cover-position
+  - type: entities
+    title: Rollläden
+    show_header_toggle: false
+    entities:
+      - entity: switch.shuttercontrol_feiertag_urlaub
+      - entity: switch.shuttercontrol_automatik_wohnbereich
+      - entity: sensor.shuttercontrol_hochfahrzeit_wohnbereich
+      - entity: sensor.shuttercontrol_runterfahrzeit_wohnbereich
+      - entity: sensor.kuche_letzte_automatische_aktion
+  - type: horizontal-stack
+    cards:
+      - type: button
+        entity: button.shuttercontrol_alle_rollladen_offnen
+        name: Öffnen
+        icon: mdi:window-shutter-open
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.shuttercontrol_alle_rollladen_offnen
+      - type: button
+        entity: button.shuttercontrol_alle_rollladen_schliessen
+        name: Schließen
+        icon: mdi:window-shutter
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.shuttercontrol_alle_rollladen_schliessen
+```
+
+## Export, Import und Backup
+
+**Backup:** Die Konfiguration ist in jedem Backup von Home Assistant enthalten. Zusätzlich kannst du sie in eine Datei exportieren.
+
+**Export:** Wähle im Drei-Punkte-Menü **Konfiguration exportieren**. Die Konfiguration wird als JSON angezeigt. Du kannst sie kopieren oder als `shuttercontrol-JJJJ-MM-TT.json` herunterladen. Noch nicht gespeicherte Änderungen sind enthalten.
+
+**Import:** Du kannst nur Dateien importieren, die mit **Konfiguration exportieren** erstellt wurden, auch aus einer älteren Version.
+
+1. Wähle im Drei-Punkte-Menü **Konfiguration importieren**
+2. Wähle die Datei aus oder füge ihren Inhalt ein und wähle **Importieren**
+3. Die importierte Konfiguration ersetzt die angezeigte. Gespeichert ist noch nichts
+4. Gibt es eine Entität nicht mehr, zum Beispiel nach dem Umzug auf ein neues System, nennt eine Meldung die Felder. Wähle dort eine vorhandene Entität aus
+5. Prüfe alles und wähle **Speichern**. Zum Abbrechen verwirfst du die Änderungen
+
+## Fehlersuche und häufige Fragen
+
+### Ein Rollladen bewegt sich nicht
+
+Prüfe in dieser Reihenfolge:
+
+1. Bewegt sich der Rollladen, wenn du seine Entität direkt in Home Assistant bedienst? Wenn nicht, liegt es nicht an ShutterControl
+2. Ist der Rollladen **Aktiv**, und sind die Änderungen gespeichert?
+3. Sind die Schalter **Automatisch öffnen**, **Automatisch schließen** und **Automatischer Sonnenschutz** an? Wähle dazu den Namen des Rollladens auf der Seite Übersicht aus
+4. Ist ein Bereich mit dem Zusatz **(Automatik)** gewählt? Dann muss der Schalter **Automatik** des Bereichs an sein
+5. Gibt es einen Fensterkontakt, und stimmt **Zustand bei geschlossenem Fenster**? Bei einem falschen Zustand ist das Fenster für ShutterControl immer offen
+6. Stimmen die Zeiten des Bereichs auf der Seite Übersicht? Denk daran, dass am Freitag beim Schließen die Zeiten des Wochenendes gelten
+7. Ist gerade Sommer und **Im Sommer nicht schließen** an?
+8. Wurde der Rollladen kurz vorher bewegt? Siehe **Nur öffnen, wenn die letzte Bewegung so lange her ist**
+9. Ist ein Feueralarm aktiv, oder war heute einer aktiv?
+
+### Der Sonnenschutz beginnt nicht
+
+- Ist für jede Temperatur, die die Art braucht, ein Sensor ausgewählt?
+- Ist der Rollladen ganz offen, genau auf **Position geöffnet**? Meldet er 99 statt 100, verwende **Aktuelle Positionen runden**
+- Ist er im manuellen Modus? Das siehst du auf der Seite Übersicht
+- Vergleiche Azimut und Sonnenhöhe mit dem Bereich des Rollladens und mit **Sonnenschutz beenden bei Sonnenhöhe**. Du siehst beide auf der Seite Übersicht, wenn du die Tageslinie auswählst
+- Hat der Schwellwert die Einheit des Sensors? 23 ist für einen Sensor in °F viel zu niedrig
+- Ist der Rollladen neu? Fahre ihn einmal mit einem Button von ShutterControl
+
+### Der Sonnenschutz endet nicht
+
+Schalte **Rollladen im Sonnenschutz halten** aus. Es ist standardmäßig an.
+
+### Der Rollladen geht in den manuellen Modus, obwohl ihn niemand bewegt hat
+
+Der Rollladen meldet eine andere Position als die, die ShutterControl angefordert hat.
+
+- **Er hält neben dem Ziel an**, zum Beispiel bei 29 statt 30: Stelle **Aktuelle Positionen runden** auf 5 oder 10. Verwende Positionen, die durch diese Zahl teilbar sind
+- **Er meldet seine Position spät oder in Schritten:** Schalte **Aktuellen Rollladenstatus prüfen** ein und stelle eine Wartezeit ein, die länger als eine ganze Fahrt ist
+
+Solange ein `cover` `opening` oder `closing` meldet, wartet ShutterControl auf den Stillstand, höchstens 180 Sekunden. Ein Rollladen, der länger braucht, geht in den manuellen Modus. Dasselbe passiert, wenn ein Gerät die Bewegung nicht meldet und länger als 10 Sekunden auf derselben Zwischenposition bleibt.
+
+### Mein Rollladen hat keine Position, nur auf und zu
+
+Du kannst ihn trotzdem verwenden. ShutterControl fährt ihn an das nächste Ende: Positionen ab 50 % öffnen ihn, kleinere schließen ihn. Eine Position von 30 % im Sonnenschutz schließt ihn also ganz.
+
+### Auf und zu sind vertauscht
+
+Stelle **Position geöffnet** auf 0 und **Position geschlossen** auf 100. Passe auch die Positionen für Sonnenschutz, Fenster, Weihnachten und Zwischenposition an. Die Positionen der Alarme gelten für alle Rollläden und lassen sich nicht für einen einzelnen umdrehen. Kannst du die Richtung im Gerät selbst umstellen, ist das der bessere Weg.
+
+### Die Rollläden fahren nicht alle gleichzeitig
+
+Das ist Absicht, weil viele Motoren auf einmal eine hohe Last sind. Die Zeit dazwischen ist **Pause zwischen den einzelnen Rollläden**. Es gibt sie in jedem Bereich und auf der Seite Einstellungen. Alle Buttons und das späte Schließen verwenden den Wert des Wohnbereichs.
+
+### Die Seite fehlt in der Seitenleiste
+
+Die Seite ist nur für Administratoren sichtbar. Fehlt sie auch dort, prüfe unter **Einstellungen** > **Geräte & Dienste**, ob ShutterControl eingerichtet ist und läuft. Lade nach einem Update die Seite im Browser neu.
+
+### Debug-Protokoll
+
+Öffne **Einstellungen** > **Geräte & Dienste** > **ShutterControl** und wähle im Drei-Punkte-Menü **Debug-Protokoll aktivieren**. Wenn du es wieder ausschaltest, wird das Protokoll heruntergeladen.
+
+Für längere Zeit fügst du das in die `configuration.yaml` ein und startest Home Assistant neu:
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.shuttercontrol: debug
+```
+
+Das Protokoll findest du unter **Einstellungen** > **System** > **Protokolle**. Es enthält die Fahrten und den Grund dafür.
+
+## Hilfe
+
+Fehler und Ideen meldest du unter [Issues auf GitHub](https://github.com/simatec/ha-shuttercontrol/issues). Bitte gib an:
+
+- die Version von ShutterControl und von Home Assistant
+- was du erwartet hast und was passiert ist, mit Uhrzeit
+- das Debug-Protokoll aus dieser Zeit
+- die exportierte Konfiguration. Entferne vorher Breiten- und Längengrad daraus

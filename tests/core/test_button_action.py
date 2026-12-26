@@ -63,3 +63,26 @@ async def test_auto_all_keeps_a_known_position(level: int, action: str) -> None:
     await button_action(host, "autoAll", settings)
     assert host.writes == []
     assert settings[0]["currentAction"] == action
+
+
+@pytest.mark.parametrize("fire_enabled", [True, False])
+@pytest.mark.parametrize(
+    ("button", "writes"),
+    [("closeAll", []), ("closeLiving", []), ("closeArea1", []), ("sunProtect", []), ("sunProtectLiving", []),
+     ("openAll", [("s", 100)]), ("openLiving", [("s", 100)])],
+)
+async def test_no_button_closes_during_a_fire_alarm(button: str, writes: list, fire_enabled: bool) -> None:
+    host = _host()
+    host.config.update({"alarmFire": "fire", "areas": [{"id": "area1", "name": "Office"}]})
+    fire = [True]
+    host.foreign = lambda state_id: State(fire[0] if state_id == "fire" else host.level(state_id, 50), True)
+    row = _shutter("s", "living", "living")
+    row["enableAlarmFire"] = fire_enabled
+    await button_action(host, button, [row])
+    assert host.writes == writes
+
+    # after the alarm the buttons work again
+    fire[0] = False
+    host.writes.clear()
+    await button_action(host, "closeAll", [row])
+    assert host.writes == [("s", 0)]

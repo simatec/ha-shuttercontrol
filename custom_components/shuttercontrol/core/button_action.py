@@ -7,7 +7,7 @@ from typing import Any
 from .areas import own_area_button
 from .js import device_name, js_str, loose_eq, parse_float, round_level, to_number
 from .set_shutter import set_shutter_info, set_shutter_state
-from .shutter_alarm import check_frost_alarm
+from .shutter_alarm import check_frost_alarm, is_fire_alarm
 
 
 async def button_action(adapter: Any, button_state: str, shutter_settings: list[Any]) -> list[Any] | None:
@@ -25,6 +25,13 @@ async def button_action(adapter: Any, button_state: str, shutter_settings: list[
     own_types = (own_area, f"{own_area}-auto")
 
     if shutter_settings is not None:
+        # escape routes stay open: no button closes a shutter during a fire alarm
+        if (
+            own_action in ("close", "sunProtect") or button_state.startswith(("close", "sunProtect"))
+        ) and await is_fire_alarm(adapter):
+            adapter.log.warning(f"Button {button_state} is ignored: there is a fire alarm")
+            return shutter_settings
+
         match button_state:
             case "openLiving":
                 res_living = [d for d in shutter_settings if d["typeUp"] in ("living", "living-auto")]

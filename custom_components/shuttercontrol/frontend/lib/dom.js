@@ -102,7 +102,7 @@ export function setText(el, text) {
     }
 }
 
-/** ioBroker stored booleans of old configurations as strings */
+/** Switches of old configurations can be stored as text */
 export function isTrue(value) {
     return value === true || value === 'true';
 }

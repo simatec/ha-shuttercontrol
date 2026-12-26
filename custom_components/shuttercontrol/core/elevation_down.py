@@ -64,7 +64,6 @@ async def elevation_down(
                     if (
                         truthy(status_alarm_frost)
                         and loose_eq(shutter_settings[s]["enableAlarmFrost"], True)
-                        and down_action != "Xmas"
                     ):
                         target_level = parse_float(adapter.config["alarmFrostLevel"])
                         down_action = "frost"

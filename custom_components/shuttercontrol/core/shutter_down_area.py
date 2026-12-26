@@ -72,7 +72,6 @@ async def _drive_shutter_down_area(
                     if (
                         loose_eq(status_alarm_frost, True)
                         and loose_eq(shutter_settings[s]["enableAlarmFrost"], True)
-                        and down_action != "Xmas"
                     ):
                         target_level = parse_float(adapter.config["alarmFrostLevel"])
                         down_action = "frost"

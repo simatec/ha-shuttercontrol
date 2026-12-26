@@ -21,8 +21,7 @@ import { openExportDialog, openImportDialog } from './views/transfer.js';
 
 const SPONSOR_URL = 'https://github.com/sponsors/simatec';
 const DONATE_URL = 'https://paypal.me/mk1676';
-const WIKI_URL = 'https://github.com/simatec/ioBroker.shuttercontrol/wiki';
-const README_URL = 'https://github.com/simatec/ha-shuttercontrol#readme';
+const DOCS_URL = 'https://github.com/simatec/ha-shuttercontrol/blob/main/docs';
 
 const PAGES = [
     { id: 'overview', label: 'Overview', icon: 'view-dashboard' },
@@ -439,7 +438,7 @@ class ShuttercontrolPanel extends HTMLElement {
     }
 
     menuItems() {
-        const { t } = this.ctx;
+        const { t, lang } = this.ctx;
         const link = (label, iconName, url) => ({ label, icon: iconName, action: () => window.open(url, '_blank', 'noopener') });
         return [
             {
@@ -457,8 +456,7 @@ class ShuttercontrolPanel extends HTMLElement {
                 action: () => this.openImport(),
             },
             null,
-            link(t('Documentation'), 'help-circle', README_URL),
-            link('Wiki', 'book-open-variant', WIKI_URL),
+            link(t('Documentation'), 'help-circle', `${DOCS_URL}/${lang === 'de' ? 'de' : 'en'}/README.md`),
             link('GitHub Sponsors', 'heart', SPONSOR_URL),
             link('PayPal', 'hand-heart', DONATE_URL),
         ];

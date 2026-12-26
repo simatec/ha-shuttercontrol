@@ -5,7 +5,7 @@
 import { createEntityField } from './entity-field.js';
 import { areaText, MAX_AREA_NAME } from './areas.js';
 import { checkField, labelText, padTime } from './config-defs.js';
-import { describeValue, domainOf, entityValue, formatState } from './ha.js';
+import { contactKey, contactStates, describeValue, formatState, isUnavailable, wrongKind } from './ha.js';
 import { h, icon, isTrue, setText, switchInput, toStr, uid } from './dom.js';
 
 const OTHER = '__other__';
@@ -35,9 +35,9 @@ function createControl(ctx, field, model) {
     const value = () => model.value(field.attr);
 
     /** Shows the label and the problem of the value or the hint. Returns the problem. */
-    const update = hint => {
+    const update = (hint, shownField = field) => {
         setText(label, labelText(t, field.label, model.globals()));
-        const problem = checkField(field, value(), model.get(), model.globals());
+        const problem = checkField(shownField, value(), model.get(), model.globals());
         const text = problem && (problem.value === undefined ? t(problem.key) : `${t(problem.key)}: ${problem.value}`);
         setText(help, text || hint || (field.help ? t(field.help) : ''));
         help.classList.toggle('error', !!problem?.blocking);
@@ -58,14 +58,24 @@ function createControl(ctx, field, model) {
             helpId: help.id,
             kind: field.kind,
             value: () => toStr(value()),
-            onSelect: entityId => (field.onSelect || (val => model.set(field.attr, val)))(entityId),
+            onSelect: entityId => {
+                if (field.onSelect) {
+                    field.onSelect(entityId);
+                } else if (field.changes) {
+                    model.update(field.changes(entityId, ctx.hass?.states?.[entityId], model.get()));
+                } else {
+                    model.set(field.attr, entityId);
+                }
+            },
         });
         const sync = () => {
             const state = ctx.hass?.states?.[toStr(value())];
             const current = state && `${t('Current value')}: ${describeValue(ctx.hass, state)}`;
             const missing = !state && value() ? t('Entity not found') : '';
-            const problem = update([field.help && t(field.help), current || missing].filter(Boolean).join(' · '));
-            help.classList.toggle('warn', !!missing && !problem);
+            const wrong = state && wrongKind(field.kind, state);
+            const hints = [field.help && t(field.help), current || missing, wrong && t(wrong)];
+            const problem = update(hints.filter(Boolean).join(' · '));
+            help.classList.toggle('warn', !!(missing || wrong) && !problem);
             markInvalid(picker.el.firstChild, problem);
             picker.sync();
         };
@@ -89,8 +99,8 @@ function createControl(ctx, field, model) {
         return { el, label, help, sync };
     }
 
-    if (field.type === 'sensorValue') {
-        return { label, help, ...createSensorValue(ctx, field, model, base, label, update) };
+    if (field.type === 'contactState') {
+        return { label, help, ...createContactState(ctx, field, model, base, label, help, update) };
     }
 
     // inputs with a text: number, time, date, coordinate, name
@@ -101,8 +111,18 @@ function createControl(ctx, field, model) {
         '.value': field.type === 'time' ? padTime(value()) : toStr(value()),
         oninput: () => model.set(field.attr, readValue(field, input)),
     });
+    const unit = h('span', { class: 'unit', 'aria-hidden': 'true' }, field.unit);
     const sync = () => {
         let hint = '';
+        const shownField = field.unitOf ? withSensorUnit(ctx, field, model) : field;
+        if (field.unitOf) {
+            setText(unit, shownField.unit);
+            for (const name of ['min', 'max']) {
+                if (shownField[name] !== undefined) {
+                    input[name] = shownField[name];
+                }
+            }
+        }
         if (field.globalDefault) {
             input.placeholder = toStr(model.globals()[field.globalDefault]);
             if (toStr(value()) === '') {
@@ -115,10 +135,14 @@ function createControl(ctx, field, model) {
         if (field.type === 'coordinate') {
             input.placeholder = String(ctx.hass?.config?.[field.attr] ?? '');
         }
-        markInvalid(input, update(hint));
+        markInvalid(input, update(hint, shownField));
     };
+    const el = field.unit ? h('div', { class: 'unit-field' }, input, unit) : input;
+    if (field.unitOf) {
+        ctx.watch(el, { ids: () => [toStr(model.value(field.unitOf))], update: sync });
+    }
     return {
-        el: field.unit ? h('div', { class: 'unit-field' }, input, h('span', { class: 'unit', 'aria-hidden': 'true' }, field.unit)) : input,
+        el,
         label,
         help,
         sync,
@@ -127,6 +151,21 @@ function createControl(ctx, field, model) {
             sync();
         },
     };
+}
+
+/** The field with the unit of its sensor and the recommended range in this unit, the backend compares the plain numbers */
+function withSensorUnit(ctx, field, model) {
+    const isTemperature = field.unit === '°C';
+    const unit =
+        ctx.hass?.states?.[toStr(model.value(field.unitOf))]?.attributes.unit_of_measurement ||
+        (isTemperature && ctx.hass?.config?.unit_system?.temperature) ||
+        field.unit;
+    if (unit === field.unit || unit === 'lx') {
+        return field;
+    }
+    const convert = value => (unit === '°F' ? value * 1.8 + 32 : value + 273);
+    const range = isTemperature && ['°F', 'K'].includes(unit) ? { min: convert(field.min), max: convert(field.max) } : {};
+    return { ...field, unit, ...range };
 }
 
 function inputAttributes(field) {
@@ -144,7 +183,7 @@ function inputAttributes(field) {
     }
 }
 
-/** Value in the type the adapter stores: numbers of a shutter as string, the global ones as number */
+/** Value in the type the backend expects: numbers of a shutter as string, the global ones as number */
 function readValue(field, input) {
     if (field.type === 'number' && input.validity.badInput) {
         // the browser does not tell what was entered, this value is reported as problem
@@ -161,10 +200,11 @@ function readValue(field, input) {
 }
 
 /**
- * Value of the window contact in a certain state. Besides the values of the adapter, the values of the selected
- * sensor are offered and any other text can be entered: the sensors of Home Assistant can have states like `tilted`.
+ * State of the window contact that means "closed" or "tilted". The states of the selected entity are offered with the
+ * texts of Home Assistant; for an entity that does not tell its states the current one or any other can be used.
+ * `none` means "not configured".
  */
-function createSensorValue(ctx, field, model, base, label, update) {
+function createContactState(ctx, field, model, base, label, help, update) {
     const { t } = ctx;
     const { select, el: selectEl } = selectInput({
         ...base,
@@ -174,7 +214,6 @@ function createSensorValue(ctx, field, model, base, label, update) {
                 other.value = '';
                 other.focus();
             } else {
-                other.hidden = true;
                 model.set(field.attr, select.value);
             }
         },
@@ -183,81 +222,87 @@ function createSensorValue(ctx, field, model, base, label, update) {
         type: 'text',
         class: 'input',
         'aria-labelledby': label.id,
-        placeholder: t('Other value'),
+        placeholder: t('Other state'),
         autocomplete: 'off',
         autocapitalize: 'off',
         spellcheck: 'false',
         hidden: true,
-        oninput: () => model.set(field.attr, other.value.trim()),
-        onblur: () => render(),
+        oninput: () => model.set(field.attr, other.value.trim() || 'none'),
+        onblur: () => sync(),
     });
+    const el = h('div', { class: 'stack' }, selectEl, other);
     let rendered = '';
 
-    const sensor = () => ctx.hass?.states?.[toStr(model.get()[field.source])];
+    const contactId = () => toStr(model.get()[field.source]);
+    const contact = () => ctx.hass?.states?.[contactId()];
+    const same = (a, b) => contactKey(contactId(), a) === contactKey(contactId(), b);
+    const stored = () => toStr(model.value(field.attr)) || 'none';
 
-    /** Values the sensor can have: [value for the adapter, text of Home Assistant] */
-    function sensorValues() {
-        const state = sensor();
-        if (!state) {
-            return new Map();
-        }
-        const raw = Array.isArray(state.attributes.options) ? state.attributes.options.map(String) : [];
-        if (['binary_sensor', 'input_boolean', 'switch'].includes(domainOf(state.entity_id))) {
-            raw.push('on', 'off');
-        }
-        const values = new Map(raw.map(text => [toStr(entityValue({ ...state, state: text })) || text, formatState(ctx.hass, state, text)]));
-        const current = entityValue(state);
-        if (current !== undefined && !values.has(toStr(current)) && toStr(current).length <= 40) {
-            values.set(toStr(current), formatState(ctx.hass, state));
-        }
-        return values;
-    }
-
-    function render() {
-        const value = toStr(model.value(field.attr));
-        const values = sensorValues();
-        const standard = new Set(field.options.map(opt => opt.value));
-        const extra = [...values].filter(([val]) => !standard.has(val));
-        const withText = (val, text) => (text && text !== val ? `${val} (${text})` : val);
-        const known = standard.has(value) || values.has(value);
-        // rendered only on changes, an opened list would be closed otherwise
-        const key = JSON.stringify([value, [...values]]);
-        if (key !== rendered) {
-            rendered = key;
-            select.replaceChildren(
-                ...field.options.map(opt => h('option', { value: opt.value }, withText(t(opt.label), values.get(opt.value)))),
-                ...(extra.length
-                    ? [h('optgroup', { label: t('Values of the sensor') }, extra.map(([val, text]) => h('option', { value: val }, withText(val, text))))]
-                    : []),
-                ...(known ? [] : [h('option', { value }, value)]),
-                h('option', { value: OTHER }, `${t('Other value')} …`),
-            );
-            select.value = value;
-        }
-        other.hidden = true;
-        showState();
-    }
-
-    function showState() {
-        const state = sensor();
-        update(state ? `${t('Current value')}: ${describeValue(ctx.hass, state)}` : '');
-    }
-
-    const el = h('div', { class: 'stack' }, selectEl, other);
-    ctx.watch(el, {
-        ids: () => [toStr(model.get()[field.source])],
-        update: () => (ctx.isFocused(select) || ctx.isFocused(other) ? showState() : render()),
-    });
-    let source;
-    return {
-        el,
-        sync: () => {
-            if (source !== model.get()[field.source]) {
-                source = model.get()[field.source];
-                render();
+    /** Options of the list: [state, text] and the one that is selected */
+    function getOptions() {
+        const state = contact();
+        const known = contactStates(contactId(), state);
+        const states = [...(known || [])];
+        const current = isUnavailable(state) ? null : state.state;
+        const add = value => {
+            if (!states.some(entry => same(entry, value))) {
+                states.push(value);
             }
-        },
-    };
+        };
+        if (current !== null && current !== 'none' && current.length <= 40) {
+            add(current);
+        }
+        const value = stored();
+        // a state the contact does not have stays visible, so the user can correct it
+        const unknown = value !== 'none' && !!known && !known.some(entry => same(entry, value));
+        if (value !== 'none') {
+            add(value);
+        }
+        const texts = states.map(entry => (state && !(unknown && entry === value) ? formatState(ctx.hass, state, entry) : entry));
+        return {
+            unknown,
+            value: value === 'none' ? value : states.find(entry => same(entry, value)),
+            // with two states there is no third one for a tilted window
+            useful: field.required || value !== 'none' || !known || states.length > 2,
+            options: [
+                ...states.map((entry, i) => {
+                    const text = texts.indexOf(texts[i]) === texts.lastIndexOf(texts[i]) ? texts[i] : `${texts[i]} (${entry})`;
+                    return [entry, current !== null && same(entry, current) ? t('%s (current)', text) : text];
+                }),
+                ...(known ? [] : [[OTHER, `${t('Other state')} …`]]),
+            ],
+        };
+    }
+
+    function sync() {
+        const { options, value, unknown, useful } = getOptions();
+        const typing = ctx.isFocused(other) && !other.hidden;
+        if (!typing) {
+            const list = [['none', t(field.required ? 'Please select a value' : 'not used')], ...options];
+            // rendered only on changes, an opened list would be closed otherwise
+            const key = JSON.stringify(list);
+            if (key !== rendered) {
+                rendered = key;
+                select.replaceChildren(...list.map(([entry, text]) => h('option', { value: entry }, text)));
+            }
+            if (select.value !== value) {
+                select.value = value;
+            }
+            other.hidden = true;
+        }
+        const problem = update(unknown ? t('The entity does not have this state') : '');
+        select.setAttribute('aria-invalid', problem?.blocking ? 'true' : 'false');
+        if (unknown && !problem) {
+            help.classList.add('warn');
+        }
+        const row = el.closest('[data-attr]');
+        if (row && (!field.visible || field.visible(model.get()))) {
+            row.hidden = !useful;
+        }
+    }
+
+    ctx.watch(el, { ids: () => [contactId()], update: sync });
+    return { el, sync };
 }
 
 /** Row with label and help on the left side and the input on the right side */
@@ -284,6 +329,7 @@ export function createFields(ctx, fields, model, { custom = {}, place = (field, 
     const sync = () => {
         for (const { field, control, row } of entries) {
             row.hidden = !!field.visible && !field.visible(model.get());
+            // may also hide the row
             control.sync?.();
         }
     };

@@ -2,6 +2,12 @@
 
 The fixtures hold what ioBroker.shuttercontrol 3.0.3 itself did in these scenarios (see recorder/README.md): every drive
 command, every write of an own state, every log message and the runtime states at the end, with the time in milliseconds.
+
+Intended deviations since version 0.4.0, their scenarios are compared with fixtures/deviations.ndjson.gz instead:
+- no button closes a shutter during a fire alarm
+- the frost position also applies at christmas
+- an alarm that is not enabled for a shutter does not move it
+- the drive at the end of the golden hour is made up for after an alarm
 """
 
 from __future__ import annotations
@@ -30,10 +36,19 @@ def _load(name: str) -> dict[str, dict[str, Any]]:
 HAND_MADE = {scenario["name"]: scenario for scenario in all_scenarios()}
 RECORDED = _load("scenarios.ndjson.gz")
 RANDOM = _load("random.ndjson.gz")
+DEVIATIONS = _load("deviations.ndjson.gz") if (HERE / "fixtures" / "deviations.ndjson.gz").exists() else {}
+
+
+def deviations(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
+    """Parts of the summaries that are not the same."""
+    return [key for key in ("drives", "final", "subjects", "states") if not strict_equal(expected[key], actual[key])]
 
 
 def _check(scenario: dict[str, Any], expected: dict[str, Any]) -> None:
     actual = summary(run_scenario(scenario))
+    if (deviation := DEVIATIONS.get(expected["name"])) is not None:
+        assert deviations(expected, actual), "this scenario does not deviate any more: record_deviations.py"
+        expected = deviation
     for index in range(max(len(expected["drives"]), len(actual["drives"]))):
         left = expected["drives"][index] if index < len(expected["drives"]) else None
         right = actual["drives"][index] if index < len(actual["drives"]) else None

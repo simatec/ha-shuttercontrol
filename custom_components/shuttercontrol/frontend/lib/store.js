@@ -70,7 +70,7 @@ export class ConfigStore {
         this.savedJson = '';
         /** Called after every change of the draft */
         this.onChange = () => {};
-        /** Access to the settings of the instance for the fields, see fields.js */
+        /** Access to the general settings for the fields, see fields.js */
         this.model = {
             get: () => this.draft,
             value: attr => getSetting(this.draft, attr),
@@ -181,6 +181,11 @@ export class ConfigStore {
         );
     }
 
+    /** A saved contact without the state "closed" must not prevent the change of other settings */
+    isSavedContact(shutter) {
+        return this.saved.events.some(row => ['shutterName', 'triggerID', 'triggerState'].every(key => row[key] === shutter[key]));
+    }
+
     /**
      * All problems that prevent saving.
      *
@@ -202,7 +207,7 @@ export class ConfigStore {
             for (const field of SHUTTER_FIELDS) {
                 if (!field.visible || field.visible(shutter)) {
                     const check = checkField(field, shutter[field.attr], shutter, this.draft);
-                    if (check?.blocking) {
+                    if (check?.blocking && !(field.type === 'contactState' && this.isSavedContact(shutter))) {
                         problems.push({ page: 'shutters', index, attr: field.attr, label: field.label, key: check.key, value: check.value, name });
                     }
                 }
@@ -243,38 +248,21 @@ export class ConfigStore {
 
 /* ------------------------------------------------------------------ export and import */
 
-/** The configuration as JSON text, in the format of the `native` part of an ioBroker instance */
+/** The configuration as JSON text: `{ "native": { … } }` */
 export function exportConfig(config) {
     return `${JSON.stringify({ native: cleanConfig(config) }, null, 4)}\n`;
 }
 
-/** Finds the configuration in an export: native JSON, instance object, object export or own export */
-function findNative(data, depth = 0) {
-    if (!data || typeof data !== 'object' || Array.isArray(data) || depth > 3) {
-        return null;
-    }
-    if (Array.isArray(data.events) || 'livingAutomatic' in data || 'W_shutterDownLiving' in data) {
-        return data;
-    }
-    const keys = Object.keys(data);
-    const candidates = [
-        ...['native', 'config', 'options'].filter(key => key in data),
-        ...keys.filter(key => /^system\.adapter\.shuttercontrol\.\d+$/.test(key)),
-        ...keys.filter(key => /shuttercontrol/i.test(key)),
-    ];
-    for (const key of candidates) {
-        const found = findNative(data[key], depth + 1);
-        if (found) {
-            return found;
-        }
-    }
-    return null;
+/** The configuration in an export of this page, also without the frame `native` */
+function findConfig(data) {
+    const config = data?.native ?? data;
+    return Array.isArray(config?.events) ? config : null;
 }
 
 const toBoolean = value => value === true || value === 'true' || value === 1;
 
 /**
- * Converts an import into a complete configuration.
+ * Converts an export of this page, also of an older version, into a complete configuration.
  *
  * @param {string} text JSON text
  * @param {object} defaults default configuration of the backend
@@ -288,7 +276,7 @@ export function importConfig(text, defaults) {
     } catch {
         throw new Error('Invalid JSON');
     }
-    const native = findNative(data);
+    const native = findConfig(data);
     if (!native) {
         throw new Error('No Shuttercontrol configuration found');
     }
@@ -301,7 +289,6 @@ export function importConfig(text, defaults) {
             return toBoolean(value);
         }
         if (type === 'number') {
-            // the old admin page stored numbers as strings
             const num = parseFloat(toStr(value).trim().replace(',', '.'));
             return Number.isFinite(num) ? num : fallback;
         }
@@ -346,7 +333,7 @@ export function importConfig(text, defaults) {
         }
         for (const [key, value] of Object.entries(template)) {
             if (!(key in shutter)) {
-                // a missing option is not active in the adapter, whatever the default of a new shutter is
+                // a missing option is not active, whatever the default of a new shutter is
                 shutter[key] = typeof value === 'boolean' ? false : value;
             }
         }

@@ -23,6 +23,9 @@ python live.py --hand                      # the hand made ones of scenarios.py
 python record_fixtures.py                  # write ../fixtures again (after a change of scenarios.py)
 ```
 
+The port deviates intentionally in a few points, see `../test_parity.py`. These scenarios are recorded from the port with
+`python record_deviations.py`, all others have to do exactly what the original does.
+
 `live.py --coverage DIR` also measures which part of the original the scenarios execute, `node coverage.js --miss
 DIR/*.json` prints it. It needs `npm i istanbul-lib-instrument istanbul-lib-coverage` in a folder of `NODE_PATH`.
 
@@ -30,6 +33,7 @@ DIR/*.json` prints it. It needs `npm i istanbul-lib-instrument istanbul-lib-cove
 | --- | --- |
 | `sim.js` | original adapter with a simulated js-controller, clock and node-schedule |
 | `record.js` | scenarios to traces |
+| `record_deviations.py` | writes the scenarios with intended deviations |
 | `scenarios.py` | hand made scenarios |
 | `random_scenarios.py` | random scenarios of a seed |
 | `make_defaults.js` | writes `../defaults.json`, the defaults of the original |

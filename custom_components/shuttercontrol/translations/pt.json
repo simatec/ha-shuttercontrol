@@ -10,7 +10,7 @@
         },
         "data_description": {
           "publicHolInstance": "Um calendário com os feriados ou um sensor binário que está ligado nos feriados. Nesses dias são usados os horários do fim de semana.",
-          "publicHolInvert": "Ative para o sensor binário da integração Workday (ligado = dia útil)"
+          "publicHolInvert": "Ative para o sensor binário da integração Dia útil (Workday) (ligado = dia útil)"
         }
       }
     },
@@ -37,7 +37,7 @@
         },
         "data_description": {
           "publicHolInstance": "Um calendário com os feriados ou um sensor binário que está ligado nos feriados",
-          "publicHolInvert": "Ative para o sensor binário da integração Workday (ligado = dia útil)",
+          "publicHolInvert": "Ative para o sensor binário da integração Dia útil (Workday) (ligado = dia útil)",
           "latitude": "Deixe vazio para usar a localização do Home Assistant",
           "longitude": "Deixe vazio para usar a localização do Home Assistant",
           "currentShutterStateTime": "Tem de ser superior ao tempo do percurso completo da persiana mais lenta",

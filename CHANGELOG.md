@@ -1,4 +1,17 @@
 ## Changelog
+### 0.4.0 (2026-12-26)
+* (simatec) new design of the overview
+* (simatec) states of Home Assistant for window contacts, existing settings keep working
+* (simatec) units of the selected sensors for temperature and light
+* (simatec) hints for unsuitable entities
+* (simatec) error fixed when saving the general settings with a switch for public holidays
+* (simatec) no button closes the shutters during a fire alarm
+* (simatec) frost position also applies at christmas time
+* (simatec) alarms only move shutters for which they are enabled
+* (simatec) opening at the end of the golden hour is made up for after an alarm
+* (simatec) import only for backups of the integration
+* (simatec) documentation in English and German
+
 ### 0.3.0 (2026-12-26)
 * (simatec) new design of the sidebar panel in the style of Home Assistant
 * (simatec) title in the sidebar translated

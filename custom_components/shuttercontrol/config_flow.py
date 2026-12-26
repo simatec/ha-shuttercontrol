@@ -30,12 +30,16 @@ from .const import CONF_PUBLIC_HOLIDAY_INVERT, CONF_PUBLIC_HOLIDAY_SOURCE, CONF_
 from .core.js import norm
 from .settings import stored_config
 
-HOLIDAY_SCHEMA = {
-    vol.Optional(CONF_PUBLIC_HOLIDAY_SOURCE): EntitySelector(
-        EntitySelectorConfig(domain=["calendar", "binary_sensor", "input_boolean", "schedule"])
-    ),
-    vol.Required(CONF_PUBLIC_HOLIDAY_INVERT, default=False): BooleanSelector(),
-}
+_HOLIDAY_DOMAINS = ("calendar", "binary_sensor", "input_boolean", "schedule", "switch")
+
+
+def _holiday_schema(source: str = "") -> dict[vol.Marker, Any]:
+    """Fields of the public holidays. An entity of another domain that was selected in the sidebar is accepted."""
+    domains = list(dict.fromkeys([*_HOLIDAY_DOMAINS, *([source.split(".", 1)[0]] if source else [])]))
+    return {
+        vol.Optional(CONF_PUBLIC_HOLIDAY_SOURCE): EntitySelector(EntitySelectorConfig(domain=domains)),
+        vol.Required(CONF_PUBLIC_HOLIDAY_INVERT, default=False): BooleanSelector(),
+    }
 
 
 def _number(minimum: float, maximum: float | None, step: float | str = 1, unit: str | None = None) -> NumberSelector:
@@ -49,7 +53,6 @@ def _number(minimum: float, maximum: float | None, step: float | str = 1, unit: 
 
 OPTIONS_SCHEMA = vol.Schema(
     {
-        **HOLIDAY_SCHEMA,
         vol.Optional("latitude"): _number(-90, 90, "any", "°"),
         vol.Optional("longitude"): _number(-180, 180, "any", "°"),
         vol.Required("satIsWeek"): BooleanSelector(),
@@ -89,7 +92,7 @@ class ShuttercontrolFlowHandler(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             return self.async_create_entry(title=NAME, data={}, options=_apply(stored_config({}), user_input))
-        return self.async_show_form(step_id="user", data_schema=vol.Schema(HOLIDAY_SCHEMA))
+        return self.async_show_form(step_id="user", data_schema=vol.Schema(_holiday_schema()))
 
 
 class ShuttercontrolOptionsFlow(OptionsFlowWithReload):
@@ -105,6 +108,5 @@ class ShuttercontrolOptionsFlow(OptionsFlowWithReload):
             return self.async_create_entry(data=_apply(options, {**user_input, **coordinates}))
 
         suggested = {key: value for key, value in options.items() if value != ""}
-        return self.async_show_form(
-            step_id="init", data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, suggested)
-        )
+        schema = vol.Schema(_holiday_schema(options[CONF_PUBLIC_HOLIDAY_SOURCE])).extend(OPTIONS_SCHEMA.schema)
+        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, suggested))

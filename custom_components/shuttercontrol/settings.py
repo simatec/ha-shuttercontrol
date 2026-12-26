@@ -1,4 +1,4 @@
-"""Reading, checking and storing the configuration (the `native` section of the original adapter)."""
+"""Reading, checking and storing the configuration."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from .const import (
     CONF_AREAS,
     CONF_EVENTS,
     CONF_LAST_AREA,
+    CONTACT_STATE_FIELDS,
     DEFAULT_AREA,
     DEFAULT_CONFIG,
     DEFAULT_SHUTTER,
@@ -27,6 +28,7 @@ from .const import (
 from .core.areas import AREA_ID, BASE_AREAS, BASE_TOKENS, expand_areas, own_areas
 from .core.js import device_name, is_enabled, is_nan, js_str, to_number
 from .core.types import AdapterConfig, ShutterSettings
+from .foreign import contact_value
 
 _TIME = re.compile(r"^(\d{1,2}):(\d{2})(?::\d{2})?$")
 _DATE = re.compile(r"^(\d{2})\.(\d{2})\.?$")
@@ -99,8 +101,24 @@ def runtime_config(options: Mapping[str, Any]) -> AdapterConfig:
         ShutterSettings({**dict.fromkeys(SHUTTER_ENTITY_FIELDS, ""), "enabled": True, **row})
         for row in config[CONF_EVENTS]
     ]
+    for row in config[CONF_EVENTS]:
+        for key in CONTACT_STATE_FIELDS:
+            if (state := row.get(key)) not in (None, ""):
+                row[key] = contact_value(row["triggerID"], state)
     expand_areas(config)
     return config
+
+
+def restore_contact_states(
+    rows: list[dict[str, Any]], stored: list[Mapping[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """Put the configured states of the window contacts back into rows of the core, see runtime_config()."""
+    for row, original in zip(rows, stored or [], strict=False):
+        for key in CONTACT_STATE_FIELDS:
+            row.pop(key, None)
+            if key in original:
+                row[key] = original[key]
+    return rows
 
 
 def shutter_ids(options: Mapping[str, Any]) -> dict[str, str]:
@@ -307,6 +325,10 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
     if not row["name"] and is_enabled(row):
         errors.append(f"{label}: the entity of the shutter is missing")
 
+    for key in CONTACT_STATE_FIELDS:
+        if (state := row.get(key)) is not None:
+            # kept as it is, also the "true" and "false" of older versions, see contact_value()
+            row[key] = js_str(state).strip() or "none"
     for key in _ROW_FLAGS:
         if (value := row.get(key)) is None:
             continue

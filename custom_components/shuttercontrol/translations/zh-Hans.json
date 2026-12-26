@@ -10,7 +10,7 @@
         },
         "data_description": {
           "publicHolInstance": "包含公共假日的日历，或在公共假日开启的二元传感器。这些日子使用周末的时间。",
-          "publicHolInvert": "使用 Workday 集成的二元传感器时请开启（开启 = 工作日）"
+          "publicHolInvert": "使用“工作日”（Workday）集成的二元传感器时请开启（开启 = 工作日）"
         }
       }
     },
@@ -37,7 +37,7 @@
         },
         "data_description": {
           "publicHolInstance": "包含公共假日的日历，或在公共假日开启的二元传感器",
-          "publicHolInvert": "使用 Workday 集成的二元传感器时请开启（开启 = 工作日）",
+          "publicHolInvert": "使用“工作日”（Workday）集成的二元传感器时请开启（开启 = 工作日）",
           "latitude": "留空则使用 Home Assistant 的位置",
           "longitude": "留空则使用 Home Assistant 的位置",
           "currentShutterStateTime": "必须长于最慢的卷帘完成一次全程移动所需的时间",

@@ -23,6 +23,7 @@ export class EditorView {
             get: () => this.shutter,
             value: attr => this.shutter[attr],
             set: (attr, value) => store.updateShutter(index, { [attr]: value }),
+            update: changes => store.updateShutter(index, changes),
             globals: () => store.draft,
         };
         this.page = createPage({
@@ -75,7 +76,7 @@ export class EditorView {
                     type: 'entity',
                     kind: 'level',
                     check: () => store.checkEntity(this.index),
-                    // like in the adapter: the name of the selected object becomes the name of the shutter
+                    // the name of the selected entity becomes the name of the shutter
                     onSelect: id => {
                         const shutterName = id ? nameOfEntity(this.ctx, id, this.index) : toStr(this.shutter.shutterName);
                         store.updateShutter(this.index, { name: id, shutterName });
@@ -100,6 +101,7 @@ export class EditorView {
     /** Called when the page is visible: shows a field or starts with the selection of the entity */
     start({ attr, isNew }) {
         if (isNew) {
+            this.convertTemperatures();
             void this.control('name').open();
             return;
         }
@@ -108,6 +110,16 @@ export class EditorView {
             focusField(this.el, attr);
         } else {
             this.el.querySelector('[data-action="back"]').focus({ focusVisible: false });
+        }
+    }
+
+    /** The setpoints of a new shutter are °C, sensors report °F if Home Assistant is set to it */
+    convertTemperatures() {
+        if (this.ctx.hass?.config?.unit_system?.temperature === '°F') {
+            for (const attr of ['tempInside', 'tempOutside', 'tempHeatProtection']) {
+                this.control(attr).setValue(toFahrenheit(this.shutter[attr]));
+                this.ctx.store.updateShutter(this.index, { [attr]: toFahrenheit(this.shutter[attr]) });
+            }
         }
     }
 
@@ -137,6 +149,8 @@ export class EditorView {
         }
     }
 }
+
+const toFahrenheit = value => String(Math.round(Number(value) * 1.8 + 32));
 
 /** Tab of a field, the first one for name and entity */
 function tabOf(attr) {

@@ -128,13 +128,14 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
             return { success: true };
         },
         'shuttercontrol/drive': () => ({ success: true }),
+        call_service: () => ({ context: {} }),
     };
     const makeHass = () => ({
         states: mock.states,
         language,
         locale: { language, number_format: 'language' },
         themes: { darkMode: dark },
-        config: { latitude: 52.52, longitude: 13.4 },
+        config: { latitude: 52.52, longitude: 13.4, time_zone: 'Europe/Berlin' },
         dockedSidebar: 'docked',
         formatEntityState: (state, value) => {
             const raw = value ?? state.state;

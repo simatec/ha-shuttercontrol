@@ -1,6 +1,5 @@
 /**
- * Translations. The files in ../i18n contain the texts of ioBroker.shuttercontrol (configuration, dialog and tab)
- * plus the texts of the Home Assistant panel.
+ * Translations, the texts are in ../i18n.
  */
 export const LANGUAGES = ['en', 'de', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru', 'uk', 'zh-cn'];
 
