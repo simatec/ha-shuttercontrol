@@ -5,14 +5,14 @@ import { button, h, icon, iconButton, isTrue, setText, switchInput, toStr } from
 import { labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { menuButton } from '../lib/dialogs.js';
 import { stateIcon } from '../lib/ha.js';
-import { addShutter, copyShutter, deleteShutter, moveShutter } from '../lib/shutter-actions.js';
+import { copyShutter, deleteShutter, moveShutter } from '../lib/shutter-actions.js';
 
 export class ShuttersView {
     /** @param {object} ctx context of the panel */
     constructor(ctx) {
         this.ctx = ctx;
         const { t } = ctx;
-        this.fab = button(t('Add shutter'), 'plus', () => addShutter(ctx), 'fab add', { 'data-action': 'add' });
+        this.fab = button(t('Add shutter'), 'plus', () => ctx.addShutter(), 'fab add', { 'data-action': 'add' });
         this.search = h('input', {
             type: 'search',
             autocomplete: 'off',
@@ -54,7 +54,7 @@ export class ShuttersView {
             icon('window-shutter'),
             h('h2', null, t('No shutters yet')),
             h('p', null, t('Add your first shutter. After that you choose when it opens and closes.')),
-            button(t('Add shutter'), 'plus', () => addShutter(ctx), 'filled', { 'data-action': 'add-first' }),
+            button(t('Add shutter'), 'plus', () => ctx.addShutter(), 'filled', { 'data-action': 'add-first' }),
         );
         this.el = h('div', { class: 'shutters' }, this.table, this.empty);
         this.render();

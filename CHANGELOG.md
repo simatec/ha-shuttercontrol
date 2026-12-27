@@ -1,4 +1,8 @@
 ## Changelog
+### 0.6.0 (2026-12-27)
+* (simatec) assistant for the setup of a shutter
+* (simatec) color of the buttons under the mouse pointer corrected
+
 ### 0.5.2 (2026-12-26)
 * (simatec) descriptions for the arrows and all other parts of the line of the day
 * (simatec) list with the course of the day

@@ -1,0 +1,931 @@
+/**
+ * Assistant that leads through all settings of a new shutter. The shutter is only added to the configuration at the
+ * end, so nothing is left behind if the user cancels.
+ *
+ * The complete progress is in `state`: the panel shows the assistant again with it, e.g. after the user came back from
+ * another page of Home Assistant.
+ */
+import { areaIcon, areaText, areaTypes, getSetting } from '../lib/areas.js';
+import { checkField, isOnlyTime, labelText, parseNumber, SHUTTER_TABS, TIME_COLUMNS, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
+import { button, h, icon, iconButton, isTrue, setText, toStr, uid } from '../lib/dom.js';
+import { createFields, focusField, settingsRow } from '../lib/fields.js';
+import { describeValue, domainOf, entityName, findEntities, isUnavailable, levelInfo } from '../lib/ha.js';
+import { nameOfEntity, newShutter } from '../lib/shutter-actions.js';
+
+/** More suggestions are confusing, the list with the search is always offered too */
+const MAX_SUGGESTIONS = 12;
+/** Covers that are not a shutter in front of a window */
+const OTHER_COVERS = ['door', 'garage', 'gate', 'window', 'damper'];
+
+const STEPS = [
+    { id: 'device', icon: 'window-shutter', label: 'Shutter', title: 'Which shutter do you want to set up?', help: 'wizard device help' },
+    { id: 'open', icon: 'weather-sunset-up', label: 'Open', title: 'When should the shutter open?', help: 'wizard open help' },
+    { id: 'close', icon: 'weather-sunset-down', label: 'Close', title: 'When should the shutter close?', help: 'wizard close help' },
+    { id: 'window', icon: 'window-closed-variant', label: 'Window contact / trigger', title: 'Is there a contact at the window?', help: 'wizard window help' },
+    { id: 'sun', icon: 'sun-angle', label: 'Sun protection', title: 'Should the shutter protect from the sun?', help: 'wizard sun help' },
+    { id: 'extras', icon: 'tune', label: 'Extra Settings', title: 'Are there any special cases?', help: 'wizard extras help' },
+    { id: 'alarms', icon: 'bell-alert-outline', label: 'Alarm Settings', title: 'Which alarms should the shutter react to?', help: 'wizard alarms help' },
+    { id: 'summary', icon: 'check', label: 'Summary', title: 'Is everything correct?', help: 'wizard summary help' },
+];
+const stepIndex = id => STEPS.findIndex(step => step.id === id);
+
+const TYPES = {
+    sunrise: { icon: 'weather-sunset-up', help: 'Every day at sunrise' },
+    'goldenhour End': { icon: 'weather-sunny', help: 'In the morning when the sun is well above the horizon' },
+    sunset: { icon: 'weather-sunset-down', help: 'Every day at sunset' },
+    goldenhour: { icon: 'weather-sunset', help: 'In the evening shortly before sunset' },
+    elevation: { icon: 'sun-angle-outline', help: 'In the afternoon as soon as the sun is as low as you choose' },
+    lightsensor: { icon: 'brightness-6' },
+    'manual-only': { icon: 'hand-back-right', help: 'wizard manual-only help' },
+    off: { icon: 'power-off', help: 'wizard off help' },
+};
+
+const SUN_TYPES = {
+    off: { icon: 'cancel', help: 'The shutter ignores the sun' },
+    'only direction': { icon: 'compass-outline', help: 'When the sun shines on the window' },
+    'only outside temperature': { icon: 'sun-thermometer', help: 'When it is warm outside' },
+    'only inside temperature': { icon: 'home-thermometer', help: 'When it is warm in the room' },
+    'outside temperature and direction': {
+        icon: 'sun-compass',
+        help: 'When it is warm outside and the sun shines on the window',
+        recommended: true,
+    },
+    'in- & outside temperature': { icon: 'thermometer', help: 'When it is warm outside and in the room' },
+    'in- & outside temperature and direction': {
+        icon: 'sun-angle',
+        help: 'When it is warm outside and in the room and the sun shines on the window',
+    },
+};
+
+const CONTACTS = [
+    { value: 'none', icon: 'cancel', label: 'No contact', help: 'The shutter ignores the window' },
+    { value: 'window', icon: 'window-closed-variant', label: 'Window', help: 'wizard contact window help' },
+    { value: 'door', icon: 'door', label: 'Door', help: 'wizard contact door help' },
+];
+
+const ALARMS = [
+    { attr: 'enableAlarmWind1', icon: 'weather-windy', alarm: 'alarmWind1', level: 'Alarm Wind 1 Level' },
+    { attr: 'enableAlarmWind2', icon: 'weather-windy-variant', alarm: 'alarmWind2', level: 'Alarm Wind 2 Level' },
+    { attr: 'enableAlarmRain', icon: 'weather-rainy', alarm: 'alarmRain', level: 'Alarm Rain Level' },
+    { attr: 'enableAlarmFrost', icon: 'snowflake', alarm: 'alarmFrost', level: 'Alarm Frost Level' },
+    { attr: 'enableAlarmFire', icon: 'fire', alarm: 'alarmFire', level: 'Alarm Fire Level' },
+];
+
+const EXTRAS = ['LateDown', 'inSummerNotDown', 'betweenPosition', 'useXmasLevel'];
+
+const hasDirection = data => toStr(data.type).includes('direction');
+const hasOutside = data => toStr(data.type).includes('outside');
+const hasInside = data => toStr(data.type).includes('in- &') || data.type === 'only inside temperature';
+const hasSun = data => data.type !== 'off';
+const hasLight = data => hasOutside(data) && toStr(data.lightSensor) !== '';
+
+/** Only what the chosen type of the sun protection needs is shown */
+const VISIBLE = {
+    heightDownSun: hasSun,
+    KeepSunProtect: hasSun,
+    direction: hasDirection,
+    directionRange: hasDirection,
+    outsideTempSensor: hasOutside,
+    tempOutside: hasOutside,
+    hysteresisOutside: hasOutside,
+    lightSensor: hasOutside,
+    valueLight: hasLight,
+    hysteresisLight: hasLight,
+    sunProtectEndDely: data => hasLight(data) && !isTrue(data.KeepSunProtect),
+    heatProtection: hasOutside,
+    tempHeatProtection: data => hasOutside(data) && isTrue(data.heatProtection),
+    tempSensor: hasInside,
+    tempInside: hasInside,
+    hysteresisInside: hasInside,
+    elevation: data => data.typeDown === 'elevation',
+};
+
+const FIELDS = new Map(
+    SHUTTER_TABS.flatMap(tab => tab.sections.flatMap(section => section.fields)).map(field => [
+        field.attr,
+        VISIBLE[field.attr] ? { ...field, visible: VISIBLE[field.attr] } : field,
+    ]),
+);
+
+/** Fields of the steps, `more` are the ones most users do not need */
+const STEP_FIELDS = {
+    device: { main: ['name', 'shutterName'], more: ['enabled'] },
+    open: { main: ['lightValueUp', 'heightUp'] },
+    close: { main: ['lightValueDown', 'elevation', 'heightDown'] },
+    window: {
+        main: ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerChange', 'autoDrive', 'triggerDrive', 'triggerDriveTildet'],
+        more: ['driveAfterClose', 'useOpenWindowLevel', 'ignoreTriggerAutoState', 'trigDelyUp', 'trigDelyDown'],
+    },
+    sun: {
+        main: ['heightDownSun', 'outsideTempSensor', 'tempOutside', 'lightSensor', 'valueLight', 'tempSensor', 'tempInside', 'KeepSunProtect'],
+        more: ['heatProtection', 'tempHeatProtection', 'sunProtectEndDely', 'hysteresisOutside', 'hysteresisLight', 'hysteresisInside'],
+    },
+    extras: { main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel'] },
+};
+
+/** The step with a setting */
+function stepOf(attr) {
+    if (attr === 'typeUp' || attr === 'typeDown') {
+        return attr === 'typeUp' ? 'open' : 'close';
+    }
+    const found = Object.entries(STEP_FIELDS).find(([, { main, more = [] }]) => [...main, ...more].includes(attr));
+    return found ? found[0] : attr.startsWith('enableAlarm') ? 'alarms' : 'sun';
+}
+
+const LEVELS = ['heightUp', 'heightDown', 'heightDownSun', 'triggerDrive', 'triggerDriveTildet', 'betweenPositionLevel', 'XmasLevel'];
+
+/** The other positions of a shutter that is open at `heightUp` and closed at `heightDown`, null if these are no numbers */
+function derivedLevels({ heightUp, heightDown }) {
+    const [up, down] = [parseNumber(heightUp), parseNumber(heightDown)];
+    if (!Number.isFinite(up) || !Number.isFinite(down)) {
+        return null;
+    }
+    const at = part => String(Math.round((down + (up - down) * part) * 100) / 100);
+    return { triggerDrive: at(1), triggerDriveTildet: at(0.5), betweenPositionLevel: at(0.5), heightDownSun: at(0.3), XmasLevel: at(0) };
+}
+
+/** Small window, the shutter in it is as far down as the position */
+function windowPreview() {
+    const el = h('span', { class: 'window', 'aria-hidden': 'true' }, h('span', { class: 'window-blind' }));
+    return { el, show: closed => el.style.setProperty('--closed', Math.min(1, Math.max(0, closed))) };
+}
+
+/** State of the assistant for a new shutter */
+export function newWizardState(ctx) {
+    const shutter = {
+        ...newShutter(ctx),
+        // the default needs two temperature sensors
+        type: 'off',
+    };
+    return {
+        step: 'start',
+        shutter,
+        initial: shutter,
+        contact: 'none',
+        levels: derivedLevels(shutter),
+        /** The user has seen the summary, every step leads back to it */
+        reviewing: false,
+        /** Index of the last step the user has reached */
+        reached: 0,
+    };
+}
+
+export class WizardView {
+    /**
+     * @param {object} ctx context of the panel
+     * @param {object} state see newWizardState()
+     * @param {{ go: (step: string) => void, back: (step: string) => void, cancel: () => void, manual: () => void,
+     *   finish: (shutter: object) => Promise<void>, another: () => void, close: () => void }} nav
+     */
+    constructor(ctx, state, nav) {
+        this.ctx = ctx;
+        this.state = state;
+        this.nav = nav;
+        this.index = ctx.store.shutters.length;
+        const { t } = ctx;
+        this.model = {
+            get: () => state.shutter,
+            value: attr => state.shutter[attr],
+            set: (attr, value) => this.change({ [attr]: value }),
+            update: changes => this.change(changes),
+            globals: () => ctx.store.draft,
+        };
+        this.progress = h('nav', { class: 'wizard-progress', 'aria-label': t('Progress') });
+        this.content = h('main', { class: 'content', onkeydown: e => this.onKeyDown(e) });
+        this.footer = h('footer', { class: 'wizard-footer' });
+        this.el = h(
+            'div',
+            { class: 'screen wizard' },
+            h(
+                'header',
+                { class: 'toolbar' },
+                h(
+                    'div',
+                    { class: 'toolbar-start' },
+                    iconButton('close', t('Cancel'), () => nav.cancel(), { 'data-action': 'wizard-cancel' }),
+                    h('h1', { class: 'title' }, t('Set up shutter')),
+                ),
+            ),
+            this.progress,
+            this.content,
+            this.footer,
+        );
+        this.show(state.step);
+    }
+
+    get touched() {
+        const { shutter, initial, step } = this.state;
+        return step !== 'done' && JSON.stringify(shutter) !== JSON.stringify(initial);
+    }
+
+    /** The step before the current one */
+    get previous() {
+        const { step, reviewing } = this.state;
+        const index = stepIndex(step);
+        return reviewing && step !== 'summary' ? 'summary' : index > 0 ? STEPS[index - 1].id : 'start';
+    }
+
+    /* -------------------------------------------------------------- page */
+
+    show(id) {
+        const { state } = this;
+        const index = stepIndex(id);
+        state.step = id;
+        state.reached = Math.max(state.reached, index);
+        state.reviewing ||= id === 'summary';
+        /** Empty required fields are only reported after the user wanted to continue */
+        this.attempted = false;
+        this.fieldSets = [];
+        this.syncers = [];
+        const step = STEPS[index];
+        const body = this[`${id}Step`]();
+        this.heading = step
+            ? h('h2', { class: 'wizard-title', tabindex: -1 }, this.ctx.t(step.title))
+            : body.querySelector('.wizard-title');
+        this.content.replaceChildren(
+            step
+                ? h(
+                      'div',
+                      { class: 'column', 'data-step': id },
+                      h('div', { class: 'wizard-head' }, h('span', { class: 'wizard-symbol' }, icon(step.icon)), this.heading, h('p', { class: 'muted' }, this.ctx.t(step.help))),
+                      body,
+                  )
+                : body,
+        );
+        this.content.scrollTop = 0;
+        this.renderProgress(index);
+        this.renderFooter();
+        this.sync();
+    }
+
+    focus() {
+        this.heading.focus({ focusVisible: false });
+    }
+
+    renderProgress(current) {
+        const { t } = this.ctx;
+        this.progress.hidden = current < 0;
+        if (current < 0) {
+            return;
+        }
+        this.progress.replaceChildren(
+            h('div', { class: 'wizard-count' }, h('b', null, t('Step %s of %s', current + 1, STEPS.length)), h('span', null, t(STEPS[current].label))),
+            h(
+                'ol',
+                null,
+                STEPS.map((step, index) =>
+                    h(
+                        'li',
+                        { class: index === current ? 'current' : index <= this.state.reached ? 'done' : '' },
+                        h(
+                            'button',
+                            {
+                                type: 'button',
+                                'data-goto': step.id,
+                                title: t(step.label),
+                                disabled: index > this.state.reached,
+                                'aria-current': index === current ? 'step' : null,
+                                onclick: () => this.jump(index),
+                            },
+                            h('span', { class: 'wizard-dot' }, icon(step.icon)),
+                            h('span', { class: 'wizard-label' }, t(step.label)),
+                        ),
+                    ),
+                ),
+            ),
+        );
+    }
+
+    renderFooter() {
+        const { t } = this.ctx;
+        const { step, reviewing } = this.state;
+        this.footer.hidden = stepIndex(step) < 0;
+        const isSummary = step === 'summary';
+        this.nextButton = isSummary
+            ? button(t('Save'), 'content-save', () => void this.finish(), 'filled', { 'data-action': 'wizard-finish' })
+            : button(t(reviewing ? 'To the summary' : 'Continue'), null, () => this.next(), 'filled', { 'data-action': 'wizard-next' });
+        this.footer.replaceChildren(
+            h(
+                'div',
+                { class: 'wizard-buttons' },
+                button(t('Back'), 'arrow-left', () => this.nav.back(this.previous), '', { 'data-action': 'wizard-back' }),
+                this.nextButton,
+            ),
+        );
+    }
+
+    /* -------------------------------------------------------------- values */
+
+    /** Takes over new values. The other positions follow the open and the closed one as long as they are not changed. */
+    change(changes) {
+        const { state } = this;
+        const next = { ...state.shutter, ...changes };
+        if ('heightUp' in changes || 'heightDown' in changes) {
+            const levels = derivedLevels(next);
+            if (levels) {
+                for (const [attr, level] of Object.entries(levels)) {
+                    if (next[attr] === state.levels[attr]) {
+                        next[attr] = level;
+                    }
+                }
+                state.levels = levels;
+            }
+        }
+        state.shutter = next;
+        this.sync();
+    }
+
+    sync() {
+        this.syncers.forEach(sync => sync());
+        for (const { el, fields } of this.fieldSets) {
+            fields.sync();
+            el.hidden = fields.rows.every(row => row.hidden);
+        }
+    }
+
+    /** Field with the changes for the assistant */
+    field(attr) {
+        const { store } = this.ctx;
+        const { state } = this;
+        const required = attrOfSensor => ({
+            check: () =>
+                toStr(state.shutter[attrOfSensor]) === ''
+                    ? this.attempted
+                        ? { key: 'Please select an entity', blocking: true }
+                        : null
+                    : checkField({ type: 'entity' }, state.shutter[attrOfSensor]),
+        });
+        switch (attr) {
+            case 'name':
+                return {
+                    attr,
+                    label: 'Object-ID shutter',
+                    type: 'entity',
+                    kind: 'level',
+                    check: () => (toStr(state.shutter.name) || this.attempted ? store.checkEntity(this.index, state.shutter) : null),
+                    onSelect: id => this.selectDevice(id),
+                };
+            case 'shutterName':
+                return {
+                    attr,
+                    label: 'Name',
+                    type: 'text',
+                    check: () => {
+                        const key = store.checkName(this.index, state.shutter);
+                        return key && { key, blocking: true };
+                    },
+                };
+            case 'enabled':
+                return { attr, label: 'active', type: 'checkbox', help: 'enabled help' };
+            case 'triggerID':
+            case 'outsideTempSensor':
+            case 'tempSensor':
+                return { ...FIELDS.get(attr), ...required(attr) };
+            case 'lightSensor':
+                return { ...FIELDS.get(attr), help: 'wizard light help', onSelect: id => this.selectLight(id) };
+            default:
+                return FIELDS.get(attr);
+        }
+    }
+
+    /** Card with the fields of a step */
+    fieldCard(attrs, more = false) {
+        const { ctx } = this;
+        const fields = createFields(ctx, attrs.map(attr => this.field(attr)), this.model, {
+            place: (field, control) => (LEVELS.includes(field.attr) ? this.levelRow(field, control) : settingsRow(control)),
+        });
+        const el = more
+            ? h(
+                  'details',
+                  { class: 'card expansion' },
+                  h('summary', null, icon('tune'), h('div', { class: 'expansion-head' }, h('div', { class: 'expansion-title' }, ctx.t('More options'))), icon('chevron-down', 'chevron')),
+                  h('div', { class: 'card-body' }, fields.rows),
+              )
+            : h('section', { class: 'card' }, h('div', { class: 'card-body' }, fields.rows));
+        this.fieldSets.push({ el, fields, attrs });
+        return el;
+    }
+
+    stepCards(id) {
+        const { main, more } = STEP_FIELDS[id];
+        return [this.fieldCard(main), more && this.fieldCard(more, true)];
+    }
+
+    /** A position with a picture of the window */
+    levelRow(field, control) {
+        const preview = windowPreview();
+        this.syncers.push(() => preview.show(this.closedPart(field.attr)));
+        return settingsRow({ ...control, el: h('div', { class: 'level-field' }, preview.el, control.el) });
+    }
+
+    /** How far the shutter is closed at a position: 0 to 1 */
+    closedPart(attr) {
+        const { shutter } = this.state;
+        const [up, down, value] = [shutter.heightUp, shutter.heightDown, shutter[attr]].map(parseNumber);
+        const part = (up - value) / (up - down);
+        return Number.isFinite(part) ? part : 0;
+    }
+
+    /**
+     * Large cards to choose from, technically radio buttons or checkboxes.
+     *
+     * @param {{ label: string, multiple?: boolean, isChecked: (value: string) => boolean,
+     *   onSelect: (value: string, checked: boolean) => void,
+     *   options: { value: string, text: string, icon: string | Node, note?: string, warn?: boolean, recommended?: boolean }[] }} options
+     */
+    choice({ label, multiple = false, options, isChecked, onSelect }) {
+        const name = uid('choice');
+        const inputs = options.map(option =>
+            h('input', { type: multiple ? 'checkbox' : 'radio', name, value: option.value, class: 'visually-hidden', onchange: e => onSelect(option.value, e.target.checked) }),
+        );
+        this.syncers.push(() => inputs.forEach(input => (input.checked = isChecked(input.value))));
+        return h(
+            'div',
+            { class: 'choices', role: multiple ? 'group' : 'radiogroup', 'aria-label': label },
+            options.map((option, index) =>
+                h(
+                    'label',
+                    { class: 'choice', 'data-value': option.value },
+                    inputs[index],
+                    h('span', { class: 'choice-icon' }, option.icon instanceof Node ? option.icon : icon(option.icon)),
+                    h(
+                        'span',
+                        { class: 'choice-text' },
+                        h('span', { class: 'choice-title' }, option.text),
+                        option.recommended && h('span', { class: 'tag' }, this.ctx.t('Recommended')),
+                        option.note && h('span', { class: `help${option.warn ? ' warn' : ''}` }, option.note),
+                    ),
+                    h('span', { class: `choice-mark${multiple ? ' box' : ''}` }, icon('check')),
+                ),
+            ),
+        );
+    }
+
+    /* -------------------------------------------------------------- steps */
+
+    startStep() {
+        const { t } = this.ctx;
+        const card = (id, iconName, title, help, onclick, recommended) =>
+            h(
+                'button',
+                { type: 'button', class: `card start-card${recommended ? ' recommended' : ''}`, 'data-action': id, onclick },
+                h('span', { class: 'wizard-symbol' }, icon(iconName)),
+                h('span', { class: 'start-title' }, title),
+                recommended && h('span', { class: 'tag' }, t('Recommended')),
+                h('span', { class: 'muted' }, help),
+            );
+        return h(
+            'div',
+            { class: 'column', 'data-step': 'start' },
+            h('div', { class: 'wizard-head' }, h('h2', { class: 'wizard-title', tabindex: -1 }, t('How do you want to set up the shutter?'))),
+            h(
+                'div',
+                { class: 'start-cards' },
+                card('wizard-start', 'auto-fix', t('With the assistant'), t('wizard assistant help'), () => this.nav.go('device'), true),
+                card('wizard-manual', 'tune', t('Manually'), t('wizard manual help'), () => this.nav.manual()),
+            ),
+        );
+    }
+
+    deviceStep() {
+        const { ctx, state } = this;
+        const { t } = ctx;
+        const used = new Set(ctx.store.shutters.map(shutter => toStr(shutter.name)));
+        const suggestions = findEntities(ctx.hass, 'level', '')
+            .filter(({ id, state: entity }) => domainOf(id) === 'cover' && !used.has(id) && !OTHER_COVERS.includes(entity.attributes.device_class))
+            .slice(0, MAX_SUGGESTIONS);
+        return h(
+            'div',
+            { class: 'stack wizard-body' },
+            suggestions.length > 0 && [
+                h('h3', { class: 'wizard-subtitle' }, t('Not set up yet')),
+                this.choice({
+                    label: t('Not set up yet'),
+                    options: suggestions.map(({ id, name, state: entity }) => {
+                        const preview = windowPreview();
+                        const position = entity.attributes.current_position;
+                        preview.show(typeof position === 'number' ? 1 - position / 100 : entity.state === 'closed' ? 1 : 0);
+                        return { value: id, text: name, icon: isUnavailable(entity) ? 'alert-outline' : preview.el, note: describeValue(ctx.hass, entity) };
+                    }),
+                    isChecked: id => id === state.shutter.name,
+                    onSelect: id => this.selectDevice(id),
+                }),
+            ],
+            this.stepCards('device'),
+        );
+    }
+
+    /** The name of the entity becomes the name of the shutter, a number has its own range */
+    selectDevice(id) {
+        const { ctx, state } = this;
+        const changes = { name: id };
+        if (id) {
+            changes.shutterName = nameOfEntity(ctx, id, this.index);
+            const { min, max } = levelInfo(ctx.hass?.states?.[id]);
+            const { min: oldMin, max: oldMax } = levelInfo(ctx.hass?.states?.[state.shutter.name]);
+            if (state.shutter.heightUp === String(oldMax) && state.shutter.heightDown === String(oldMin)) {
+                Object.assign(changes, { heightUp: String(max), heightDown: String(min) });
+            }
+        }
+        this.change(changes);
+        this.control('shutterName').setValue(state.shutter.shutterName);
+    }
+
+    control(attr) {
+        return this.fieldSets.find(({ attrs }) => attrs.includes(attr)).fields.controls.get(attr);
+    }
+
+    openStep() {
+        return this.typeStep('open', 'typeUp', typeUpOptions);
+    }
+
+    closeStep() {
+        return this.typeStep('close', 'typeDown', typeDownOptions);
+    }
+
+    /** The areas and the other possibilities to open or to close */
+    typeStep(id, attr, getOptions) {
+        const { ctx, state } = this;
+        const { t } = ctx;
+        const { draft } = ctx.store;
+        const areas = areaTypes(draft)
+            .filter(([, , kind]) => kind === 'type')
+            .map(([value, area]) => ({ value, area }));
+        const baseType = () => toStr(state.shutter[attr]).replace(/-auto$/, '');
+        const isArea = () => areas.some(({ value }) => value === baseType());
+        const isAuto = () => state.shutter[attr] !== baseType();
+        const others = getOptions(draft)
+            .filter(option => option.value in TYPES)
+            // "off" is the last possibility
+            .sort((a, b) => Number(a.value === 'off') - Number(b.value === 'off'));
+        const light = () => {
+            const hint = t(attr === 'typeUp' ? 'As soon as it is bright enough outside' : 'As soon as it is dark enough outside');
+            const missing = toStr(draft.lightsensorUpDown) === '';
+            return { note: missing ? `${hint}. ${t('wizard light sensor missing')}` : hint, warn: missing };
+        };
+        const choose = value => this.change({ [attr]: isAuto() && areas.some(area => area.value === value) ? `${value}-auto` : value });
+        const isChecked = value => value === baseType();
+        const automatic = createFields(
+            ctx,
+            [{ attr: '_auto', label: 'Only while the automatic of the area is switched on', type: 'checkbox', help: 'wizard automatic help' }],
+            {
+                ...this.model,
+                value: () => isAuto(),
+                set: (_, checked) => this.change({ [attr]: checked ? `${baseType()}-auto` : baseType() }),
+            },
+        );
+        const automaticCard = h('section', { class: 'card' }, h('div', { class: 'card-body' }, automatic.rows));
+        const automaticInput = automaticCard.querySelector('input');
+        this.syncers.push(() => {
+            automaticCard.hidden = !isArea();
+            automaticInput.checked = isAuto();
+        });
+        return h(
+            'div',
+            { class: 'stack wizard-body' },
+            h('h3', { class: 'wizard-subtitle' }, t('With the times of an area')),
+            this.choice({
+                label: t('Area'),
+                options: areas.map(({ value, area }) => ({
+                    value,
+                    text: areaText(t, draft, area, 'name'),
+                    icon: areaIcon(draft, area),
+                    note: areaTimes(t, draft, area, id),
+                })),
+                isChecked,
+                onSelect: choose,
+            }),
+            automaticCard,
+            h('h3', { class: 'wizard-subtitle' }, t('Without an area')),
+            this.choice({
+                label: t('Without an area'),
+                options: others.map(({ value, label }) => ({
+                    value,
+                    text: t(label),
+                    icon: TYPES[value].icon,
+                    ...(value === 'lightsensor' ? light() : { note: t(TYPES[value].help) }),
+                })),
+                isChecked,
+                onSelect: choose,
+            }),
+            this.stepCards(id),
+        );
+    }
+
+    windowStep() {
+        const { t } = this.ctx;
+        const { state } = this;
+        const cards = h('div', { class: 'stack wizard-body' });
+        const showFields = () => {
+            this.fieldSets = [];
+            // the inputs of the old cards must not be updated any more
+            this.syncers = this.syncers.slice(0, 1);
+            cards.replaceChildren(...(state.contact === 'none' ? [] : this.stepCards('window')));
+            this.sync();
+        };
+        const choice = this.choice({
+            label: t('Window contact / trigger'),
+            options: CONTACTS.map(({ value, icon: iconName, label, help }) => ({ value, text: t(label), icon: iconName, note: t(help) })),
+            isChecked: value => value === state.contact,
+            onSelect: value => {
+                this.attempted = false;
+                this.selectContact(value);
+                showFields();
+            },
+        });
+        showFields();
+        return h('div', { class: 'stack wizard-body' }, choice, cards);
+    }
+
+    /** Sets the behavior that fits to a window or a door, the selected entity is kept */
+    selectContact(value) {
+        const { state } = this;
+        const { main, more } = STEP_FIELDS.window;
+        const keep = value === 'none' ? [] : ['triggerID', 'triggerState', 'triggerStateTilted'];
+        const changes = Object.fromEntries([...main, ...more].filter(attr => !keep.includes(attr)).map(attr => [attr, state.initial[attr]]));
+        Object.assign(changes, { triggerDrive: state.levels.triggerDrive, triggerDriveTildet: state.levels.triggerDriveTildet });
+        if (value === 'door') {
+            Object.assign(changes, { triggerChange: 'upDown', autoDrive: 'onlyUp', trigDelyDown: '30' });
+        }
+        state.contact = value;
+        state.shutter = { ...state.shutter, ...changes };
+    }
+
+    sunStep() {
+        const { ctx, state } = this;
+        const { t } = ctx;
+        const options = FIELDS.get('type').options.map(({ value, label }) => {
+            const { icon: iconName, help, recommended } = SUN_TYPES[value];
+            return { value, text: value === 'off' ? t('No sun protection') : t(label), icon: iconName, note: t(help), recommended };
+        });
+        const order = Object.keys(SUN_TYPES);
+        options.sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
+        return h(
+            'div',
+            { class: 'stack wizard-body' },
+            this.choice({ label: t('Type of control'), options, isChecked: value => value === state.shutter.type, onSelect: type => this.change({ type }) }),
+            this.compassCard(),
+            this.stepCards('sun'),
+        );
+    }
+
+    /** The default of the brightness is far too low for the sensors of Home Assistant, which report lux */
+    selectLight(id) {
+        const { ctx, state } = this;
+        const isLux = ['lx', 'lux'].includes(ctx.hass?.states?.[id]?.attributes.unit_of_measurement);
+        const changes = { lightSensor: id };
+        if (isLux && state.shutter.valueLight === state.initial.valueLight) {
+            changes.valueLight = '20000';
+        }
+        this.change(changes);
+        this.control('valueLight').setValue(state.shutter.valueLight);
+    }
+
+    /** The direction of the window: a compass to click on and the exact values */
+    compassCard() {
+        const { ctx, state } = this;
+        const { t } = ctx;
+        // in one text: N NE E SE S SW W NW
+        const points = t('compass points').split(' ');
+        const buttons = points.map((text, index) =>
+            h(
+                'button',
+                {
+                    type: 'button',
+                    class: 'compass-point',
+                    'data-angle': index * 45,
+                    'aria-label': `${text} (${index * 45}°)`,
+                    onclick: () => {
+                        const value = String(index * 45);
+                        this.change({ direction: value });
+                        this.control('direction').setValue(value);
+                    },
+                },
+                h('span', null, text),
+            ),
+        );
+        for (const [index, el] of buttons.entries()) {
+            el.style.setProperty('--angle', `${index * 45}deg`);
+        }
+        const sector = h('span', { class: 'compass-sector' });
+        const value = h('span', { class: 'compass-value', 'aria-hidden': 'true' });
+        const sun = h('span', { class: 'compass-sun', title: t('Sun') }, icon('weather-sunny'));
+        const compass = h('div', { class: 'compass', role: 'group', 'aria-label': t('direction') }, sector, buttons, sun, value);
+        const fields = this.fieldCard(['direction', 'directionRange']);
+        fields.querySelector('.card-body').prepend(
+            h('div', { class: 'compass-row' }, compass, h('p', { class: 'muted' }, t('wizard compass help'))),
+        );
+        const showSun = () => {
+            const azimuth = ctx.hass?.states?.['sun.sun']?.attributes.azimuth;
+            sun.hidden = typeof azimuth !== 'number';
+            sun.style.setProperty('--angle', `${azimuth || 0}deg`);
+        };
+        this.syncers.push(() => {
+            const direction = parseNumber(state.shutter.direction);
+            const range = Math.min(180, Math.max(0, parseNumber(state.shutter.directionRange) || 0));
+            const valid = Number.isFinite(direction);
+            sector.hidden = !valid;
+            sector.style.setProperty('--from', `${(direction || 0) - range}deg`);
+            sector.style.setProperty('--size', `${range * 2}deg`);
+            setText(value, valid ? `${direction}°` : '');
+            buttons.forEach((el, index) => el.setAttribute('aria-pressed', String(direction === index * 45)));
+            showSun();
+        });
+        ctx.watch(compass, { ids: () => ['sun.sun'], update: showSun });
+        return fields;
+    }
+
+    extrasStep() {
+        return h('div', { class: 'stack wizard-body' }, this.stepCards('extras'));
+    }
+
+    alarmsStep() {
+        const { ctx, state } = this;
+        const { t } = ctx;
+        const { draft } = ctx.store;
+        return h(
+            'div',
+            { class: 'stack wizard-body' },
+            this.choice({
+                label: t('Alarm Settings'),
+                multiple: true,
+                options: ALARMS.map(({ attr, icon: iconName, alarm, level }) => {
+                    const missing = toStr(draft[alarm]) === '';
+                    return {
+                        value: attr,
+                        text: t(attr),
+                        icon: iconName,
+                        note: missing ? t('wizard alarm missing') : `${t(level)}: ${draft[`${alarm}Level`]} %`,
+                        warn: missing,
+                    };
+                }),
+                isChecked: attr => isTrue(state.shutter[attr]),
+                onSelect: (attr, checked) => this.change({ [attr]: checked }),
+            }),
+        );
+    }
+
+    summaryStep() {
+        const { t } = this.ctx;
+        const preview = windowPreview();
+        preview.show(0.4);
+        return h(
+            'ul',
+            { class: 'card wizard-summary' },
+            STEPS.slice(0, -1).map(step =>
+                h(
+                    'li',
+                    null,
+                    h(
+                        'button',
+                        { type: 'button', class: 'summary-row', 'data-edit': step.id, onclick: () => this.nav.go(step.id) },
+                        step.id === 'device' ? preview.el : h('span', { class: 'choice-icon' }, icon(step.icon)),
+                        h('span', { class: 'choice-text' }, h('span', { class: 'choice-title' }, t(step.label)), this.describe(step.id).map(text => h('span', { class: 'help' }, text))),
+                        h('span', { class: 'summary-edit' }, icon('pencil'), h('span', { class: 'visually-hidden' }, t('Edit'))),
+                    ),
+                ),
+            ),
+        );
+    }
+
+    /** The settings of a step in words */
+    describe(id) {
+        const { ctx, state } = this;
+        const { t, store } = ctx;
+        const { shutter } = state;
+        const position = attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]} %`;
+        const optionText = (options, value) => labelText(t, options.find(option => option.value === value)?.label ?? value, store.draft);
+        const list = attrs => attrs.filter(attr => isTrue(shutter[attr])).map(attr => t(FIELDS.get(attr).label));
+        const orOff = texts => (texts.length ? texts : [t('off')]);
+        switch (id) {
+            case 'device':
+                return [shutter.shutterName, shutter.name, !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
+            case 'open':
+                return [optionText(typeUpOptions(store.draft), shutter.typeUp), position('heightUp')];
+            case 'close':
+                return [optionText(typeDownOptions(store.draft), shutter.typeDown), position('heightDown')];
+            case 'window': {
+                if (state.contact === 'none') {
+                    return [t('No contact')];
+                }
+                const entity = ctx.hass?.states?.[shutter.triggerID];
+                return [
+                    `${t(CONTACTS.find(({ value }) => value === state.contact).label)}: ${entity ? entityName(entity) : shutter.triggerID}`,
+                    `${t(FIELDS.get('triggerChange').label)}: ${optionText(FIELDS.get('triggerChange').options, shutter.triggerChange)}`,
+                ];
+            }
+            case 'sun':
+                return hasSun(shutter)
+                    ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t('direction')}: ${shutter.direction}°`, position('heightDownSun')].filter(Boolean)
+                    : [t('No sun protection')];
+            case 'extras':
+                return orOff(list(EXTRAS));
+            default:
+                return orOff(list(ALARMS.map(({ attr }) => attr)));
+        }
+    }
+
+    doneStep() {
+        const { t } = this.ctx;
+        return h(
+            'div',
+            { class: 'center empty wizard-done', 'data-step': 'done' },
+            icon('check-circle'),
+            h('h2', { class: 'wizard-title', tabindex: -1 }, t('"%s" is set up', this.state.shutter.shutterName)),
+            h('p', null, t('wizard done help')),
+            h(
+                'div',
+                { class: 'wizard-done-actions' },
+                button(t('Set up another shutter'), 'plus', () => this.nav.another(), 'tonal', { 'data-action': 'wizard-another' }),
+                button(t('Go to the overview'), 'view-dashboard', () => this.nav.close(), 'filled', { 'data-action': 'wizard-close' }),
+            ),
+        );
+    }
+
+    /* -------------------------------------------------------------- navigation */
+
+    /** Marks the first problem of the step and returns whether there is one */
+    hasProblem() {
+        this.attempted = true;
+        this.sync();
+        const { shutter } = this.state;
+        for (const { el, fields, attrs } of this.fieldSets) {
+            const attr = attrs.find((name, index) => {
+                const row = fields.rows[index];
+                return !row.hidden && checkField(this.field(name), shutter[name], shutter, this.ctx.store.draft)?.blocking;
+            });
+            if (attr) {
+                if (el.tagName === 'DETAILS') {
+                    el.open = true;
+                }
+                focusField(this.content, attr);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    next() {
+        if (!this.hasProblem()) {
+            this.nav.go(this.state.reviewing ? 'summary' : STEPS[stepIndex(this.state.step) + 1].id);
+        }
+    }
+
+    /** Selection in the list of the steps */
+    jump(index) {
+        const current = stepIndex(this.state.step);
+        if (index < current || (index > current && !this.hasProblem())) {
+            this.nav.go(STEPS[index].id);
+        }
+    }
+
+    /** Enter in a text field continues, like in a form */
+    onKeyDown(e) {
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement && ['text', 'number', 'radio'].includes(e.target.type)) {
+            e.preventDefault();
+            this.next();
+        }
+    }
+
+    /** Values the user cannot see any more must not prevent saving */
+    cleanShutter() {
+        const { shutter, initial } = this.state;
+        const result = { ...shutter };
+        for (const [attr, field] of FIELDS) {
+            if (field.visible && !field.visible(shutter) && checkField(field, shutter[attr], shutter, this.ctx.store.draft)?.blocking) {
+                result[attr] = initial[attr];
+            }
+        }
+        return result;
+    }
+
+    async finish() {
+        const { ctx, state } = this;
+        if (this.saving) {
+            return;
+        }
+        const shutter = this.cleanShutter();
+        const [problem] = ctx.store.checkShutter(this.index, shutter);
+        if (problem) {
+            // e.g. an area was deleted or another shutter got the same name in the meantime
+            this.nav.go(stepOf(problem.attr));
+            this.hasProblem();
+            return;
+        }
+        state.shutter = shutter;
+        this.saving = true;
+        this.nextButton.disabled = true;
+        setText(this.nextButton.lastChild, ctx.t('Saving …'));
+        await this.nav.finish(shutter);
+    }
+}
+
+/** The times of an area for the card: `Working week: 06:00 – 06:30 · Weekend: …` */
+function areaTimes(t, config, area, id) {
+    const onlyTime = isOnlyTime(config, area);
+    return TIME_COLUMNS.map(({ prefix, title }) => {
+        const time = name => toStr(getSetting(config, area.attrs[`${prefix}_${name}`]));
+        const text = id === 'close' ? time('shutterDown') : onlyTime ? time('shutterUpMax') : `${time('shutterUpMin')} – ${time('shutterUpMax')}`;
+        return `${t(title)}: ${id === 'close' && !onlyTime ? t('at the latest %s', text) : text}`;
+    }).join(' · ');
+}

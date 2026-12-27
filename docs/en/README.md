@@ -93,10 +93,11 @@ This example opens the kitchen shutter at 07:00 on working days and at 08:30 at 
 1. Open **Shutter control** in the sidebar and select **Areas**
 2. Open the **Living area**. Set **Type of automatic control** to **Sunrise and sunset**
 3. Set both **Open at the earliest** and **Open at the latest** to `07:00` for the working week and to `08:30` for the weekend. Set **Close at the latest** to `22:00`
-4. Select **Shutters** and then **Add shutter**. Choose the entity of the shutter. The name is taken over and can be changed
-5. Set **Open by** and **Close by** to **Living area**. If you do not want sun protection yet, set **Type of sun protection control** on the tab **Sun protection** to **Off**
-6. Select **Save** in the lower right corner
-7. Go to **Overview**. The living area shows the times of today, for example ↑ 07:00 ↓ 21:15. Move the shutter once with **Open**, so that ShutterControl knows its position
+4. Select **Save**, then **Shutters** and **Add shutter**. Select **With the assistant**
+5. Select the shutter. The name is taken over and can be changed
+6. Select **Living area** in each of the next two steps. In all other steps you can keep the suggestions and select **Continue**
+7. Check the summary and select **Save**
+8. Go to **Overview**. The living area shows the times of today, for example ↑ 07:00 ↓ 21:15. Move the shutter once with **Open**, so that ShutterControl knows its position
 
 The shutter now follows the living area. It closes 30 minutes after sunset, because the default of **Close delay** is 30 minutes.
 
@@ -144,10 +145,40 @@ Select the name of a shutter to see its details. There you can switch its automa
 
 ![List of the shutters with the type of control for opening and closing](../img/en/shutters.png)
 
-- **Add shutter** adds a shutter. Select its name to open its settings
+- **Add shutter** sets up a new shutter, with the [assistant](#assistant-for-new-shutters) or manually
+- Select the name of a shutter to open its settings
 - The switch in the column **Active** excludes a shutter from the control completely
 - The three-dots menu of a row copies, moves or deletes the shutter. A copy takes over all settings, only the entity and the name have to be changed
 - The order of the list is the order in which the shutters drive. Drag a row by the handle to change it
+
+### Assistant for new shutters
+
+After **Add shutter** you choose how you want to set up the shutter:
+
+- **With the assistant** leads you step by step through all settings
+- **Manually** opens all [settings of a shutter](#settings-of-a-shutter) at once
+
+![Assistant asking when the shutter should open](../img/en/wizard-open.png)
+
+| Step | What you define |
+|---|---|
+| **Shutter** | The entity that moves the shutter and its name. Shutters that are not set up yet are suggested directly |
+| **Open** and **Close** | An area, the position of the sun, a brightness sensor or only manually, and the position |
+| **Window contact** | Whether there is a contact. **Window** and **Door** set a suitable behavior, which you can change |
+| **Sun protection** | When the shutter protects from the sun. You choose the direction of the window on a compass. Only the sensors that are needed are shown |
+| **More settings** | Late closing, summer, intermediate position and Christmas |
+| **Alarms** | The alarms the shutter reacts to |
+| **Summary** | All settings at a glance. Select a line to change it |
+
+![Selection of the direction on the compass](../img/en/wizard-sun.png)
+
+Good to know:
+
+- The shutter is only added when you select **Save** in the summary. Other unsaved changes are saved too. If you cancel before that, everything stays as it was
+- Without your choice the sun protection stays off. With **Manually** the default is **Inside / outside temperature / light sensor & compass direction** as before
+- **Door** means: the shutter opens with the door, the automatic may only open while the door is open, and the shutter waits 30 seconds after the door was closed
+- The positions adapt: if you change the open or the closed position, all other positions follow as long as you have not changed them yourself. So they are also right for devices that work the other way round
+- If you select a brightness sensor with the unit lux, the assistant suggests 20000 lux as setpoint for the sun protection
 
 ## Settings of a shutter
 

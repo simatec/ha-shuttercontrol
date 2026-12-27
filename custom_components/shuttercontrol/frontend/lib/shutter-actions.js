@@ -14,11 +14,24 @@ export function nameOfEntity(ctx, id, index) {
     return name && name !== id ? name : `${ctx.t('Shutter')}${index + 1}`;
 }
 
-/** Adds a shutter with the default values and starts with the selection of its entity, like the adapter does */
+const toFahrenheit = value => String(Math.round(Number(value) * 1.8 + 32));
+
+/** The default values of a new shutter. The setpoints are °C, sensors report °F if Home Assistant is set to it. */
+export function newShutter({ store, t, hass }) {
+    const shutter = getNewShutter(`${t('Shutter')}${store.shutters.length + 1}`, store.draft);
+    if (hass?.config?.unit_system?.temperature === '°F') {
+        for (const attr of ['tempInside', 'tempOutside', 'tempHeatProtection']) {
+            shutter[attr] = toFahrenheit(shutter[attr]);
+        }
+    }
+    return shutter;
+}
+
+/** Adds a shutter with the default values and starts with the selection of its entity */
 export function addShutter(ctx) {
-    const { store, t } = ctx;
+    const { store } = ctx;
     const index = store.shutters.length;
-    store.setShutters([...store.shutters, getNewShutter(`${t('Shutter')}${index + 1}`, store.draft)]);
+    store.setShutters([...store.shutters, newShutter(ctx)]);
     ctx.editShutter(index, { isNew: true });
 }
 
