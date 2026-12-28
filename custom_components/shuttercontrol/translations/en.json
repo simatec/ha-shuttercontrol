@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up ShutterControl",
-        "description": "ShutterControl moves your shutters by time, sun position, temperature, brightness, window contacts and alarms.\n\nShutters, times and all other settings are configured afterwards in the sidebar under **Shutter control**. The fields below are optional and can be changed later.",
+        "description": "ShutterControl moves your shutters and awnings by time, sun position, temperature, brightness, window contacts and alarms.\n\nDevices, times and all other settings are configured afterwards in the sidebar under **Shutter control**. The fields below are optional and can be changed later.",
         "data": {
           "publicHolInstance": "Public holidays",
           "publicHolInvert": "The entity is a workday sensor"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "ShutterControl general settings",
-        "description": "Only a few general settings are changed here. Shutters, times, sun protection, alarms and all other settings are found in the sidebar under **Shutter control**.",
+        "description": "Only a few general settings are changed here. Devices, times, sun protection, alarms and all other settings are found in the sidebar under **Shutter control**.",
         "data": {
           "publicHolInstance": "Public holidays",
           "publicHolInvert": "The entity is a workday sensor",
@@ -40,8 +40,8 @@
           "publicHolInvert": "Turn this on for the binary sensor of the Workday integration (on = working day)",
           "latitude": "Leave empty to use the location of Home Assistant",
           "longitude": "Leave empty to use the location of Home Assistant",
-          "currentShutterStateTime": "Has to be longer than the slowest shutter takes for a complete drive",
-          "shutterStateRound": "Compensates for shutters that do not stop exactly at the requested position"
+          "currentShutterStateTime": "Has to be longer than the slowest device takes for a complete drive",
+          "shutterStateRound": "Compensates for devices that do not stop exactly at the requested position"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Close all shutters"
+        "name": "Close all"
       },
       "open_all": {
-        "name": "Open all shutters"
+        "name": "Open all"
       },
       "close_living": {
-        "name": "Close shutters of the living area"
+        "name": "Close living area"
       },
       "open_living": {
-        "name": "Open shutters of the living area"
+        "name": "Open living area"
       },
       "close_sleep": {
-        "name": "Close shutters of the sleep area"
+        "name": "Close sleep area"
       },
       "open_sleep": {
-        "name": "Open shutters of the sleep area"
+        "name": "Open sleep area"
       },
       "close_children": {
-        "name": "Close shutters of the children area"
+        "name": "Close children area"
       },
       "open_children": {
-        "name": "Open shutters of the children area"
+        "name": "Open children area"
       },
       "sun_protect": {
-        "name": "Sun protection for all shutters"
+        "name": "Sun protection for all"
       },
       "sun_protect_sleep": {
         "name": "Sun protection sleep area"
@@ -90,13 +90,13 @@
         "name": "Sun protection children area"
       },
       "auto_all": {
-        "name": "Set all shutters to automatic mode"
+        "name": "Set all to automatic mode"
       },
       "open_area": {
-        "name": "Open shutters {area}"
+        "name": "Open {area}"
       },
       "close_area": {
-        "name": "Close shutters {area}"
+        "name": "Close {area}"
       },
       "sun_protect_area": {
         "name": "Sun protection {area}"

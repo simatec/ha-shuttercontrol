@@ -68,7 +68,7 @@ export class EditorView {
             return key && { key, blocking: true };
         };
         return {
-            title: 'Shutter',
+            title: 'Device',
             fields: [
                 {
                     attr: 'name',
@@ -98,7 +98,7 @@ export class EditorView {
                     fallback: 'shutter',
                     onSelect: type => this.setDeviceType(type, 'deviceType'),
                 },
-                { attr: 'enabled', label: 'active', type: 'checkbox', help: 'enabled help' },
+                { attr: 'enabled', label: 'active', type: 'checkbox', help: 'enabled help', awning: { help: 'awning enabled help' } },
             ],
         };
     }
@@ -133,7 +133,7 @@ export class EditorView {
     }
 
     sync() {
-        this.page.setTitle(toStr(this.shutter.shutterName) || this.ctx.t('Shutter'));
+        this.page.setTitle(toStr(this.shutter.shutterName) || this.ctx.t('Device'));
         for (const { el, fields } of this.cards) {
             fields.sync();
             el.hidden = fields.rows.every(row => row.hidden);

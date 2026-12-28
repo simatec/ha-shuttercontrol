@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configurar o ShutterControl",
-        "description": "O ShutterControl move as suas persianas de acordo com a hora, a posição do sol, a temperatura, a luminosidade, os contactos das janelas e os alarmes.\n\nAs persianas, os horários e todas as outras definições são configurados depois na barra lateral, em **Controlo de persianas**. Os campos seguintes são opcionais e podem ser alterados mais tarde.",
+        "description": "O ShutterControl move as suas persianas e os seus toldos de acordo com a hora, a posição do sol, a temperatura, a luminosidade, os contactos das janelas e os alarmes.\n\nOs dispositivos, os horários e todas as outras definições são configurados depois na barra lateral, em **Controlo de persianas**. Os campos seguintes são opcionais e podem ser alterados mais tarde.",
         "data": {
           "publicHolInstance": "Feriados",
           "publicHolInvert": "A entidade é um sensor de dia útil"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Definições gerais do ShutterControl",
-        "description": "Aqui só se alteram algumas definições gerais. As persianas, os horários, a proteção solar, os alarmes e todas as outras definições encontram-se na barra lateral, em **Controlo de persianas**.",
+        "description": "Aqui só se alteram algumas definições gerais. Os dispositivos, os horários, a proteção solar, os alarmes e todas as outras definições encontram-se na barra lateral, em **Controlo de persianas**.",
         "data": {
           "publicHolInstance": "Feriados",
           "publicHolInvert": "A entidade é um sensor de dia útil",
@@ -40,8 +40,8 @@
           "publicHolInvert": "Ative para o sensor binário da integração Dia útil (Workday) (ligado = dia útil)",
           "latitude": "Deixe vazio para usar a localização do Home Assistant",
           "longitude": "Deixe vazio para usar a localização do Home Assistant",
-          "currentShutterStateTime": "Tem de ser superior ao tempo do percurso completo da persiana mais lenta",
-          "shutterStateRound": "Compensa as persianas que não param exatamente na posição pedida"
+          "currentShutterStateTime": "Tem de ser superior ao tempo do percurso completo do dispositivo mais lento",
+          "shutterStateRound": "Compensa os dispositivos que não param exatamente na posição pedida"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Fechar todas as persianas"
+        "name": "Fechar tudo"
       },
       "open_all": {
-        "name": "Abrir todas as persianas"
+        "name": "Abrir tudo"
       },
       "close_living": {
-        "name": "Fechar persianas da área de estar"
+        "name": "Fechar área de estar"
       },
       "open_living": {
-        "name": "Abrir persianas da área de estar"
+        "name": "Abrir área de estar"
       },
       "close_sleep": {
-        "name": "Fechar persianas da área de dormir"
+        "name": "Fechar área de dormir"
       },
       "open_sleep": {
-        "name": "Abrir persianas da área de dormir"
+        "name": "Abrir área de dormir"
       },
       "close_children": {
-        "name": "Fechar persianas da área infantil"
+        "name": "Fechar área infantil"
       },
       "open_children": {
-        "name": "Abrir persianas da área infantil"
+        "name": "Abrir área infantil"
       },
       "sun_protect": {
-        "name": "Proteção solar para todas as persianas"
+        "name": "Proteção solar para todos"
       },
       "sun_protect_sleep": {
         "name": "Proteção solar área de dormir"
@@ -90,13 +90,13 @@
         "name": "Proteção solar área infantil"
       },
       "auto_all": {
-        "name": "Colocar todas as persianas em modo automático"
+        "name": "Colocar tudo em modo automático"
       },
       "open_area": {
-        "name": "Abrir persianas {area}"
+        "name": "Abrir {area}"
       },
       "close_area": {
-        "name": "Fechar persianas {area}"
+        "name": "Fechar {area}"
       },
       "sun_protect_area": {
         "name": "Proteção solar {area}"

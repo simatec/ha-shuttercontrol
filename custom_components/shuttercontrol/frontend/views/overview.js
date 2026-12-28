@@ -51,8 +51,8 @@ const SUN_STATES = [
 
 /** Automatic of a single shutter */
 const SWITCHES = [
-    { channel: 'autoUp', title: 'Automatic opening', icon: 'arrow-up', type: 'typeUp', options: typeUpOptions },
-    { channel: 'autoDown', title: 'Automatic closing', icon: 'arrow-down', type: 'typeDown', options: typeDownOptions },
+    { channel: 'autoUp', title: 'Automatic opening', icon: 'arrow-up', type: 'typeUp', options: typeUpOptions, awning: { title: 'Automatic opening (retracting)' } },
+    { channel: 'autoDown', title: 'Automatic closing', icon: 'arrow-down', type: 'typeDown', options: typeDownOptions, awning: { title: 'Automatic closing in the evening' } },
     { channel: 'autoSun', title: 'Automatic sun protection', icon: 'sun-angle' },
 ];
 
@@ -809,11 +809,12 @@ export class OverviewView {
                 h('div', { class: 'info-state' }, text, mode),
                 tilt,
                 SWITCHES.map(sw => {
-                    const input = this.stateSwitch(`shutters.${sw.channel}.${device}`, `${shutter.name}: ${t(sw.title)}`, updaters);
+                    const title = t((shutter.awning && sw.awning?.title) || sw.title);
+                    const input = this.stateSwitch(`shutters.${sw.channel}.${device}`, `${shutter.name}: ${title}`, updaters);
                     // e.g. "Sunrise" or the name of the area
                     const type = sw.options?.(this.config).find(option => option.value === shutter[sw.type]);
                     const control = type ? h('small', null, labelText(t, type.label, this.config)) : null;
-                    return h('label', { class: 'list-row' }, icon(sw.icon), h('span', null, t(sw.title), control), input);
+                    return h('label', { class: 'list-row' }, icon(sw.icon), h('span', null, title, control), input);
                 }),
             ],
             actions: [

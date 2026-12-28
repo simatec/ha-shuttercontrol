@@ -74,7 +74,7 @@ def test_conversion() -> None:
         ({"events": [1]}, "events"),
         ({"events": [shutter("")]}, "name is missing"),
         ({"events": [shutter("a b"), shutter("a.b", "cover.b")]}, "not unique"),
-        ({"events": [shutter(entity="")]}, "entity of the shutter is missing"),
+        ({"events": [shutter(entity="")]}, "the entity is missing"),
         ({"events": [shutter(entity="light.a")]}, "cannot be driven"),
         ({"events": [shutter(triggerID="nothing")]}, "triggerID"),
         ({"events": [shutter(heightUp="x")]}, "heightUp"),
@@ -115,7 +115,7 @@ def test_levels_of_number_entities() -> None:
 
 def test_all_problems_are_reported() -> None:
     """The user gets all problems at once."""
-    with pytest.raises(InvalidConfig, match=r"SummerStart.*; Shutter 1"):
+    with pytest.raises(InvalidConfig, match=r"SummerStart.*; Device 1"):
         validate_config({"SummerStart": "x", "events": [shutter("")]})
 
 

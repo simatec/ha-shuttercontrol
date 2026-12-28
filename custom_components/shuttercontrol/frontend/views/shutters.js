@@ -127,7 +127,7 @@ export class ShuttersView {
             const label = toStr(shutter.shutterName);
             const problem = store.checkName(index) || store.checkEntity(index)?.key;
             const [up, down] = [optionLabel(options.up, shutter.typeUp), optionLabel(options.down, shutter.typeDown)];
-            setText(name, label || t('Shutter'));
+            setText(name, label || t('Device'));
             setText(entity, problem ? t(problem) : toStr(shutter.name));
             entity.classList.toggle('error', !!problem);
             setText(types, up === down ? up : `${up} / ${down}`);

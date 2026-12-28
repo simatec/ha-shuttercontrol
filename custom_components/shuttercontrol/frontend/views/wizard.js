@@ -37,7 +37,7 @@ const STEPS = [
     {
         id: 'device',
         icon: 'window-shutter',
-        label: 'Shutter',
+        label: 'Device',
         title: 'Which shutter do you want to set up?',
         help: 'wizard device help',
         awning: { label: 'Awning', title: 'Which awning do you want to set up?', help: 'wizard awning device help', icon: 'awning' },
@@ -101,18 +101,20 @@ const TYPES = {
 
 const SUN_TYPES = {
     off: { icon: 'cancel', help: 'The shutter ignores the sun', awning: { help: 'The awning only extends when you move it' } },
-    'only direction': { icon: 'compass-outline', help: 'When the sun shines on the window' },
+    'only direction': { icon: 'compass-outline', help: 'When the sun shines on the window', awning: { help: 'When the sun shines on the awning' } },
     'only outside temperature': { icon: 'sun-thermometer', help: 'When it is warm outside' },
     'only inside temperature': { icon: 'home-thermometer', help: 'When it is warm in the room' },
     'outside temperature and direction': {
         icon: 'sun-compass',
         help: 'When it is warm outside and the sun shines on the window',
+        awning: { help: 'When it is warm outside and the sun shines on the awning' },
         recommended: true,
     },
     'in- & outside temperature': { icon: 'thermometer', help: 'When it is warm outside and in the room' },
     'in- & outside temperature and direction': {
         icon: 'sun-angle',
         help: 'When it is warm outside and in the room and the sun shines on the window',
+        awning: { help: 'When it is warm outside and in the room and the sun shines on the awning' },
     },
 };
 
@@ -459,7 +461,11 @@ export class WizardView {
     }
 
     sync() {
-        setText(this.title, this.ctx.t(isAwning(this.state.shutter) ? 'Set up awning' : 'Set up shutter'));
+        const { shutter, step } = this.state;
+        // the type is not known before the first step is done
+        const open = !step || ['start', 'device'].includes(step);
+        const title = isAwning(shutter) ? 'Set up awning' : open ? 'Set up device' : 'Set up shutter';
+        setText(this.title, this.ctx.t(title));
         this.syncers.forEach(sync => sync());
         for (const { el, fields } of this.fieldSets) {
             fields.sync();
@@ -483,7 +489,7 @@ export class WizardView {
             case 'name':
                 return {
                     attr,
-                    label: 'Object-ID shutter',
+                    label: 'Entity',
                     awning: { label: 'Entity of the awning' },
                     type: 'entity',
                     kind: 'level',
@@ -501,7 +507,7 @@ export class WizardView {
                     },
                 };
             case 'enabled':
-                return { attr, label: 'active', type: 'checkbox', help: 'enabled help' };
+                return { attr, label: 'active', type: 'checkbox', help: 'enabled help', awning: { help: 'awning enabled help' } };
             case 'triggerID':
             case 'outsideTempSensor':
             case 'tempSensor':
@@ -902,10 +908,10 @@ export class WizardView {
         const sector = h('span', { class: 'compass-sector' });
         const value = h('span', { class: 'compass-value', 'aria-hidden': 'true' });
         const sun = h('span', { class: 'compass-sun', title: t('Sun') }, icon('weather-sunny'));
-        const compass = h('div', { class: 'compass', role: 'group', 'aria-label': t('direction') }, sector, buttons, sun, value);
+        const compass = h('div', { class: 'compass', role: 'group', 'aria-label': t(shownField(FIELDS.get('direction'), state.shutter).label) }, sector, buttons, sun, value);
         const fields = this.fieldCard(['direction', 'directionRange']);
         fields.querySelector('.card-body').prepend(
-            h('div', { class: 'compass-row' }, compass, h('p', { class: 'muted' }, t('wizard compass help'))),
+            h('div', { class: 'compass-row' }, compass, h('p', { class: 'muted' }, t(isAwning(state.shutter) ? 'wizard awning compass help' : 'wizard compass help'))),
         );
         const showSun = () => {
             const azimuth = ctx.hass?.states?.['sun.sun']?.attributes.azimuth;
@@ -1010,12 +1016,12 @@ export class WizardView {
                 const entity = ctx.hass?.states?.[shutter.triggerID];
                 return [
                     [t(CONTACTS.find(({ value }) => value === state.contact).label), entity ? entityName(entity) : shutter.triggerID].filter(Boolean).join(': '),
-                    `${t(FIELDS.get('triggerChange').label)}: ${optionText(FIELDS.get('triggerChange').options, shutter.triggerChange)}`,
+                    `${t(shownField(FIELDS.get('triggerChange'), shutter).label)}: ${optionText(FIELDS.get('triggerChange').options, shutter.triggerChange)}`,
                 ];
             }
             case 'sun':
                 return hasSun(shutter)
-                    ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t('direction')}: ${shutter.direction}°`, position('heightDownSun')].filter(Boolean)
+                    ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t(shownField(FIELDS.get('direction'), shutter).label)}: ${shutter.direction}°`, position('heightDownSun')].filter(Boolean)
                     : [t('No sun protection')];
             case 'extras': {
                 const tiltUnit = domainOf(shutter.awningTiltEntity || shutter.name) === 'cover' ? ' %' : '';

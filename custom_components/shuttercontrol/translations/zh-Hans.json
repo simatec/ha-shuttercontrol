@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "设置 ShutterControl",
-        "description": "ShutterControl 根据时间、太阳位置、温度、亮度、窗户传感器和警报控制卷帘。\n\n卷帘、时间和所有其他设置随后在侧边栏的 **卷帘控制** 中配置。以下字段为可选项，以后可以更改。",
+        "description": "ShutterControl 根据时间、太阳位置、温度、亮度、窗户传感器和警报控制卷帘和遮阳篷。\n\n设备、时间和所有其他设置随后在侧边栏的 **卷帘控制** 中配置。以下字段为可选项，以后可以更改。",
         "data": {
           "publicHolInstance": "公共假日",
           "publicHolInvert": "该实体是工作日传感器"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "ShutterControl 常规设置",
-        "description": "此处仅更改少量常规设置。卷帘、时间、遮阳、警报和所有其他设置位于侧边栏的 **卷帘控制** 中。",
+        "description": "此处仅更改少量常规设置。设备、时间、遮阳、警报和所有其他设置位于侧边栏的 **卷帘控制** 中。",
         "data": {
           "publicHolInstance": "公共假日",
           "publicHolInvert": "该实体是工作日传感器",
@@ -40,8 +40,8 @@
           "publicHolInvert": "使用“工作日”（Workday）集成的二元传感器时请开启（开启 = 工作日）",
           "latitude": "留空则使用 Home Assistant 的位置",
           "longitude": "留空则使用 Home Assistant 的位置",
-          "currentShutterStateTime": "必须长于最慢的卷帘完成一次全程移动所需的时间",
-          "shutterStateRound": "补偿未准确停在所请求位置的卷帘"
+          "currentShutterStateTime": "必须长于最慢的设备完成一次全程移动所需的时间",
+          "shutterStateRound": "补偿未准确停在所请求位置的设备"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "关闭所有卷帘"
+        "name": "全部关闭"
       },
       "open_all": {
-        "name": "打开所有卷帘"
+        "name": "全部打开"
       },
       "close_living": {
-        "name": "关闭客厅区域卷帘"
+        "name": "关闭客厅区域"
       },
       "open_living": {
-        "name": "打开客厅区域卷帘"
+        "name": "打开客厅区域"
       },
       "close_sleep": {
-        "name": "关闭卧室区域卷帘"
+        "name": "关闭卧室区域"
       },
       "open_sleep": {
-        "name": "打开卧室区域卷帘"
+        "name": "打开卧室区域"
       },
       "close_children": {
-        "name": "关闭儿童区域卷帘"
+        "name": "关闭儿童区域"
       },
       "open_children": {
-        "name": "打开儿童区域卷帘"
+        "name": "打开儿童区域"
       },
       "sun_protect": {
-        "name": "所有卷帘遮阳"
+        "name": "全部遮阳"
       },
       "sun_protect_sleep": {
         "name": "卧室区域遮阳"
@@ -90,13 +90,13 @@
         "name": "儿童区域遮阳"
       },
       "auto_all": {
-        "name": "所有卷帘设为自动模式"
+        "name": "全部设为自动模式"
       },
       "open_area": {
-        "name": "打开{area}卷帘"
+        "name": "打开{area}"
       },
       "close_area": {
-        "name": "关闭{area}卷帘"
+        "name": "关闭{area}"
       },
       "sun_protect_area": {
         "name": "{area}遮阳"

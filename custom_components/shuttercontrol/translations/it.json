@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configura ShutterControl",
-        "description": "ShutterControl muove le tapparelle in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nTapparelle, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **Controllo tapparelle**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
+        "description": "ShutterControl muove tapparelle e tende da sole in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nDispositivi, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **Controllo tapparelle**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
         "data": {
           "publicHolInstance": "Giorni festivi",
           "publicHolInvert": "L'entità è un sensore di giorno lavorativo"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Impostazioni generali di ShutterControl",
-        "description": "Qui si modificano solo alcune impostazioni generali. Tapparelle, orari, protezione solare, allarmi e tutte le altre impostazioni si trovano nella barra laterale, in **Controllo tapparelle**.",
+        "description": "Qui si modificano solo alcune impostazioni generali. Dispositivi, orari, protezione solare, allarmi e tutte le altre impostazioni si trovano nella barra laterale, in **Controllo tapparelle**.",
         "data": {
           "publicHolInstance": "Giorni festivi",
           "publicHolInvert": "L'entità è un sensore di giorno lavorativo",
@@ -40,8 +40,8 @@
           "publicHolInvert": "Attivare per il sensore binario dell'integrazione Giorno lavorativo (Workday) (acceso = giorno lavorativo)",
           "latitude": "Lasciare vuoto per usare la posizione di Home Assistant",
           "longitude": "Lasciare vuoto per usare la posizione di Home Assistant",
-          "currentShutterStateTime": "Deve essere maggiore del tempo che la tapparella più lenta impiega per una corsa completa",
-          "shutterStateRound": "Compensa le tapparelle che non si fermano esattamente nella posizione richiesta"
+          "currentShutterStateTime": "Deve essere maggiore del tempo che il dispositivo più lento impiega per una corsa completa",
+          "shutterStateRound": "Compensa i dispositivi che non si fermano esattamente nella posizione richiesta"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Chiudi tutte le tapparelle"
+        "name": "Chiudi tutto"
       },
       "open_all": {
-        "name": "Apri tutte le tapparelle"
+        "name": "Apri tutto"
       },
       "close_living": {
-        "name": "Chiudi le tapparelle della zona giorno"
+        "name": "Chiudi zona giorno"
       },
       "open_living": {
-        "name": "Apri le tapparelle della zona giorno"
+        "name": "Apri zona giorno"
       },
       "close_sleep": {
-        "name": "Chiudi le tapparelle della zona notte"
+        "name": "Chiudi zona notte"
       },
       "open_sleep": {
-        "name": "Apri le tapparelle della zona notte"
+        "name": "Apri zona notte"
       },
       "close_children": {
-        "name": "Chiudi le tapparelle della zona bambini"
+        "name": "Chiudi zona bambini"
       },
       "open_children": {
-        "name": "Apri le tapparelle della zona bambini"
+        "name": "Apri zona bambini"
       },
       "sun_protect": {
-        "name": "Protezione solare per tutte le tapparelle"
+        "name": "Protezione solare per tutti"
       },
       "sun_protect_sleep": {
         "name": "Protezione solare zona notte"
@@ -90,13 +90,13 @@
         "name": "Protezione solare zona bambini"
       },
       "auto_all": {
-        "name": "Imposta tutte le tapparelle in automatico"
+        "name": "Imposta tutto in automatico"
       },
       "open_area": {
-        "name": "Apri le tapparelle {area}"
+        "name": "Apri {area}"
       },
       "close_area": {
-        "name": "Chiudi le tapparelle {area}"
+        "name": "Chiudi {area}"
       },
       "sun_protect_area": {
         "name": "Protezione solare {area}"

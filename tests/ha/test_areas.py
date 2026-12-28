@@ -98,7 +98,7 @@ def test_conversion() -> None:
         ({"areas": [{**OFFICE, "triggerAuto": "x"}]}, "no entity id"),
         ({"areas": [{**OFFICE, "schoolfree": "x"}]}, "schoolfree: true or false"),
         ({"areas": [{"id": f"area{n}", "name": f"A{n}"} for n in range(1, 22)]}, "more than 20"),
-        ({"events": [shutter(typeUp="area1")]}, r"Shutter 1 \(Kitchen\): typeUp: 'area1' does not exist"),
+        ({"events": [shutter(typeUp="area1")]}, r"Device 1 \(Kitchen\): typeUp: 'area1' does not exist"),
         ({"areas": [OFFICE], "events": [shutter(typeDown="area2-auto")]}, "typeDown: 'area2-auto' does not exist"),
         ({"events": [shutter(typeUp="sunset")]}, "'sunset' does not exist"),
     ],
@@ -134,8 +134,8 @@ async def test_add_rename_delete(
     created = entities(hass, "Area1")
     assert set(created) == expected == set(entry.runtime_data.states) & expected
     assert created["control.openArea1"] == (
-        "button.shuttercontrol_open_shutters_office",
-        "ShutterControl Open shutters Office",
+        "button.shuttercontrol_open_office",
+        "ShutterControl Open Office",
     )
     assert created["info.downTimeArea1"][1] == "ShutterControl Down time Office"
 
@@ -154,7 +154,7 @@ async def test_add_rename_delete(
 
     await save(areas=[{**OFFICE, "name": "Study {x}"}])
     renamed = entities(hass, "Area1")
-    assert renamed["control.openArea1"] == (created["control.openArea1"][0], "ShutterControl Open shutters Study {x}")
+    assert renamed["control.openArea1"] == (created["control.openArea1"][0], "ShutterControl Open Study {x}")
     # the switch keeps its value
     assert hass.states.get(renamed["control.autoArea1"][0]).state == "on"
 
@@ -198,8 +198,8 @@ async def test_rename_base_area(hass: HomeAssistant, stub_core: type[StubCore]) 
     before = entities(hass, "Sleep")
     others = entities(hass, "Living")
     assert before["control.closeSleep"] == (
-        "button.shuttercontrol_close_shutters_of_the_sleep_area",
-        "ShutterControl Close shutters of the sleep area",
+        "button.shuttercontrol_close_sleep_area",
+        "ShutterControl Close sleep area",
     )
     for name in ("Attic", ""):
         hass.config_entries.async_update_entry(entry, options={**entry.options, "nameSleep": name})
@@ -210,8 +210,8 @@ async def test_rename_base_area(hass: HomeAssistant, stub_core: type[StubCore]) 
         assert entities(hass, "Living") == others
         if name:
             assert sorted(text.removeprefix("ShutterControl ") for _, text in after.values()) == [
-                "Automatic mode Attic", "Close shutters Attic", "Down time Attic",
-                "Open shutters Attic", "Sun protection Attic", "Up time Attic",
+                "Automatic mode Attic", "Close Attic", "Down time Attic",
+                "Open Attic", "Sun protection Attic", "Up time Attic",
             ]  # fmt: skip
         else:
             assert after == before
@@ -232,7 +232,7 @@ async def test_drives(hass: HomeAssistant, freezer: FrozenDateTimeFactory, caplo
 
     for action, position in (("close", 0), ("open", 100)):
         await hass.services.async_call(
-            "button", "press", {"entity_id": f"button.shuttercontrol_{action}_shutters_office"}, blocking=True
+            "button", "press", {"entity_id": f"button.shuttercontrol_{action}_office"}, blocking=True
         )
         await run_for(hass, freezer, 40)
         assert cover.position == position

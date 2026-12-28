@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "ShutterControl einrichten",
-        "description": "ShutterControl fährt deine Rollläden nach Zeit, Sonnenstand, Temperatur, Helligkeit, Fensterkontakten und Alarmen.\n\nRollläden, Zeiten und alle weiteren Einstellungen werden danach in der Seitenleiste unter **Rollladensteuerung** konfiguriert. Die folgenden Felder sind optional und können später geändert werden.",
+        "description": "ShutterControl fährt deine Rollläden und Markisen nach Zeit, Sonnenstand, Temperatur, Helligkeit, Fensterkontakten und Alarmen.\n\nGeräte, Zeiten und alle weiteren Einstellungen werden danach in der Seitenleiste unter **Rollladensteuerung** konfiguriert. Die folgenden Felder sind optional und können später geändert werden.",
         "data": {
           "publicHolInstance": "Feiertage",
           "publicHolInvert": "Die Entität ist ein Arbeitstag-Sensor"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Allgemeine Einstellungen von ShutterControl",
-        "description": "Hier werden nur einige allgemeine Einstellungen geändert. Rollläden, Zeiten, Sonnenschutz, Alarme und alle weiteren Einstellungen befinden sich in der Seitenleiste unter **Rollladensteuerung**.",
+        "description": "Hier werden nur einige allgemeine Einstellungen geändert. Geräte, Zeiten, Sonnenschutz, Alarme und alle weiteren Einstellungen befinden sich in der Seitenleiste unter **Rollladensteuerung**.",
         "data": {
           "publicHolInstance": "Feiertage",
           "publicHolInvert": "Die Entität ist ein Arbeitstag-Sensor",
@@ -40,8 +40,8 @@
           "publicHolInvert": "Für den Binärsensor der Integration Arbeitstag (Workday) einschalten (an = Arbeitstag)",
           "latitude": "Leer lassen, um den Standort von Home Assistant zu verwenden",
           "longitude": "Leer lassen, um den Standort von Home Assistant zu verwenden",
-          "currentShutterStateTime": "Muss länger sein als die vollständige Fahrt des langsamsten Rollladens",
-          "shutterStateRound": "Gleicht Rollläden aus, die nicht genau an der angeforderten Position anhalten"
+          "currentShutterStateTime": "Muss länger sein als die vollständige Fahrt des langsamsten Geräts",
+          "shutterStateRound": "Gleicht aus, wenn ein Gerät nicht genau an der angeforderten Position anhält"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Alle Rollläden schließen"
+        "name": "Alle schließen"
       },
       "open_all": {
-        "name": "Alle Rollläden öffnen"
+        "name": "Alle öffnen"
       },
       "close_living": {
-        "name": "Rollläden Wohnbereich schließen"
+        "name": "Wohnbereich schließen"
       },
       "open_living": {
-        "name": "Rollläden Wohnbereich öffnen"
+        "name": "Wohnbereich öffnen"
       },
       "close_sleep": {
-        "name": "Rollläden Schlafbereich schließen"
+        "name": "Schlafbereich schließen"
       },
       "open_sleep": {
-        "name": "Rollläden Schlafbereich öffnen"
+        "name": "Schlafbereich öffnen"
       },
       "close_children": {
-        "name": "Rollläden Kinderbereich schließen"
+        "name": "Kinderbereich schließen"
       },
       "open_children": {
-        "name": "Rollläden Kinderbereich öffnen"
+        "name": "Kinderbereich öffnen"
       },
       "sun_protect": {
-        "name": "Sonnenschutz für alle Rollläden"
+        "name": "Sonnenschutz für alle"
       },
       "sun_protect_sleep": {
         "name": "Sonnenschutz Schlafbereich"
@@ -90,13 +90,13 @@
         "name": "Sonnenschutz Kinderbereich"
       },
       "auto_all": {
-        "name": "Alle Rollläden auf Automatik"
+        "name": "Alle auf Automatik"
       },
       "open_area": {
-        "name": "Rollläden {area} öffnen"
+        "name": "{area} öffnen"
       },
       "close_area": {
-        "name": "Rollläden {area} schließen"
+        "name": "{area} schließen"
       },
       "sun_protect_area": {
         "name": "Sonnenschutz {area}"

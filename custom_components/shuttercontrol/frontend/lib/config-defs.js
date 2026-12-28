@@ -110,7 +110,7 @@ export function areaFields(area) {
 const dateField = attr => ({ attr, label: attr, type: 'date', help: 'Format: DD.MM.' });
 const alarmFields = (name, levelLabel, idLabel) => [
     { attr: `alarm${name}`, label: idLabel, type: 'entity', kind: 'boolean' },
-    { attr: `alarm${name}Level`, label: levelLabel, type: 'number', max: 100, limits: [0, Infinity], unit: '%' },
+    { attr: `alarm${name}Level`, label: levelLabel, type: 'number', max: 100, limits: [0, Infinity], unit: '%', help: 'alarm level help' },
 ];
 
 /** Cards of the page "Settings", the most important ones first */
@@ -587,8 +587,12 @@ export const SHUTTER_TABS = [
                         source: 'triggerID',
                         visible: hasContact,
                     },
-                    select('triggerChange', 'Drive by Trigger', DRIVE_OPTIONS),
-                    select('autoDrive', 'Automatic operation when trigger deviation', DRIVE_OPTIONS),
+                    select('triggerChange', 'Drive by Trigger', DRIVE_OPTIONS, {
+                        awning: { label: 'Awning moves when the window / door status changes', help: 'awning window help' },
+                    }),
+                    select('autoDrive', 'Automatic operation when trigger deviation', DRIVE_OPTIONS, {
+                        awning: { label: 'Automatic also with an open window or door' },
+                    }),
                     level('triggerDrive', 'height for trigger'),
                     level('triggerDriveTildet', 'height for trigger tildet', {
                         visible: data => hasContact(data) && !isEmpty(data.triggerStateTilted) && data.triggerStateTilted !== 'none',
@@ -614,7 +618,7 @@ export const SHUTTER_TABS = [
                     level('heightDownSun', 'shutter height for sun protection (percent)', {
                         awning: { label: 'Extended position for sun protection', help: 'awning sun help' },
                     }),
-                    number('direction', 'direction', 0, 400, { unit: '°' }),
+                    number('direction', 'direction', 0, 400, { unit: '°', awning: { label: 'Compass direction of the awning' } }),
                     number('directionRange', '+/- range direction', 0, 400, { unit: '°' }),
                 ],
             },
@@ -679,7 +683,7 @@ export const SHUTTER_TABS = [
             {
                 title: 'sun protection settings',
                 fields: [
-                    checkbox('KeepSunProtect', 'KeepSunProtect'),
+                    checkbox('KeepSunProtect', 'KeepSunProtect', { awning: { label: 'Keep the awning extended until it closes' } }),
                     checkbox('heatProtection', 'Heat protection (completely close the roller shutter in the heat)', { visible: isShutter }),
                     number('sunProtectEndDely', 'sunProtectEndDely', 0, 999, { unit: 'min' }),
                     number(

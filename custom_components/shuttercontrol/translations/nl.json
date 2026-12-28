@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "ShutterControl instellen",
-        "description": "ShutterControl beweegt je rolluiken op basis van tijd, zonnestand, temperatuur, helderheid, raamcontacten en alarmen.\n\nRolluiken, tijden en alle andere instellingen configureer je daarna in de zijbalk onder **Rolluikbediening**. De onderstaande velden zijn optioneel en kunnen later worden gewijzigd.",
+        "description": "ShutterControl beweegt je rolluiken en zonneschermen op basis van tijd, zonnestand, temperatuur, helderheid, raamcontacten en alarmen.\n\nApparaten, tijden en alle andere instellingen configureer je daarna in de zijbalk onder **Rolluikbediening**. De onderstaande velden zijn optioneel en kunnen later worden gewijzigd.",
         "data": {
           "publicHolInstance": "Feestdagen",
           "publicHolInvert": "De entiteit is een werkdagsensor"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Algemene instellingen van ShutterControl",
-        "description": "Hier wijzig je alleen enkele algemene instellingen. Rolluiken, tijden, zonwering, alarmen en alle andere instellingen vind je in de zijbalk onder **Rolluikbediening**.",
+        "description": "Hier wijzig je alleen enkele algemene instellingen. Apparaten, tijden, zonwering, alarmen en alle andere instellingen vind je in de zijbalk onder **Rolluikbediening**.",
         "data": {
           "publicHolInstance": "Feestdagen",
           "publicHolInvert": "De entiteit is een werkdagsensor",
@@ -40,8 +40,8 @@
           "publicHolInvert": "Inschakelen voor de binaire sensor van de integratie Werkdag (Workday) (aan = werkdag)",
           "latitude": "Leeg laten om de locatie van Home Assistant te gebruiken",
           "longitude": "Leeg laten om de locatie van Home Assistant te gebruiken",
-          "currentShutterStateTime": "Moet langer zijn dan de volledige beweging van het langzaamste rolluik",
-          "shutterStateRound": "Compenseert rolluiken die niet precies op de gevraagde positie stoppen"
+          "currentShutterStateTime": "Moet langer zijn dan de volledige beweging van het langzaamste apparaat",
+          "shutterStateRound": "Compenseert apparaten die niet precies op de gevraagde positie stoppen"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Alle rolluiken sluiten"
+        "name": "Alles sluiten"
       },
       "open_all": {
-        "name": "Alle rolluiken openen"
+        "name": "Alles openen"
       },
       "close_living": {
-        "name": "Rolluiken woongedeelte sluiten"
+        "name": "Woongedeelte sluiten"
       },
       "open_living": {
-        "name": "Rolluiken woongedeelte openen"
+        "name": "Woongedeelte openen"
       },
       "close_sleep": {
-        "name": "Rolluiken slaapgedeelte sluiten"
+        "name": "Slaapgedeelte sluiten"
       },
       "open_sleep": {
-        "name": "Rolluiken slaapgedeelte openen"
+        "name": "Slaapgedeelte openen"
       },
       "close_children": {
-        "name": "Rolluiken kindergedeelte sluiten"
+        "name": "Kindergedeelte sluiten"
       },
       "open_children": {
-        "name": "Rolluiken kindergedeelte openen"
+        "name": "Kindergedeelte openen"
       },
       "sun_protect": {
-        "name": "Zonwering voor alle rolluiken"
+        "name": "Zonwering voor alles"
       },
       "sun_protect_sleep": {
         "name": "Zonwering slaapgedeelte"
@@ -90,13 +90,13 @@
         "name": "Zonwering kindergedeelte"
       },
       "auto_all": {
-        "name": "Alle rolluiken op automatisch"
+        "name": "Alles op automatisch"
       },
       "open_area": {
-        "name": "Rolluiken {area} openen"
+        "name": "{area} openen"
       },
       "close_area": {
-        "name": "Rolluiken {area} sluiten"
+        "name": "{area} sluiten"
       },
       "sun_protect_area": {
         "name": "Zonwering {area}"
