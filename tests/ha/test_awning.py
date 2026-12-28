@@ -460,9 +460,11 @@ async def test_alarm_replaces_the_sequence(hass: HomeAssistant, site: Terrace) -
         await site.run(seconds)
         awning.take()
         hass.states.async_set(WIND, "on")
-        await site.run(60)
-        log = awning.take()
-        assert ("drive", 100) not in log and ("tilt", SUN) not in log, seconds
+        await site.run(1)
+        # the tilt may be sent in the same moment as the alarm begins
+        first = awning.take()
+        await site.run(59)
+        assert ("drive", 100) not in first + (log := awning.take()) and ("tilt", SUN) not in log, seconds
         assert (awning.position, awning.tilt, site.action) == (0, MIDDLE, "wind1"), seconds
         hass.states.async_set(WIND, "off")
         await site.run(20)
@@ -682,6 +684,18 @@ async def test_alarm_repeats_a_lost_command(hass: HomeAssistant, site: Terrace, 
         assert awning.position > 0
     await site.run(60)
     assert (awning.position, site.level) == (0, 0)
+
+
+async def test_quick_changes(hass: HomeAssistant, site: Terrace) -> None:
+    """Moved away and back again while the first change is still processed: the level is the real one."""
+    awning = await site.start(SimulatedAwning(hass))
+    for seconds in range(5, 14):
+        for position in (60, 0):
+            awning.position = awning.target = position
+            awning.report()
+            await site.run(seconds)
+        await site.run(40)
+        assert site.level == 0, seconds
 
 
 async def test_alarm_after_a_stopped_travel(hass: HomeAssistant, site: Terrace) -> None:

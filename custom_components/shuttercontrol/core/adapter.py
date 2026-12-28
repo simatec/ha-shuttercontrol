@@ -736,6 +736,17 @@ class Shuttercontrol:
                     log.debug(f"Reset firstCompleteUp #2 for {shutter_name}")
                 self.request_save_current_states()
 
+                # an awning that was stopped and then went back, e.g. in an alarm: the second change was compared
+                # with the height before the first one and ignored
+                if is_awning(shutter):
+                    state = await host.get_foreign_state(shutter["name"])
+                    if (
+                        state is not None
+                        and is_finite(state.val)
+                        and not loose_eq(round_level(state.val, config["shutterStateRound"]), shutter["currentHeight"])
+                    ):
+                        self._run_task(self._on_shutter_state(shutter_id), "shutterStateChange")
+
     def _log_manual_drive(self, shutter: ShutterSettings, level: int | float, old_new: str) -> None:
         self.log.debug(f"{shutter['shutterName']} drived manually to {js_str(level)}% | {old_new}")
         self.log.debug(
