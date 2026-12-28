@@ -469,7 +469,7 @@
     "wizard manual-only help": "Nessuna apertura o chiusura programmata. Nemmeno i pulsanti per tutte le tapparelle e per le zone la muovono.",
     "wizard off help": "Nessun orario. I pulsanti per tutte le tapparelle la muovono comunque.",
     "wizard open help": "Gli orari di una zona valgono per tutte le sue tapparelle. Si modificano nella pagina «Aree».",
-    "wizard summary help": "Tocca una riga per modificare qualcosa. Con «Salva» la configurazione della tapparella è completa.",
+    "wizard summary help": "Tocca una riga per modificare qualcosa. Con «Salva» la configurazione è completa.",
     "wizard sun help": "Quando splende il sole, la tapparella scende un po' e tiene fuori il calore. Scegli quando deve succedere.",
     "wizard window help": "Con un contatto il controllo sa se la finestra o la porta è aperta.",
     "Working week": "Settimana",

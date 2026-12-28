@@ -469,7 +469,7 @@
     "wizard manual-only help": "No opening or closing on a schedule. The buttons for all shutters and for areas do not move it either.",
     "wizard off help": "Not on a schedule. The buttons for all shutters still move it.",
     "wizard open help": "The times of an area apply to all its shutters. You change them on the page \"Areas\".",
-    "wizard summary help": "Tap a line to change something. With \"Save\" the setup of the shutter is complete.",
+    "wizard summary help": "Tap a line to change something. With \"Save\" the setup is complete.",
     "wizard sun help": "When the sun shines, the shutter moves down a bit and keeps the heat out. Choose when this should happen.",
     "wizard window help": "With a contact the control knows whether the window or the door is open.",
     "Working week": "Working week",

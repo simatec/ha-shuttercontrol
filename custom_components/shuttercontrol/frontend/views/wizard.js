@@ -34,7 +34,14 @@ const OTHER_COVERS = ['door', 'garage', 'gate', 'window', 'damper'];
 
 /** The steps, `awning` are the texts that are different for an awning */
 const STEPS = [
-    { id: 'device', icon: 'window-shutter', label: 'Shutter', title: 'Which shutter do you want to set up?', help: 'wizard device help' },
+    {
+        id: 'device',
+        icon: 'window-shutter',
+        label: 'Shutter',
+        title: 'Which shutter do you want to set up?',
+        help: 'wizard device help',
+        awning: { label: 'Awning', icon: 'awning' },
+    },
     {
         id: 'open',
         icon: 'weather-sunset-up',
@@ -78,6 +85,7 @@ const STEPS = [
     },
     { id: 'summary', icon: 'check', label: 'Summary', title: 'Is everything correct?', help: 'wizard summary help' },
 ];
+const stepsFor = shutter => STEPS.map(step => shownField(step, shutter));
 const stepIndex = id => STEPS.findIndex(step => step.id === id);
 
 const TYPES = {
@@ -361,12 +369,13 @@ export class WizardView {
         if (current < 0) {
             return;
         }
+        const steps = stepsFor(this.state.shutter);
         this.progress.replaceChildren(
-            h('div', { class: 'wizard-count' }, h('b', null, t('Step %s of %s', current + 1, STEPS.length)), h('span', null, t(STEPS[current].label))),
+            h('div', { class: 'wizard-count' }, h('b', null, t('Step %s of %s', current + 1, STEPS.length)), h('span', null, t(steps[current].label))),
             h(
                 'ol',
                 null,
-                STEPS.map((step, index) =>
+                steps.map((step, index) =>
                     h(
                         'li',
                         { class: index === current ? 'current' : index <= this.state.reached ? 'done' : '' },
@@ -698,6 +707,7 @@ export class WizardView {
         state.initial = { ...state.initial, ...changes };
         state.shutter = { ...state.shutter, ...changes };
         this.selectContact('none');
+        this.renderProgress(stepIndex(state.step));
         this.sync();
     }
 
@@ -955,14 +965,14 @@ export class WizardView {
         return h(
             'ul',
             { class: 'card wizard-summary' },
-            STEPS.slice(0, -1).map(step =>
+            stepsFor(this.state.shutter).slice(0, -1).map(step =>
                 h(
                     'li',
                     null,
                     h(
                         'button',
                         { type: 'button', class: 'summary-row', 'data-edit': step.id, onclick: () => this.nav.go(step.id) },
-                        step.id === 'device' ? preview.el : h('span', { class: 'choice-icon' }, icon(step.icon)),
+                        step.id === 'device' && !isAwning(this.state.shutter) ? preview.el : h('span', { class: 'choice-icon' }, icon(step.icon)),
                         h('span', { class: 'choice-text' }, h('span', { class: 'choice-title' }, t(step.label)), this.describe(step.id).map(text => h('span', { class: 'help' }, text)), missing && stepOf(missing) === step.id && h('span', { class: 'help error' }, `${t(FIELDS.get(missing).label)}: ${t('Please select an entity')}`)),
                         h('span', { class: 'summary-edit' }, icon('pencil'), h('span', { class: 'visually-hidden' }, t('Edit'))),
                     ),
@@ -982,7 +992,7 @@ export class WizardView {
         const orOff = texts => (texts.length ? texts : [t('off')]);
         switch (id) {
             case 'device':
-                return [shutter.shutterName, shutter.name, isAwning(shutter) && t('Awning'), !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
+                return [shutter.shutterName, shutter.name, !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
             case 'open':
                 return [optionText(typeUpOptions(store.draft), shutter.typeUp), position('heightUp')];
             case 'close':

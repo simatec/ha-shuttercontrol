@@ -469,7 +469,7 @@
     "wizard manual-only help": "Pas d'ouverture ni de fermeture programmée. Les boutons pour tous les volets et pour les zones ne le déplacent pas non plus.",
     "wizard off help": "Pas selon un horaire. Les boutons pour tous les volets le déplacent toujours.",
     "wizard open help": "Les horaires d'une zone s'appliquent à tous ses volets. Vous les modifiez sur la page « Zones ».",
-    "wizard summary help": "Touchez une ligne pour modifier quelque chose. « Enregistrer » termine la configuration du volet.",
+    "wizard summary help": "Touchez une ligne pour modifier quelque chose. « Enregistrer » termine la configuration.",
     "wizard sun help": "Quand le soleil brille, le volet descend un peu et garde la chaleur dehors. Choisissez quand cela doit se produire.",
     "wizard window help": "Avec un contact, la commande sait si la fenêtre ou la porte est ouverte.",
     "Working week": "Semaine",

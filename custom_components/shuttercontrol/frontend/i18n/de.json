@@ -469,7 +469,7 @@
     "wizard manual-only help": "Kein Öffnen oder Schließen nach Zeitplan. Auch die Buttons für alle Rollläden und für Bereiche bewegen ihn nicht.",
     "wizard off help": "Nicht nach Zeitplan. Die Buttons für alle Rollläden bewegen ihn weiterhin.",
     "wizard open help": "Die Zeiten eines Bereichs gelten für alle seine Rollläden. Du änderst sie auf der Seite „Bereiche“.",
-    "wizard summary help": "Tippe auf eine Zeile, um etwas zu ändern. Mit „Speichern“ ist der Rollladen fertig eingerichtet.",
+    "wizard summary help": "Tippe auf eine Zeile, um etwas zu ändern. Mit „Speichern“ ist die Einrichtung fertig.",
     "wizard sun help": "Bei Sonnenschein fährt der Rollladen ein Stück herunter und hält die Wärme draußen. Wähle aus, wann das passieren soll.",
     "wizard window help": "Mit einem Kontakt weiß die Steuerung, ob das Fenster oder die Tür offen ist.",
     "Working week": "Arbeitswoche",

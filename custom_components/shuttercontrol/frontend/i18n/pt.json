@@ -469,7 +469,7 @@
     "wizard manual-only help": "Sem abertura nem fecho por horário. Os botões para todas as persianas e para as áreas também não a movem.",
     "wizard off help": "Sem horário. Os botões para todas as persianas continuam a movê-la.",
     "wizard open help": "Os horários de uma área aplicam-se a todas as suas persianas. Altera-os na página “Áreas”.",
-    "wizard summary help": "Toque numa linha para alterar algo. Com “Salvar” a configuração da persiana fica concluída.",
+    "wizard summary help": "Toque numa linha para alterar algo. Com “Salvar” a configuração fica concluída.",
     "wizard sun help": "Quando há sol, a persiana desce um pouco e mantém o calor lá fora. Escolha quando isso deve acontecer.",
     "wizard window help": "Com um contato, o controlo sabe se a janela ou a porta está aberta.",
     "Working week": "Semana de trabalho",

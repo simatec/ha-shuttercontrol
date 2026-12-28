@@ -469,7 +469,7 @@
     "wizard manual-only help": "Bez otwierania i zamykania według harmonogramu. Przyciski dla wszystkich rolet i stref też jej nie poruszają.",
     "wizard off help": "Bez harmonogramu. Przyciski dla wszystkich rolet nadal nią poruszają.",
     "wizard open help": "Godziny strefy dotyczą wszystkich jej rolet. Zmienisz je na stronie „Obszary”.",
-    "wizard summary help": "Dotknij wiersza, aby coś zmienić. Przycisk „Zapisz” kończy konfigurację rolety.",
+    "wizard summary help": "Dotknij wiersza, aby coś zmienić. „Zapisz” kończy konfigurację.",
     "wizard sun help": "Gdy świeci słońce, roleta trochę się opuszcza i zatrzymuje ciepło na zewnątrz. Wybierz, kiedy ma się to dziać.",
     "wizard window help": "Dzięki kontaktronowi sterowanie wie, czy okno lub drzwi są otwarte.",
     "Working week": "Dni robocze",

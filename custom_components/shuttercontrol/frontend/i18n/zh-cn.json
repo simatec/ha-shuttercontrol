@@ -469,7 +469,7 @@
     "wizard manual-only help": "不按计划打开或关闭，所有卷帘和区域的按钮也不会移动它。",
     "wizard off help": "不按计划移动，所有卷帘的按钮仍可移动它。",
     "wizard open help": "区域时间适用于其中的所有卷帘，可在“区域”页面修改。",
-    "wizard summary help": "点击某一行即可修改。点击“保存”完成卷帘设置。",
+    "wizard summary help": "点按某一行即可更改。点击“保存”完成设置。",
     "wizard sun help": "有阳光时，卷帘会下降一些以隔热。请选择何时执行。",
     "wizard window help": "有了传感器，控制系统就能知道窗或门是否打开。",
     "Working week": "工作日",
