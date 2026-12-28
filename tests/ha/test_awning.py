@@ -9,9 +9,15 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components.shuttercontrol.const import EVENT_MOVED
+from homeassistant.const import EVENT_LOGBOOK_ENTRY
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -889,3 +895,75 @@ async def test_any_order_of_commands(hass: HomeAssistant, site: Terrace, seed: i
     hass.states.async_set(WIND, "on")
     await site.run(60)
     assert (awning.position, awning.tilt) == (0, MIDDLE)
+
+
+async def test_event_only_with_a_command(hass: HomeAssistant, site: Terrace) -> None:
+    """An awning that is where it should be already has no event, every other drive has exactly one."""
+    moved = async_capture_events(hass, EVENT_MOVED)
+    entries = async_capture_events(hass, EVENT_LOGBOOK_ENTRY)
+    awning = await site.start(SimulatedAwning(hass), config={"logbook": True})
+
+    def reports() -> list[tuple[str, Any]]:
+        assert len(entries) == len(moved)
+        result = [(event.data["reason"], event.data["position"]) for event in moved]
+        moved.clear()
+        entries.clear()
+        return result
+
+    # retracted already
+    reports()
+    hass.states.async_set(RAIN, "on")
+    await site.run(60)
+    assert (site.action, awning.take(), reports()) == ("rain", [], [])
+    hass.states.async_set(RAIN, "off")
+    await site.run(60)
+    assert (awning.take(), reports()) == ([], [])
+    # drive and tilt are one sequence
+    site.press("sunProtect")
+    await site.run(60)
+    assert (awning.take(), reports()) == ([("drive", 100), ("tilt", SUN)], [("button", 100)])
+    # it starts with the tilt
+    hass.states.async_set(RAIN, "on")
+    await site.run(2)
+    assert (awning.take(), reports()) == ([("tilt", MIDDLE)], [("alarm_rain", 0)])
+    # another alarm on the same way continues the sequence
+    hass.states.async_set(WIND, "on")
+    await site.run(60)
+    assert (awning.take(), reports()) == ([("drive", 0)], [])
+
+
+async def test_event_of_a_tilt(hass: HomeAssistant, site: Terrace) -> None:
+    """The position is right, only the tilt is sent."""
+    awning = await site.start(SimulatedAwning(hass, position=100))
+    moved = async_capture_events(hass, EVENT_MOVED)
+    host = site.entry.runtime_data
+    for expected in (1, 0):
+        await host.drive_awning(site.row, 100, "sunProtect")
+        host.on_drive(site.row, 100, "button")
+        await site.run(30)
+        assert (len(awning.take()), len(moved)) == (expected, expected)
+        moved.clear()
+
+
+async def test_event_of_a_waiting_drive(hass: HomeAssistant, site: Terrace) -> None:
+    """Nothing is reported while the awning is not available. The panel has events as well, if something is sent."""
+    awning = await site.start(SimulatedAwning(hass, position=100))
+    moved = async_capture_events(hass, EVENT_MOVED)
+    awning.available = False
+    awning.report()
+    hass.states.async_set(WIND, "on")
+    await site.run(60)
+    assert moved == []
+    awning.available = True
+    awning.report()
+    await site.run(60)
+    assert [event.data["reason"] for event in moved] == ["alarm_wind"]
+    hass.states.async_set(WIND, "off")
+    await site.run(60)
+    awning.take()
+    moved.clear()
+    position = awning.position
+    for level, expected in ((position, []), (40, ["panel"])):
+        site.entry.runtime_data.async_user_drive(AWNING, level)
+        await site.run(60)
+        assert [event.data["reason"] for event in moved] == expected

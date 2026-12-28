@@ -11,7 +11,7 @@ from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 from custom_components.shuttercontrol.const import DEFAULT_CONFIG
 from homeassistant.core import HomeAssistant
 
-from .conftest import StubCore, shutter
+from .conftest import StubCore, make_entry, setup, shutter
 
 
 async def test_config(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_client: WebSocketGenerator) -> None:
@@ -94,6 +94,10 @@ async def test_states(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clie
         ("control.closeAll", True, None),
         ("control.Xmas", False, None),
         ("shutters.autoSun.Kitchen", False, None),
+        ("control.pause", True, "pause"),
+        ("shutters.pause.Kitchen", True, "pause"),
+        ("shutters.pause.Nothing", True, "not_found"),
+        ("shutters.pause.Kitchen", 1, "invalid_format"),
         ("shutters.autoSun.Nothing", False, "not_found"),
         ("shutters.autoLevel.Kitchen", True, "not_found"),
         ("info.Sunrise", True, "not_found"),
@@ -114,12 +118,64 @@ async def test_set_state(
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "shuttercontrol/state/set", "state_id": state_id, "val": val})
     response = await client.receive_json()
-    if error:
+    pause = error == "pause"  # acknowledged by the host
+    if error and not pause:
         assert response["error"]["code"] == error
         return
     assert response["success"]
     state = await host.get_state(state_id)
-    assert (state.val, state.ack) == (val, False)
+    assert (state.val, state.ack) == (val, pause)
+
+
+async def test_holds(hass: HomeAssistant, stub_core: type[StubCore], hass_ws_client: WebSocketGenerator) -> None:
+    """The panel is told what holds a device, also by an entity that is not available."""
+    pause, own_pause, sleep = "input_boolean.pause", "input_boolean.own_pause", "input_boolean.sleep"
+    rows = [
+        shutter(pauseEntity=own_pause, sleepEntity=sleep),
+        shutter("Bath room", "cover.bath"),
+        shutter("Roof", "cover.roof", deviceType="awning", sleepEntity=sleep),
+    ]
+    for entity_id in (pause, own_pause, sleep):
+        hass.states.async_set(entity_id, "off")
+    entry = await setup(hass, make_entry(*rows, pauseEntity=pause))
+    for entity_id in (pause, own_pause, sleep):
+        await entry.runtime_data.get_condition(entity_id)  # the core subscribes them
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "shuttercontrol/states/subscribe"})
+    assert (await client.receive_json())["success"]
+
+    async def receive() -> tuple[bool, list[str], list[str]]:
+        """Next message with holds: all paused, paused devices, devices of sleeping persons."""
+        while "held" not in (event := (await client.receive_json())["event"]):
+            pass
+        held = event["held"]
+        assert list(held) == ["Kitchen", "Bath_room", "Roof"]
+        return (
+            event["paused"],
+            [name for name, hold in held.items() if hold["paused"]],
+            [name for name, hold in held.items() if hold["sleep"]],
+        )
+
+    everything = ["Kitchen", "Bath_room", "Roof"]
+    assert await receive() == (False, [], [])
+    hass.states.async_set(sleep, "on")
+    assert await receive() == (False, [], ["Kitchen"])
+    hass.states.async_set(sleep, "unavailable")
+    hass.states.async_set(own_pause, "on")
+    assert await receive() == (False, ["Kitchen"], ["Kitchen"])
+    entry.runtime_data.async_user_command("shutters.pause.Bath_room", True)
+    assert await receive() == (False, ["Kitchen", "Bath_room"], ["Kitchen"])
+    hass.states.async_set(pause, "on")
+    assert await receive() == (True, everything, ["Kitchen"])
+    hass.states.async_set(pause, "off")
+    assert await receive() == (False, ["Kitchen", "Bath_room"], ["Kitchen"])
+    entry.runtime_data.async_user_command("control.pause", True)
+    assert await receive() == (True, everything, ["Kitchen"])
+
+    # the last known values also count after a restart
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert await receive() == (True, everything, ["Kitchen"])
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_drive(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_client: WebSocketGenerator) -> None:
@@ -131,6 +187,7 @@ async def test_drive(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clien
     await hass.async_block_till_done()
     assert calls[0].data["position"] == 25
     assert StubCore.instances[0].changes("cover.kitchen") == [25]
+    assert StubCore.instances[0].person_drives == [("cover.kitchen", 25)]
     await client.send_json_auto_id({"type": "shuttercontrol/drive", "name": "cover.other", "level": 25})
     assert (await client.receive_json())["error"]["code"] == "not_found"
 

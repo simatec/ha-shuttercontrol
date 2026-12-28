@@ -23,12 +23,15 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 
 
 @pytest.fixture(autouse=True)
-async def base_components(hass: HomeAssistant) -> None:
+async def base_components(hass: HomeAssistant) -> AsyncGenerator[None]:
     """Provide the dependencies. The files of the real frontend are not needed."""
     mock_component(hass, "frontend")
     mock_component(hass, "panel_custom")
-    assert await async_setup_component(hass, "http", {})
-    assert await async_setup_component(hass, "homeassistant", {})
+    # sockets are not allowed in the tests: a server that is started in the background would only log an error
+    with patch("homeassistant.components.http.HomeAssistantHTTP.start"):
+        assert await async_setup_component(hass, "http", {})
+        assert await async_setup_component(hass, "homeassistant", {})
+        yield
 
 
 def shutter(name: str = "Kitchen", entity: str = "cover.kitchen", **values: Any) -> dict[str, Any]:
@@ -67,6 +70,7 @@ class StubCore:
         self.host = host
         self.events: list[tuple[str, State]] = []
         self.unloaded = False
+        self.person_drives: list[str] = []
         self.shutter_settings = host.config["events"]
         StubCore.instances.append(self)
 
@@ -88,6 +92,10 @@ class StubCore:
     async def on_state_change(self, state_id: str, state: State | None) -> None:
         """Record the event."""
         self.events.append((state_id, state))
+
+    def on_person_drive(self, entity_id: str, level: float | None = None) -> None:
+        """Record the device a person moves and the target."""
+        self.person_drives.append((entity_id, level))
 
     async def on_unload(self) -> None:
         """Write a last state as the core does."""

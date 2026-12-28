@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "Letzte automatische Aktion"
+        "name": "Letzte automatische Aktion",
+        "state_attributes": {
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "schedule": "Zeitplan",
+              "light_sensor": "Helligkeitssensor",
+              "elevation": "Sonnenhöhe",
+              "intermediate_position": "Ende der Zwischenposition",
+              "late_closing": "Spätes Schließen",
+              "sun_protection_start": "Beginn des Sonnenschutzes",
+              "sun_protection_end": "Ende des Sonnenschutzes",
+              "heat_protection": "Hitzeschutz",
+              "window_open": "Fenster geöffnet",
+              "window_closed": "Fenster geschlossen",
+              "ventilation": "Lüftungsposition",
+              "alarm_wind": "Windalarm",
+              "alarm_rain": "Regenalarm",
+              "alarm_frost": "Frostalarm",
+              "alarm_fire": "Feueralarm",
+              "alarm_end": "Ende des Alarms",
+              "button": "Taste",
+              "catch_up": "Verpasste Fahrt nachgeholt",
+              "pause_end": "Ende der Pause",
+              "sleep_end": "Niemand schläft mehr",
+              "manual_end": "Ende des manuellen Modus",
+              "panel": "Im Panel bedient",
+              "manual": "Von Hand bedient"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "Aktuelle Position"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "Weihnachtsmodus"
+      },
+      "pause": {
+        "name": "Pause"
       },
       "auto_living": {
         "name": "Automatik Wohnbereich"

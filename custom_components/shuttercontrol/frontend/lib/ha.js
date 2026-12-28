@@ -137,6 +137,16 @@ export function contactDefaults(entityId, state, { triggerState, triggerStateTil
     return { triggerState: keep(triggerState) || standard, triggerStateTilted: (states.length > 2 && keep(triggerStateTilted)) || 'none' };
 }
 
+/** The state "tilted" of a newly selected second contact, `none` if it is not obvious */
+export function tiltedDefault(entityId, state) {
+    const states = contactStates(entityId, state) || [];
+    const tilted = states.filter(s => s.toLowerCase() === 'tilted');
+    return ON_OFF_DOMAINS.includes(domainOf(entityId)) ? 'on' : tilted.length === 1 ? tilted[0] : 'none';
+}
+
+/** Whether an entity like a switch is on, unavailable ones are off */
+export const isOn = state => !isUnavailable(state) && !!convertValue(state.state);
+
 /** Range, unit and access of the level of a shutter */
 export function levelInfo(state) {
     const attributes = state?.attributes || {};

@@ -9,6 +9,8 @@ from typing import Any
 
 # messages of the platform, not of the ported logic
 _PLATFORM_LOGS = ("invalid id",)
+# additional fields of the stored runtime states, the original forgets these drives with a restart
+_ADDED = ("storedDrive", "afterAlarm")
 
 
 def strict_equal(left: Any, right: Any) -> bool:
@@ -29,7 +31,7 @@ def _entry(entry: list[Any]) -> list[Any]:
     if entry[0] == "W" and entry[2] == "shutters.currentStates" and isinstance(entry[3], str):
         parsed = json.loads(entry[3])
         content = {
-            name: {key: value for key, value in (row or {}).items() if value is not None}
+            name: {key: value for key, value in (row or {}).items() if value is not None and key not in _ADDED}
             for name, row in parsed.items()
         }
         return [*entry[:3], content, *entry[4:]]

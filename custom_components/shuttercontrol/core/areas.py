@@ -24,7 +24,7 @@ AREA_BUTTONS = ("close", "open", "sunProtect")
 AREA_SWITCH = "auto"
 AREA_TIMES = ("upTime", "downTime")
 
-_TIME_KEYS = tuple(f"{week}_shutter{key}" for week in ("W", "WE") for key in ("UpMin", "UpMax", "Down"))
+_TIME_KEYS = tuple(f"{week}_shutter{key}" for week in ("W", "WE") for key in ("UpMin", "UpMax", "Down", "DownMin"))
 _OWN_DOWN_ACTION = re.compile(r"Down_Area[1-9]\d*Time")
 _OWN_BUTTON = re.compile(rf"({'|'.join(AREA_BUTTONS)})(Area[1-9]\d*)")
 
@@ -87,7 +87,7 @@ def expand_areas(config: MutableMapping[str, Any]) -> None:
         for key in _TIME_KEYS:
             # W_shutterUpMin -> W_shutterUpArea1Min
             head, limit = (key[:-3], key[-3:]) if key.endswith(("Min", "Max")) else (key, "")
-            config[f"{head}{token}{limit}"] = area[key]
+            config[f"{head}{token}{limit}"] = area.get(key, "") if key.endswith("DownMin") else area[key]
         config[f"driveDelayUp{token}"] = area["driveDelayUp"]
         config[f"triggerAuto{token}"] = area["triggerAuto"]
         config[f"schoolfree{token}Area"] = area["schoolfree"]

@@ -35,6 +35,17 @@ const defaults = {
     iconChildren: '',
     areas: [],
     lastArea: 0,
+    W_shutterDownLivingMin: '',
+    WE_shutterDownLivingMin: '',
+    W_shutterDownSleepMin: '',
+    WE_shutterDownSleepMin: '',
+    W_shutterDownChildrenMin: '',
+    WE_shutterDownChildrenMin: '',
+    lightsensorUpMax: '',
+    pauseEntity: '',
+    pauseCatchUp: false,
+    catchUp: false,
+    logbook: false,
 };
 const ownArea = (id, name, changes = {}) => ({
     id: `area${id}`,
@@ -43,9 +54,11 @@ const ownArea = (id, name, changes = {}) => ({
     automatic: 'SunriseSunset',
     W_shutterUpMin: '06:00',
     W_shutterUpMax: '06:30',
+    W_shutterDownMin: '',
     W_shutterDown: '20:00',
     WE_shutterUpMin: '06:00',
     WE_shutterUpMax: '06:30',
+    WE_shutterDownMin: '',
     WE_shutterDown: '21:00',
     driveDelayUp: 10,
     triggerAuto: '',
@@ -65,7 +78,23 @@ const awningSettings = {
     awningTravelTime: '120',
     awningAlarmHold: '15',
 };
-const newShutter = { ...original.newShutter, ...awningSettings };
+/** Settings of a shutter that came later */
+const newSettings = {
+    triggerIDTilted: '',
+    triggerTiltedState: 'on',
+    sunProtectStartDely: '0',
+    sunConditionEntity: '',
+    sunElevationMin: '',
+    sunElevationMax: '',
+    neverRaiseOnClose: false,
+    tolerance: '2',
+    manualHoldsUp: false,
+    manualHoldsDown: false,
+    manualEnd: '0',
+    pauseEntity: '',
+    sleepEntity: '',
+};
+const newShutter = { ...original.newShutter, ...newSettings, ...awningSettings };
 const shutter = (shutterName, name, changes = {}) => ({ ...newShutter, shutterName, name, ...changes });
 const makeConfig = (changes = {}) => ({
     ...structuredClone(defaults),
@@ -354,7 +383,7 @@ tests['overview: tiles with level, mode and automatic of the shutters'] = async 
         await page.evaluate(([id, val]) => window.mock.setValue(id, val), [`shutters.${channel}.Dach_fenster`, old]);
         assert.equal(await input.isChecked(), old);
     }
-    assert.deepEqual(await dialog.locator('small').allInnerTexts(), ['Sonnenaufgang', 'Sonnenuntergang']);
+    assert.deepEqual(await dialog.locator('small').allInnerTexts(), ['Sonnenaufgang', 'Sonnenuntergang', 'Hält die Automatik dieses Geräts an, Alarme nicht']);
     await dialog.locator('[data-action="more-info"]').click();
     assert.equal(await page.evaluate(() => window.moreInfo), 'input_number.dachfenster');
     await (await details('Dach.fenster')).locator('[data-action="edit-shutter"]').click();
@@ -668,8 +697,8 @@ for (const name of ['areas', 'settings']) {
         const attrs = sections.flatMap(s => s.attrs);
         assert.equal(new Set(attrs).size, attrs.length);
         const added = name === 'areas'
-            ? ['nameLiving', 'nameSleep', 'nameChildren', 'iconLiving', 'iconSleep', 'iconChildren']
-            : ['publicHolInstanceTomorrow', 'publicHolInvert', 'schoolfreeInstanceTomorrow', '_position', '_lightsensorApply'];
+            ? ['nameLiving', 'nameSleep', 'nameChildren', 'iconLiving', 'iconSleep', 'iconChildren', ...AREAS.flatMap(token => [`W_shutterDown${token}Min`, `WE_shutterDown${token}Min`])]
+            : ['lightsensorUpMax', 'pauseEntity', 'pauseCatchUp', 'catchUp', 'logbook', 'publicHolInstanceTomorrow', 'publicHolInvert', 'schoolfreeInstanceTomorrow', '_position', '_lightsensorApply'];
         assert.deepEqual([...attrs].sort(), [...itemsOf(name).map(i => i.attr), ...added].sort());
         if (name === 'areas') {
             assert.deepEqual(sections.map(s => [s.id, s.title]), [['living', 'Living area'], ['sleep', 'Sleeping area'], ['children', "Children's area"]]);
@@ -994,6 +1023,11 @@ tests['wizard: every setting of a shutter can be reached'] = async open => {
     await choose(page, 'window');
     await pick(page, cell(page, 'triggerID'), 'sensor.handle');
     await cell(page, 'triggerStateTilted').locator('select').selectOption('tilted');
+    await collect();
+    // a contact with the state "tilted" needs no second one
+    assert.equal(await cell(page, 'triggerIDTilted').isVisible(), false);
+    await cell(page, 'triggerStateTilted').locator('select').selectOption('none');
+    await pick(page, cell(page, 'triggerIDTilted'), 'binary_sensor.kitchen_window');
     await collect();
     await next(page);
     await choose(page, 'in- & outside temperature and direction');
@@ -1497,8 +1531,12 @@ tests['editor: has every field of the adapter'] = async open => {
         const shown = await page.locator('.editor .card:visible').evaluateAll(els =>
             els.map(el => ({ title: el.querySelector('h2').textContent, attrs: [...el.querySelectorAll('[data-attr]')].map(c => c.dataset.attr) })),
         );
+        // the later settings have tests of their own
+        for (const card of shown) {
+            card.attrs = card.attrs.filter(attr => !(attr in newSettings));
+        }
         const added = tab === 'main' ? [{ title: 'Device', attrs: ['name', 'shutterName', 'deviceType', 'enabled'] }] : [];
-        assert.deepEqual(shown, [...added, ...sections.map(s => ({ title: texts.en[s.title], attrs: s.fields.map(f => f.attr) }))]);
+        assert.deepEqual(shown.filter(card => card.attrs.length), [...added, ...sections.map(s => ({ title: texts.en[s.title], attrs: s.fields.map(f => f.attr) }))]);
         for (const field of sections.flatMap(s => s.fields)) {
             const box = cell(page, field.attr);
             const input = box.locator('input:visible, select:visible, .picker');
@@ -1781,7 +1819,7 @@ tests['awning: recognized by its entity'] = async open => {
 
 tests['awning: a configuration of an older version'] = async open => {
     const config = makeConfig();
-    config.events = config.events.map(event => Object.fromEntries(Object.entries(event).filter(([key]) => !(key in awningSettings))));
+    config.events = config.events.map(event => Object.fromEntries(Object.entries(event).filter(([key]) => !(key in awningSettings || key in newSettings))));
     const page = await open({ config });
     await openEditor(page);
     assert.equal(await cell(page, 'deviceType').locator('select').inputValue(), 'shutter');
@@ -2439,7 +2477,7 @@ tests['areas: add, edit, reorder and save'] = async open => {
             assert.equal(await areaCell(page, 'area1', key).isVisible(), mode !== 'Time');
         }
     }
-    assert.equal(await areaCard(page, 'area1').locator('.expansion-head .help').innerText(), 'öffnet 01:15 – 02:15 · schließt 03:15 · Geräte: 0');
+    assert.equal(await areaCard(page, 'area1').locator('.expansion-head .help').innerText(), 'öffnet 01:15 – 02:15 · schließt 03:15 – 04:15 · Geräte: 0');
     await areaCell(page, 'area1', 'schoolfree').locator('input').click();
     expected.schoolfree = true;
     await pick(page, areaCell(page, 'area1', 'triggerAuto'), 'input_boolean.presence');
@@ -2792,6 +2830,483 @@ tests['areas: updates of hass and input in other cards are kept'] = async open =
     assert.ok(await input.isVisible());
 };
 
+/* ---------------------------------------------------------------- pause, sleep, earliest closing and the other later settings */
+
+const helpOf = (page, attr) => cell(page, attr).locator('.help').first().innerText();
+
+tests['areas: earliest closing'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ areas: [ownArea(1, 'Büro')] }) });
+    await openSettings(page, 'areas');
+    const card = areaCard(page, 'living');
+    assert.deepEqual(await card.locator('.time-label:visible').allInnerTexts(), ['Frühestens öffnen', 'Spätestens öffnen', 'Frühestens schließen', 'Spätestens schließen']);
+    // it may stay empty
+    const earliest = cell(page, 'W_shutterDownLivingMin');
+    assert.equal(await earliest.locator('input').inputValue(), '');
+    assert.equal(await earliest.locator('input').getAttribute('aria-invalid'), 'false');
+    assert.equal(await isDirty(page), false);
+    assert.equal(await earliest.locator('label').textContent(), 'Frühestens schließen (Arbeitswoche)');
+    assert.match(await card.locator('.expansion-head .help').innerText(), /schließt 22:00 ·/);
+    // later than the latest closing, also when the latest one is changed
+    await fill(earliest.locator('input'), '22:30');
+    assert.equal(await helpOf(page, 'W_shutterDownLivingMin'), 'Darf nicht nach „Spätestens schließen“ liegen');
+    assert.equal(await cell(page, 'WE_shutterDownLivingMin').locator('input').getAttribute('aria-invalid'), 'false');
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'W_shutterDownLivingMin');
+    assert.equal((await calls(page, 'shuttercontrol/config/save')).length, 0);
+    await fill(cell(page, 'W_shutterDownLiving').locator('input'), '22:30');
+    assert.equal(await earliest.locator('input').getAttribute('aria-invalid'), 'false');
+    await fill(cell(page, 'W_shutterDownLiving').locator('input'), '22:00');
+    assert.equal(await earliest.locator('input').getAttribute('aria-invalid'), 'true');
+    await fill(earliest.locator('input'), '19:30');
+    assert.match(await card.locator('.expansion-head .help').innerText(), /schließt 19:30 – 22:00 ·/);
+    await fill(areaCell(page, 'area1', 'WE_shutterDownMin').locator('input'), '18:15');
+    // a time that is only half entered is reported and not lost
+    const half = cell(page, 'W_shutterDownSleepMin').locator('input');
+    await half.focus();
+    await page.keyboard.type('19');
+    await cell(page, 'nameSleep').locator('input').focus();
+    assert.equal(await helpOf(page, 'W_shutterDownSleepMin'), 'Format: HH:MM');
+    await fill(half, '');
+    assert.equal(await half.getAttribute('aria-invalid'), 'false');
+    let saved = await save(page);
+    assert.deepEqual([saved.W_shutterDownLivingMin, saved.WE_shutterDownLivingMin, saved.W_shutterDownSleepMin], ['19:30', '', '']);
+    assert.deepEqual([saved.areas[0].W_shutterDownMin, saved.areas[0].WE_shutterDownMin], ['', '18:15']);
+    // a fixed time needs no limit: a right value is kept, a wrong one is shown and never deleted silently
+    await openSettings(page, 'areas');
+    await cell(page, 'livingAutomatic').locator('select').selectOption('livingTime');
+    await areaCell(page, 'area1', 'automatic').locator('select').selectOption('Time');
+    assert.equal(await cell(page, 'W_shutterDownLivingMin').isVisible(), false);
+    assert.match(await card.locator('.expansion-head .help').innerText(), /schließt 22:00 ·/);
+    saved = await save(page);
+    assert.deepEqual([saved.W_shutterDownLivingMin, saved.areas[0].WE_shutterDownMin], ['19:30', '18:15']);
+    await openSettings(page, 'areas');
+    await fill(cell(page, 'W_shutterDownLiving').locator('input'), '18:00');
+    assert.deepEqual(await card.locator('.time-label:visible').allInnerTexts(), ['Öffnen', 'Frühestens schließen', 'Schließen']);
+    assert.equal(await helpOf(page, 'W_shutterDownLivingMin'), 'Liegt nach „Schließen“: bitte ändern oder leeren');
+    assert.equal(await cell(page, 'WE_shutterDownLivingMin').isVisible(), true);
+    const before = (await calls(page, 'shuttercontrol/config/save')).length;
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'W_shutterDownLivingMin');
+    assert.match(await lastToast(page), /Frühestens schließen \(Arbeitswoche\): Liegt nach „Schließen“/);
+    assert.equal((await calls(page, 'shuttercontrol/config/save')).length, before);
+    // the row stays while it is edited and is gone after saving
+    await fill(earliest.locator('input'), '17:30');
+    assert.equal(await earliest.isVisible(), true);
+    assert.equal(await earliest.locator('input').getAttribute('aria-invalid'), 'false');
+    // the closed card of an own area opens for the message
+    await fill(areaCell(page, 'area1', 'WE_shutterDown').locator('input'), '17:00');
+    await action(page, 'save').click();
+    assert.equal(await areaCell(page, 'area1', 'WE_shutterDownMin').isVisible(), true);
+    await fill(areaCell(page, 'area1', 'WE_shutterDownMin').locator('input'), '');
+    saved = await save(page);
+    assert.deepEqual([saved.W_shutterDownLivingMin, saved.areas[0].WE_shutterDownMin], ['17:30', '']);
+    await openSettings(page, 'areas');
+    assert.equal(await earliest.isVisible(), false);
+};
+
+tests['areas: a message in one column does not move the inputs'] = async open => {
+    for (const width of [1280, 360]) {
+        const page = await open({ language: 'de', width, narrow: width < 870 });
+        await goto(page, 'areas');
+        await areaCard(page, 'living').locator('summary').click();
+        const tops = () =>
+            areaCard(page, 'living').locator('.time-row').evaluateAll(rows =>
+                rows.map(row => [...row.querySelectorAll('input')].map(input => Math.round(input.getBoundingClientRect().top))),
+            );
+        const label = () =>
+            areaCard(page, 'living').locator('.time-row').nth(2).evaluate(row => {
+                const [text, input] = [row.querySelector('.time-label'), row.querySelector('input')].map(el => el.getBoundingClientRect());
+                return Math.round(text.top + text.height / 2 - input.top - input.height / 2);
+            });
+        const offset = await label();
+        await fill(cell(page, 'W_shutterDownLivingMin').locator('input'), '23:30');
+        assert.equal(await cell(page, 'W_shutterDownLivingMin').locator('.help').isVisible(), true);
+        for (const [left, right] of await tops()) {
+            assert.equal(left, right, String(width));
+        }
+        assert.equal(await label(), offset);
+        assert.ok(width < 600 || offset === 0, String(offset));
+    }
+};
+
+tests['settings: latest opening, pause, restart and logbook'] = async open => {
+    const page = await open({ language: 'de' });
+    await openSettings(page, 'settings');
+    const latest = cell(page, 'lightsensorUpMax');
+    assert.equal(await latest.locator('label').innerText(), 'Spätestens öffnen');
+    assert.equal(await latest.locator('input').inputValue(), '');
+    for (const time of ['04:00', '05:00']) {
+        await fill(latest.locator('input'), time);
+        assert.equal(await helpOf(page, 'lightsensorUpMax'), 'Muss nach „Frühestens öffnen“ liegen', time);
+    }
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'lightsensorUpMax');
+    await fill(latest.locator('input'), '08:30');
+    const card = page.locator('details[data-section="_pause"]');
+    assert.equal(await card.locator('.expansion-title').innerText(), 'Pause und Neustart');
+    assert.deepEqual(await card.locator('[data-attr] label').allInnerTexts(), [
+        'Entität für die Pause',
+        'Verpasste Fahrten nach der Pause nachholen',
+        'Verpasste Fahrten nach einem Neustart nachholen',
+    ]);
+    await pick(page, cell(page, 'pauseEntity'), 'sensor.outside');
+    assert.match(await helpOf(page, 'pauseEntity'), /meldet nicht an oder aus/);
+    await pick(page, cell(page, 'pauseEntity'), 'input_boolean.presence');
+    assert.match(await helpOf(page, 'pauseEntity'), /^Solange sie an ist.* · Aktueller Wert: on$/);
+    for (const attr of ['pauseCatchUp', 'catchUp', 'logbook']) {
+        assert.equal(await cell(page, attr).locator('input').isChecked(), false);
+        await cell(page, attr).locator('input').click();
+    }
+    const saved = await save(page);
+    assert.deepEqual(
+        ['lightsensorUpMax', 'pauseEntity', 'pauseCatchUp', 'catchUp', 'logbook'].map(attr => saved[attr]),
+        ['08:30', 'input_boolean.presence', true, true, true],
+    );
+};
+
+tests['editor: later settings of a shutter'] = async open => {
+    const page = await open({ language: 'de' });
+    await openEditor(page);
+    await editorTab(page, 'sun');
+    const labels = scope => page.locator(`.editor .card:visible:has(h2:text-is("${scope}")) [data-attr]:visible label`).allInnerTexts();
+    assert.deepEqual((await labels('Sonnenschutz')).slice(-2), ['Niedrigste Sonnenhöhe', 'Höchste Sonnenhöhe']);
+    assert.deepEqual(await labels('Weitere Bedingungen'), ['Entität für eine zusätzliche Bedingung', 'Wartezeit vor dem Beginn']);
+    assert.equal(await helpOf(page, 'sunElevationMin'), 'Steht die Sonne tiefer, beginnt der Sonnenschutz nicht. Abends endet er dann. · Leer: globaler Wert (10°)');
+    // below the global value it never starts: only a hint, below the own one the backend rejects it
+    await fill(cell(page, 'sunElevationMax').locator('input'), '9');
+    assert.equal(await helpOf(page, 'sunElevationMax'), 'Muss größer sein als die niedrigste Sonnenhöhe: 10');
+    assert.equal(await cell(page, 'sunElevationMax').locator('input').getAttribute('aria-invalid'), 'false');
+    await fill(cell(page, 'sunElevationMin').locator('input'), '5.5');
+    assert.match(await helpOf(page, 'sunElevationMax'), /^Steht die Sonne höher/);
+    await fill(cell(page, 'sunElevationMin').locator('input'), '9');
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'sunElevationMax');
+    await fill(cell(page, 'sunElevationMax').locator('input'), '95');
+    assert.equal(await helpOf(page, 'sunElevationMax'), 'Erlaubtes Maximum: 90');
+    await fill(cell(page, 'sunElevationMax').locator('input'), '50');
+    await pick(page, cell(page, 'sunConditionEntity'), 'sensor.outside');
+    assert.match(await helpOf(page, 'sunConditionEntity'), /meldet nicht an oder aus/);
+    await pick(page, cell(page, 'sunConditionEntity'), 'binary_sensor.workday');
+    await fill(cell(page, 'sunProtectStartDely').locator('input'), '-1');
+    assert.equal(await helpOf(page, 'sunProtectStartDely'), 'Erlaubtes Minimum: 0');
+    await fill(cell(page, 'sunProtectStartDely').locator('input'), '10');
+
+    await editorTab(page, 'extra');
+    assert.deepEqual((await labels('Verhalten')).slice(-1), ['Beim automatischen Schließen nie höher fahren']);
+    assert.deepEqual(await labels('Manueller Modus'), ['Im manuellen Modus nicht automatisch öffnen', 'Im manuellen Modus nicht automatisch schließen', 'Manuellen Modus beenden nach']);
+    assert.deepEqual(await labels('Pause und Schlaf'), ['Entität für die Pause', 'Entität für „Jemand schläft“']);
+    assert.deepEqual((await labels('Weitere Einstellungen')).slice(-1), ['Erlaubte Abweichung der Position']);
+    for (const attr of ['neverRaiseOnClose', 'manualHoldsUp', 'manualHoldsDown']) {
+        await cell(page, attr).locator('input').click();
+    }
+    await fill(cell(page, 'manualEnd').locator('input'), '120');
+    assert.equal(await cell(page, 'tolerance').locator('input').inputValue(), '2');
+    await fill(cell(page, 'tolerance').locator('input'), '101');
+    assert.equal(await helpOf(page, 'tolerance'), 'Erlaubtes Maximum: 100');
+    // the backend accepts it
+    await fill(cell(page, 'tolerance').locator('input'), '21');
+    assert.equal(await helpOf(page, 'tolerance'), 'Empfohlenes Maximum: 20');
+    assert.equal(await cell(page, 'tolerance').locator('input').getAttribute('aria-invalid'), 'false');
+    await fill(cell(page, 'tolerance').locator('input'), '3');
+    await pick(page, page.locator('.editor [data-attr="pauseEntity"]'), 'input_boolean.presence');
+    await pick(page, cell(page, 'sleepEntity'), 'calendar.feiertage');
+    const [event] = (await save(page)).events;
+    assert.deepEqual(event, {
+        ...makeConfig().events[0], sunElevationMin: '9', sunElevationMax: '50', sunConditionEntity: 'binary_sensor.workday', sunProtectStartDely: '10', neverRaiseOnClose: true,
+        manualHoldsUp: true, manualHoldsDown: true, manualEnd: '120', tolerance: '3', pauseEntity: 'input_boolean.presence', sleepEntity: 'calendar.feiertage',
+    });
+};
+
+tests['window contact: a second contact for tilted'] = async open => {
+    const page = await open({ language: 'de' });
+    await page.evaluate(() => {
+        window.mock.setEntity('binary_sensor.tilted', 'off', { friendly_name: 'Küche gekippt', device_class: 'window' });
+        window.mock.setEntity('input_select.window', 'gekippt', { friendly_name: 'Auswahl', options: ['zu', 'gekippt', 'auf'] });
+    });
+    // the first contact has three states and one of them is used for tilted
+    await openEditor(page, 2);
+    await cell(page, 'triggerState').locator('select').selectOption('closed');
+    await cell(page, 'triggerStateTilted').locator('select').selectOption('tilted');
+    assert.equal(await cell(page, 'triggerTiltedState').isVisible(), false);
+    const second = id => pick(page, cell(page, 'triggerIDTilted'), id);
+    await second('binary_sensor.tilted');
+    // one list for the tilted window at a time
+    assert.equal(await cell(page, 'triggerStateTilted').isVisible(), false);
+    assert.deepEqual(await contactState(page, 'triggerTiltedState'), {
+        visible: true, value: 'on', help: '', options: [['none', 'Bitte einen Wert auswählen'], ['off', 'Geschlossen (aktuell)'], ['on', 'Offen']],
+    });
+    assert.equal(await cell(page, 'triggerDriveTildet').isVisible(), true);
+    // an entity where the state is not obvious
+    await second('sensor.handle');
+    assert.equal((await contactState(page, 'triggerTiltedState')).value, 'tilted');
+    assert.equal(await helpOf(page, 'triggerIDTilted'), 'Das ist derselbe Kontakt wie oben. Bitte einen anderen auswählen oder das Feld leeren.');
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'triggerIDTilted');
+    await second('input_select.window');
+    let state = await contactState(page, 'triggerTiltedState');
+    assert.deepEqual([state.value, state.help], ['none', 'Bitte den Zustand bei gekipptem Fenster auswählen.']);
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'triggerTiltedState');
+    assert.equal((await calls(page, 'shuttercontrol/config/save')).length, 0);
+    await cell(page, 'triggerTiltedState').locator('select').selectOption('gekippt');
+    let event = (await save(page)).events[2];
+    assert.deepEqual([event.triggerID, event.triggerStateTilted, event.triggerIDTilted, event.triggerTiltedState], ['sensor.handle', 'tilted', 'input_select.window', 'gekippt']);
+    // without the second contact the first one is used again
+    await cell(page, 'triggerIDTilted').locator('.clear').click();
+    assert.equal((await contactState(page, 'triggerStateTilted')).value, 'tilted');
+    assert.equal(await cell(page, 'triggerTiltedState').isVisible(), false);
+    // only the second contact
+    await cell(page, 'triggerID').locator('.clear').click();
+    assert.equal(await cell(page, 'triggerDriveTildet').isVisible(), false);
+    await second('binary_sensor.tilted');
+    assert.equal(await cell(page, 'triggerDriveTildet').isVisible(), true);
+    event = (await save(page)).events[2];
+    assert.deepEqual([event.triggerID, event.triggerState, event.triggerIDTilted, event.triggerTiltedState], ['', 'none', 'binary_sensor.tilted', 'on']);
+};
+
+tests['awning: settings that do not apply are hidden'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ events: [awning()] }) });
+    await addAwnings(page);
+    await openEditor(page);
+    assert.equal(await cell(page, 'triggerIDTilted').isVisible(), true);
+    await editorTab(page, 'sun');
+    for (const attr of ['sunConditionEntity', 'sunElevationMin', 'sunElevationMax', 'sunProtectStartDely']) {
+        assert.equal(await cell(page, attr).isVisible(), true, attr);
+    }
+    await editorTab(page, 'extra');
+    for (const attr of ['neverRaiseOnClose', 'tolerance', 'sleepEntity']) {
+        assert.equal(await cell(page, attr).isVisible(), false, attr);
+    }
+    for (const attr of ['manualHoldsUp', 'manualHoldsDown', 'manualEnd', 'pauseEntity']) {
+        assert.equal(await page.locator(`.editor [data-attr="${attr}"]`).isVisible(), true, attr);
+    }
+    assert.equal(await helpOf(page, 'manualHoldsUp'), '„Öffnen“ heißt einfahren. Bei einem Alarm fährt die Markise trotzdem ein.');
+    const titles = await page.locator('.editor .card:visible h2').allInnerTexts();
+    assert.ok(titles.includes('Pause') && !titles.includes('Pause und Schlaf'));
+};
+
+const pauseNote = page => page.locator('.chip.paused').innerText();
+
+tests['overview: pause of all devices'] = async open => {
+    const config = allAreasUsed(makeConfig({ pauseEntity: 'calendar.feiertage' }));
+    const page = await openAt(open, '05:00', { config });
+    const chip = page.locator('.summary input[data-state="control.pause"]');
+    assert.equal(await page.locator('.chip.paused').count(), 0);
+    assert.match(await nextDrives(page), /^Als Nächstes/);
+    assert.ok((await page.locator('.day-drive').count()) > 0);
+    await chip.click();
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/state/set'), { type: 'shuttercontrol/state/set', state_id: 'control.pause', val: true });
+    await page.clock.runFor(100);
+    await page.waitForFunction(() => window.mock.panel.shadowRoot.querySelector('.chip.paused'));
+    assert.equal(await pauseNote(page), 'Automatik pausiert');
+    // no drive is announced that does not happen
+    assert.equal(await page.locator('.next').isVisible(), false);
+    assert.equal(await page.locator('.day-drive').count(), 0);
+    await action(page, 'sun').click();
+    assert.match(await page.locator('dialog').innerText(), /Automatik pausiert/);
+    await page.keyboard.press('Escape');
+    // the summary says it, not every device
+    assert.equal(await page.locator('.held:visible').count(), 0);
+    await tile(page, 'Küche').locator('[data-action="details"]').click();
+    assert.match(await page.locator('dialog').innerText(), /Alle Geräte sind pausiert/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.mock.setValue('control.pause', false));
+    assert.equal(await page.locator('.chip.paused').count(), 0);
+    assert.equal(await page.locator('.next').isVisible(), true);
+    // by the entity: the switch stays off, so the name of the entity explains it
+    await page.evaluate(() => window.mock.setEntity('calendar.feiertage', 'on', {}));
+    await page.clock.runFor(100);
+    assert.equal(await pauseNote(page), 'Automatik pausiert durch „Feiertage“');
+    assert.equal(await chip.isChecked(), false);
+    // the backend knows the last value while the entity is not available
+    await page.evaluate(() => window.mock.setEntity('calendar.feiertage', 'unavailable', {}));
+    await page.clock.runFor(100);
+    assert.equal(await pauseNote(page), 'Automatik pausiert durch „Feiertage“');
+    // a message with states only does not change it
+    await page.evaluate(() => window.mock.emit({ states: { 'info.Elevation': { val: 5 } } }));
+    assert.equal(await page.locator('.chip.paused').count(), 1);
+    await page.evaluate(() => window.mock.setEntity('calendar.feiertage', 'off', {}));
+    await page.clock.runFor(100);
+    assert.equal(await page.locator('.chip.paused').count(), 0);
+    // only the backend decides, not the entity
+    await page.evaluate(() => window.mock.emit({ states: {}, paused: true, held: {} }));
+    assert.equal(await page.locator('.chip.paused').count(), 1);
+    // a stopped backend does not know
+    await page.evaluate(() => window.mock.setValue('control.pause', true));
+    await page.evaluate(() => window.mock.emit({ states: {}, running: false }));
+    assert.equal(await page.locator('.chip.paused').count(), 0);
+};
+
+tests['overview: pause, sleep and manual mode of single devices'] = async open => {
+    const config = makeConfig();
+    config.events = config.events.map(event => ({ ...event, enabled: true, typeUp: 'off', typeDown: 'off' }));
+    config.events[0] = { ...config.events[0], typeUp: 'living', pauseEntity: 'calendar.feiertage' };
+    config.events[1] = { ...config.events[1], typeUp: 'children', sleepEntity: 'input_boolean.presence' };
+    // the state of it is "Manu_Mode"
+    config.events[2] = { ...config.events[2], typeUp: 'sunrise', typeDown: 'sunset', manualHoldsUp: true };
+    const page = await openAt(open, '05:00', { config: { ...config, astroDelayUp: 0, astroDelayDown: 0 } });
+    const marks = name => tile(page, name).locator('.held:visible').evaluateAll(els => els.map(el => el.title));
+    const tips = async () => (await page.locator('.day-drive').evaluateAll(els => els.map(el => el.dataset.tip))).join('\n');
+    // the manual mode and the sleep only hold the opening
+    assert.equal(await tips(), 'öffnet 06:00: Wohnbereich\nschließt 20:25: Schlafzimmer');
+    assert.deepEqual([await marks('Küche'), await marks('Wohnzimmer links')], [[], ['Jemand schläft: Die Automatik öffnet nicht']]);
+    await page.evaluate(() => window.mock.setEntity('input_boolean.presence', 'off', {}));
+    await page.evaluate(() => window.mock.setEntity('calendar.feiertage', 'on', {}));
+    await page.clock.runFor(100);
+    assert.deepEqual([await marks('Küche'), await marks('Wohnzimmer links')], [['Pausiert'], []]);
+    assert.equal(await pauseNote(page), 'Pausiert: Küche');
+    assert.equal(await tips(), 'öffnet 06:30: Kinderbereich\nschließt 20:25: Schlafzimmer');
+    // the dialog has the switch and tells why
+    await tile(page, 'Küche').locator('[data-action="details"]').click();
+    const input = page.locator('dialog input[data-state="shutters.pause.Küche"]');
+    assert.equal(await input.getAttribute('aria-label'), 'Küche: Pause');
+    assert.equal(await input.isChecked(), false);
+    assert.match(await page.locator('dialog').innerText(), /Pausiert durch „Feiertage“/);
+    await page.evaluate(() => window.mock.setEntity('calendar.feiertage', 'off', {}));
+    await page.clock.runFor(100);
+    assert.match(await page.locator('dialog').innerText(), /Hält die Automatik dieses Geräts an, Alarme nicht/);
+    await input.focus();
+    await page.keyboard.press('Space');
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/state/set'), { type: 'shuttercontrol/state/set', state_id: 'shutters.pause.Küche', val: true });
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(100);
+    assert.deepEqual(await marks('Küche'), ['Pausiert']);
+    // many paused devices stay one short line
+    await page.evaluate(names => names.forEach(name => window.mock.setValue(`shutters.pause.${name}`, true)), ['Wohnzimmer_links', 'Schlafzimmer', 'Jalousie', 'Dach_fenster']);
+    assert.equal(await pauseNote(page), 'Pausiert: Küche, Wohnzimmer links, Schlafzimmer +2');
+    // a drive that already happened stays in the course of the day
+    const late = await openAt(open, '12:00', { config });
+    await late.evaluate(() => window.mock.setValue('control.pause', true));
+    assert.ok((await late.locator('.day-drive.past').count()) > 0);
+    assert.equal(await late.locator('.day-drive:not(.past)').count(), 0);
+};
+
+tests['overview: latest opening with the light sensor'] = async open => {
+    const config = makeConfig({ lightsensorUpMax: '08:30' });
+    config.events = config.events.map((event, i) => ({ ...event, enabled: true, typeUp: i < 2 ? 'lightsensor' : 'off', typeDown: 'off' }));
+    const page = await openAt(open, '06:00', { config });
+    // Küche is open, the other one is still closed
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Wohnzimmer_links', 'down'));
+    assert.equal(await nextDrives(page), 'Als Nächstes öffnet 08:30: 08:30 Wohnzimmer links (spätestens)');
+    const announced = async () => (await page.locator('.next').isVisible()) && (await nextDrives(page)).includes('Wohnzimmer links (spätestens)');
+    const check = async (mode, level, expected) => {
+        await page.evaluate(([val, position]) => {
+            window.mock.setValue('shutters.autoState.Wohnzimmer_links', val);
+            window.mock.setEntity('cover.living_room_left', 'open', { current_position: position });
+        }, [mode, level]);
+        await page.clock.runFor(100);
+        assert.equal(await announced(), expected, `${mode} ${level}`);
+    };
+    const { heightUp, heightDownSun } = config.events[1];
+    for (const mode of ['down', 'middle', 'Xmas', 'frost', 'OpenInSunProtect']) {
+        await check(mode, 0, true);
+    }
+    for (const mode of ['up', 'sunProtect', 'manu_sunProtect']) {
+        await check(mode, 0, false);
+    }
+    // the mode does not tell it, e.g. after the nightly reset: the position decides
+    for (const mode of ['none', 'triggered', 'alarmWind1', 'Manu_Mode']) {
+        await check(mode, 0, true);
+        await check(mode, Number(heightUp), false);
+        await check(mode, Number(heightDownSun), false);
+    }
+    // the course of the day tells when such a drive is listed
+    await action(page, 'sun').click();
+    assert.match(await page.locator('dialog').innerText(), /Fahrten nach Helligkeit stehen nur in der Liste, wenn „Spätestens öffnen“ eingestellt ist/);
+    const late = await openAt(open, '09:00', { config });
+    await late.evaluate(() => window.mock.setValue('shutters.autoState.Wohnzimmer_links', 'down'));
+    assert.equal(await late.locator('.day-drive').count(), 0);
+};
+
+tests['wizard: later settings are saved and only mentioned if they are set'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ events: [], W_shutterDownLivingMin: '19:00' }) });
+    await page.evaluate(() => window.mock.setEntity('binary_sensor.tilted', 'off', { friendly_name: 'Küche gekippt', device_class: 'window' }));
+    await goto(page, 'shutters');
+    await action(page, 'add-first').click();
+    await action(page, 'wizard-start').click();
+    await choose(page, 'cover.kitchen');
+    await next(page);
+    await next(page);
+    assert.equal(await page.locator('.choice[data-value="living"] .help').innerText(), 'Arbeitswoche: 19:00 – 22:00 · Wochenende: spätestens 22:00');
+    await next(page);
+    await choose(page, 'window');
+    await next(page);
+    assert.equal(await focused(page, 'attr'), 'triggerID');
+    // a contact for the tilted window alone is enough
+    await pick(page, cell(page, 'triggerIDTilted'), 'binary_sensor.tilted');
+    assert.equal(await cell(page, 'triggerDriveTildet').isVisible(), true);
+    await next(page);
+    assert.equal(await wizardStep(page), 'sun');
+    await choose(page, 'only direction');
+    // the extra fields are folded away
+    assert.equal(await cell(page, 'sunConditionEntity').isVisible(), false);
+    await page.locator('.wizard details summary').click();
+    await pick(page, cell(page, 'sunConditionEntity'), 'binary_sensor.workday');
+    await fill(cell(page, 'sunElevationMin').locator('input'), '20');
+    await fill(cell(page, 'sunElevationMax').locator('input'), '15');
+    await page.locator('.wizard details summary').click();
+    await next(page);
+    // the folded card opens for the problem
+    assert.equal(await focused(page, 'attr'), 'sunElevationMax');
+    await fill(cell(page, 'sunElevationMax').locator('input'), '60');
+    await fill(cell(page, 'sunProtectStartDely').locator('input'), '5');
+    await next(page);
+    assert.equal(await cell(page, 'sleepEntity').isVisible(), true);
+    assert.equal(await cell(page, 'manualEnd').isVisible(), false);
+    await pick(page, cell(page, 'sleepEntity'), 'input_boolean.presence');
+    await page.locator('.wizard details summary').click();
+    await fill(cell(page, 'manualEnd').locator('input'), '60');
+    await next(page);
+    await next(page);
+    const summary = await page.locator('.wizard-summary').innerText();
+    for (const text of [
+        'Zweiter Kontakt für „gekippt“: Küche gekippt', 'Entität für eine zusätzliche Bedingung: Arbeitstag', 'Niedrigste Sonnenhöhe: 20°', 'Höchste Sonnenhöhe: 60°',
+        'Wartezeit vor dem Beginn: 5 min', 'Entität für „Jemand schläft“: Anwesenheit', 'Manuellen Modus beenden nach: 60 min',
+    ]) {
+        assert.ok(summary.includes(text), `${text}\n${summary}`);
+    }
+    for (const text of ['Erlaubte Abweichung', 'nie höher', 'Entität für die Pause', 'nicht automatisch']) {
+        assert.ok(!summary.includes(text), text);
+    }
+    await action(page, 'wizard-finish').click();
+    await action(page, 'wizard-close').waitFor();
+    const [event] = (await lastCall(page, 'shuttercontrol/config/save')).config.events;
+    assert.deepEqual(
+        ['triggerID', 'triggerIDTilted', 'triggerTiltedState', 'sunConditionEntity', 'sunElevationMin', 'sunElevationMax', 'sunProtectStartDely', 'sleepEntity', 'manualEnd', 'tolerance'].map(attr => event[attr]),
+        ['', 'binary_sensor.tilted', 'on', 'binary_sensor.workday', '20', '60', '5', 'input_boolean.presence', '60', '2'],
+    );
+};
+
+tests['import: a file without the later settings'] = async open => {
+    const page = await open({ language: 'de' });
+    const old = makeConfig({ areas: [ownArea(1, 'Büro')], lastArea: 1 });
+    for (const key of ['lightsensorUpMax', 'pauseEntity', 'pauseCatchUp', 'catchUp', 'logbook', 'W_shutterDownLivingMin', 'WE_shutterDownLivingMin']) {
+        delete old[key];
+    }
+    delete old.areas[0].W_shutterDownMin;
+    delete old.areas[0].WE_shutterDownMin;
+    old.events = old.events.map(event => Object.fromEntries(Object.entries(event).filter(([key]) => !(key in newSettings))));
+    // left over by the running backend
+    Object.assign(old.events[0], { dueAction: 'up', dueLevel: '100', dueTime: 1, dueMissed: true, manualSince: 2, awningHoldUntil: 3, awningPending: true });
+    const { config, ignored } = await page.evaluate(async ([text, defaults]) => {
+        const { importConfig } = await import(performance.getEntriesByType('resource').find(entry => entry.name.includes('/lib/store.js')).name);
+        return importConfig(text, defaults);
+    }, [JSON.stringify({ native: old }), Object.fromEntries(Object.entries(defaults).filter(([key]) => key in old))]);
+    assert.deepEqual(ignored, []);
+    assert.deepEqual(config, makeConfig({ areas: [ownArea(1, 'Büro')], lastArea: 1 }));
+    // the stored configuration of an older version is not changed by opening it
+    const other = await open({ language: 'de', config: old });
+    await openEditor(other);
+    for (const tab of ['sun', 'extra', 'main']) {
+        await editorTab(other, tab);
+    }
+    assert.equal(await isDirty(other), false);
+    await closeEditor(other);
+    await openSettings(other, 'areas');
+    await openSettings(other, 'settings');
+    assert.equal(await isDirty(other), false);
+};
+
 tests['header: sidebar button, language change, load error'] = async open => {
     const page = await open({ narrow: true });
     const button = page.locator('.toolbar [aria-label="Open the sidebar"]');
@@ -2820,7 +3335,7 @@ tests['layout: every page scrolls below the toolbar'] = async open => {
         const content = page.locator(`.${name} .content`);
         const box = await content.boundingBox();
         await page.mouse.move(200, box.y + 150);
-        await page.mouse.wheel(0, 5000);
+        await page.mouse.wheel(0, 20000);
         await page.waitForFunction(selector => window.mock.panel.shadowRoot.querySelector(selector).scrollTop > 100, `.${name} .content`);
         // the end of the page is reached and the toolbar is still visible
         assert.ok(await content.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 2), where);
@@ -2876,7 +3391,7 @@ tests['i18n: complete in all languages'] = async () => {
     used.delete('{area}');
     assert.ok(used.has('Working week') && used.has('Automatic {area}'));
     // same text in all languages, no text or names of settings
-    for (const key of ['PayPal', 'GitHub Sponsors', '', 'shutterUpMin', 'shutterUpMax', 'shutterDown']) {
+    for (const key of ['PayPal', 'GitHub Sponsors', '', 'shutterUpMin', 'shutterUpMax', 'shutterDownMin', 'shutterDown']) {
         used.delete(key);
     }
     assert.ok(used.size > 150);
@@ -3045,6 +3560,82 @@ if (process.env.SCREENSHOTS) {
             await shot('7-menu');
             await action(page, 'import').click();
             await shot('7-import');
+        }
+    };
+}
+
+if (process.env.SCREENSHOTS) {
+    tests['later settings: pictures'] = async open => {
+        const dir = process.env.SCREENSHOTS;
+        fs.mkdirSync(dir, { recursive: true });
+        for (const width of [1280, 390]) {
+            for (const dark of [false, true]) {
+                const config = makeConfig({ lightsensorUpMax: '08:30', W_shutterDownLivingMin: '19:30', WE_shutterDownLivingMin: '23:30' });
+                config.events[1] = { ...config.events[1], sleepEntity: 'input_boolean.presence' };
+                config.events[2] = { ...config.events[2], triggerIDTilted: 'binary_sensor.kitchen_window', sunConditionEntity: 'sensor.outside', sunElevationMax: '55', manualEnd: '120', pauseEntity: 'input_boolean.presence' };
+                const page = await openAt(open, '05:30', { config, width, height: width > 500 ? 900 : 844, narrow: width < 870, dark });
+                // the cards of a page are higher than the screen
+                const shot = async (id, target) => {
+                    await page.clock.runFor(500);
+                    await target?.evaluate(el => el.scrollIntoView({ block: 'start' }));
+                    await page.screenshot({ path: `${dir}/v8-${width}-${dark ? 'dark' : 'light'}-${id}.png` });
+                };
+                await shot('overview-device-paused');
+                await tile(page, 'Schlafzimmer').locator('[data-action="details"]').click();
+                await shot('details');
+                await page.keyboard.press('Escape');
+                await page.evaluate(() => window.mock.setValue('control.pause', true));
+                await shot('overview-paused');
+                await page.evaluate(() => window.mock.setValue('control.pause', false));
+                await openEditor(page, 2);
+                await shot('editor-window', page.locator('.editor .card', { has: page.locator('[data-attr="triggerIDTilted"]') }));
+                await editorTab(page, 'sun');
+                await shot('editor-sun');
+                await shot('editor-sun-conditions', cell(page, 'sunConditionEntity'));
+                await editorTab(page, 'extra');
+                await shot('editor-behavior');
+                await shot('editor-manual', cell(page, 'manualHoldsUp'));
+                await shot('editor-end', cell(page, 'tolerance'));
+                await closeEditor(page);
+                await goto(page, 'areas');
+                await areaCard(page, 'living').locator('summary').click();
+                await shot('areas');
+                await fill(cell(page, 'W_shutterDownLivingMin').locator('input'), '23:00');
+                await shot('areas-error', cell(page, 'W_shutterUpLivingMax'));
+                await cell(page, 'livingAutomatic').locator('select').selectOption('livingTime');
+                await shot('areas-fixed', cell(page, 'W_shutterUpLivingMax'));
+                await goto(page, 'settings');
+                await shot('settings');
+                await page.locator('details[data-section="_lightsensor"] summary').click();
+                await shot('settings-light', page.locator('details[data-section="_lightsensor"]'));
+                await page.locator('details[data-section="_pause"] summary').click();
+                await page.locator('details[data-section="_extraSettings"] summary').click();
+                await shot('settings-pause', page.locator('details[data-section="_pause"]'));
+                await goto(page, 'shutters');
+                await action(page, 'add').click();
+                await action(page, 'wizard-start').click();
+                await pick(page, cell(page, 'name'), 'cover.simple');
+                await fill(cell(page, 'shutterName').locator('input'), 'Terrasse');
+                for (const step of ['open', 'close', 'window']) {
+                    await next(page);
+                    assert.equal(await wizardStep(page), step);
+                }
+                await choose(page, 'window');
+                await pick(page, cell(page, 'triggerID'), 'binary_sensor.kitchen_window');
+                await pick(page, cell(page, 'triggerIDTilted'), 'binary_sensor.workday');
+                await shot('wizard-window', cell(page, 'triggerID'));
+                await next(page);
+                await choose(page, 'only direction');
+                await page.locator('.wizard details summary').click();
+                await fill(cell(page, 'sunElevationMax').locator('input'), '55');
+                await shot('wizard-sun', cell(page, 'heightDownSun'));
+                await next(page);
+                await pick(page, cell(page, 'sleepEntity'), 'input_boolean.presence');
+                await shot('wizard-extras');
+                await next(page);
+                await next(page);
+                await shot('wizard-summary');
+            }
         }
     };
 }

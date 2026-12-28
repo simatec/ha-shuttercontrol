@@ -341,7 +341,8 @@ def plain(name: str, **overrides: Any) -> ShutterSettings:
 
 
 def checked(adapter: SunHost) -> list[str]:
-    return [state_id.removeprefix("shutters.autoSun.") for state_id in adapter.own_reads]
+    prefix = "shutters.autoSun."
+    return [state_id.removeprefix(prefix) for state_id in adapter.own_reads if state_id.startswith(prefix)]
 
 
 SUNNY = {

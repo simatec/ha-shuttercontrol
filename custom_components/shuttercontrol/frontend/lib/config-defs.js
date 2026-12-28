@@ -14,6 +14,9 @@
  *   unitOf                 (number) setting with the sensor, the value has the unit of it
  *   awning                 properties that are different if the shutter is an awning, see shownField()
  *   tilt                   (number) tilt of an awning: 0..100 unless a number entity with an own range sets it
+ *   optional               (time) may stay empty
+ *   notAfter, after        (time) attr of the time this one must not be later than or must be later than
+ *   problem(value, data, config)  additional check of a valid value, same result as checkField()
  *   strict                 (select) only the values of the options are allowed
  *   globalDefault          empty value = value of this global setting (shown as hint)
  *   check()                own check instead of checkField()
@@ -21,7 +24,7 @@
  */
 import { areaText, areaTypes, checkAreaName, getAreas, getSetting } from './areas.js';
 import { isTrue, toStr } from './dom.js';
-import { contactDefaults, isEntityId } from './ha.js';
+import { contactDefaults, isEntityId, tiltedDefault } from './ha.js';
 
 const option = (value, label = value) => ({ value, label });
 
@@ -49,11 +52,19 @@ export const TIME_ROWS = [
     // with fixed times there is only one time to open
     { key: 'shutterUpMin', title: () => 'Open at the earliest', visible: onlyTime => !onlyTime },
     { key: 'shutterUpMax', title: onlyTime => (onlyTime ? 'Open' : 'Open at the latest') },
+    // a fixed time to close needs no limit, but the backend does not accept a wrong value there either
+    { key: 'shutterDownMin', title: () => 'Close at the earliest', visible: onlyTime => !onlyTime, optional: true, notAfter: 'shutterDown' },
     { key: 'shutterDown', title: onlyTime => (onlyTime ? 'Close' : 'Close at the latest') },
 ];
 
 /** The shutters of an area only follow the times, not the sun */
 export const isOnlyTime = (config, area) => getSetting(config, area.attrs.automatic) === area.modes.Time;
+
+/** A wrong value of a field that is hidden is shown, so the user decides about it */
+const shownIfWrong = field => ({
+    ...field,
+    visible: config => field.visible(config) || !!checkField(field, getSetting(config, field.attr), config)?.blocking,
+});
 
 /** Settings of one area. The times have the property `row`, they are shown in a table. */
 export function areaFields(area) {
@@ -85,8 +96,10 @@ export function areaFields(area) {
                 type: 'time',
                 area,
                 row,
+                optional: row.optional,
+                notAfter: row.notAfter && attrs[`${column.prefix}_${row.notAfter}`],
                 visible: row.visible && (config => row.visible(isOnlyTime(config, area))),
-            })),
+            })).map(field => (row.notAfter ? shownIfWrong(field) : field)),
         ),
         {
             attr: attrs.driveDelayUp,
@@ -164,6 +177,14 @@ export const SETTINGS_SECTIONS = [
                 attr: 'lightsensorUpTime',
                 label: 'earliest time for opening with light sensor',
                 type: 'time',
+            },
+            {
+                attr: 'lightsensorUpMax',
+                label: 'Open at the latest',
+                type: 'time',
+                optional: true,
+                after: 'lightsensorUpTime',
+                help: 'light latest help',
             },
             { attr: 'lightsensorDownTime', label: 'earliest time for closing with light sensor', type: 'time' },
             {
@@ -287,6 +308,16 @@ export const SETTINGS_SECTIONS = [
         ],
     },
     {
+        id: '_pause',
+        icon: 'pause',
+        title: 'Pause and restart',
+        fields: [
+            { attr: 'pauseEntity', label: 'Entity for the pause', type: 'entity', kind: 'boolean', help: 'pause all help' },
+            { attr: 'pauseCatchUp', label: 'Make up for missed drives after the pause', type: 'checkbox', help: 'pause catch up help' },
+            { attr: 'catchUp', label: 'Make up for missed drives after a restart', type: 'checkbox', help: 'catch up help' },
+        ],
+    },
+    {
         id: '_extraSettings',
         icon: 'tune',
         title: 'Extra Settings',
@@ -311,6 +342,7 @@ export const SETTINGS_SECTIONS = [
                 type: 'select',
                 options: [option(1, 'off'), option(5, 'on 5s rounds'), option(10, 'on 10s rounds')],
             },
+            { attr: 'logbook', label: 'Write drives to the logbook', type: 'checkbox', help: 'logbook help' },
         ],
     },
     {
@@ -344,6 +376,12 @@ export const EXTRA_KEYS = {
     iconSleep: '',
     iconChildren: '',
     areas: [],
+    ...Object.fromEntries(['Living', 'Sleep', 'Children'].flatMap(token => [`W_shutterDown${token}Min`, `WE_shutterDown${token}Min`]).map(key => [key, ''])),
+    lightsensorUpMax: '',
+    pauseEntity: '',
+    pauseCatchUp: false,
+    catchUp: false,
+    logbook: false,
 };
 
 /* ------------------------------------------------------------------ settings of a shutter */
@@ -360,6 +398,13 @@ export const RUNTIME_FIELDS = [
     'alarmTriggerAction',
     'alarmTriggerLevel',
     'lastAutoAction',
+    'awningHoldUntil',
+    'awningPending',
+    'dueAction',
+    'dueLevel',
+    'dueTime',
+    'dueMissed',
+    'manualSince',
 ];
 
 /**
@@ -374,6 +419,8 @@ export function getNewShutter(shutterName, config = {}) {
         triggerID: '',
         triggerState: 'none',
         triggerStateTilted: 'none',
+        triggerIDTilted: '',
+        triggerTiltedState: 'on',
         typeUp: 'sunrise',
         typeDown: 'sunset',
         heightUp: '100',
@@ -401,6 +448,10 @@ export function getNewShutter(shutterName, config = {}) {
         trigDelyUp: '0',
         trigDelyDown: '0',
         sunProtectEndDely: '0',
+        sunProtectStartDely: '0',
+        sunConditionEntity: '',
+        sunElevationMin: '',
+        sunElevationMax: '',
         tempHeatProtection: '30',
         LateDown: true,
         inSummerNotDown: false,
@@ -416,6 +467,13 @@ export function getNewShutter(shutterName, config = {}) {
         enableAlarmFrost: false,
         enableAlarmFire: false,
         ignoreTriggerAutoState: false,
+        neverRaiseOnClose: false,
+        tolerance: '2',
+        manualHoldsUp: false,
+        manualHoldsDown: false,
+        manualEnd: '0',
+        pauseEntity: '',
+        sleepEntity: '',
         deviceType: 'shutter',
         awningRetracted: '',
         awningTiltEntity: '',
@@ -515,6 +573,19 @@ const isShutter = data => !isAwning(data);
 export const DEVICE_TYPES = [option('shutter', 'Shutter'), option('awning', 'Awning')];
 
 const hasContact = data => !isEmpty(data.triggerID);
+/** A contact of its own reports the tilted window */
+export const hasTiltedContact = data => !isEmpty(data.triggerIDTilted);
+const isTiltedKnown = data =>
+    hasTiltedContact(data) || (hasContact(data) && !isEmpty(data.triggerStateTilted) && data.triggerStateTilted !== 'none');
+
+/** Below and above these heights of the sun there is no sun protection, so there must be something in between */
+function elevationProblem(value, data, config) {
+    const own = parseNumber(data?.sunElevationMin);
+    const lowest = Number.isFinite(own) ? own : parseNumber(config?.sunProtEndElevation);
+    return parseNumber(value) <= lowest
+        ? { key: 'Must be higher than the lowest elevation of the sun', value: lowest, blocking: Number.isFinite(own) }
+        : null;
+}
 
 export const SHUTTER_TABS = [
     {
@@ -585,7 +656,21 @@ export const SHUTTER_TABS = [
                         label: 'State from Trigger Tilted',
                         type: 'contactState',
                         source: 'triggerID',
-                        visible: hasContact,
+                        visible: data => hasContact(data) && !hasTiltedContact(data),
+                    },
+                    entity('triggerIDTilted', 'Second contact for tilted', 'contact', {
+                        help: 'second contact help',
+                        changes: (id, state) => ({ triggerIDTilted: id, triggerTiltedState: id ? tiltedDefault(id, state) : 'on' }),
+                        problem: (value, data) => (value === data?.triggerID ? { key: 'same contact', blocking: true } : null),
+                    }),
+                    {
+                        attr: 'triggerTiltedState',
+                        label: 'State from Trigger Tilted',
+                        type: 'contactState',
+                        source: 'triggerIDTilted',
+                        required: true,
+                        missing: 'tilted state missing',
+                        visible: hasTiltedContact,
                     },
                     select('triggerChange', 'Drive by Trigger', DRIVE_OPTIONS, {
                         awning: { label: 'Awning moves when the window / door status changes', help: 'awning window help' },
@@ -595,7 +680,7 @@ export const SHUTTER_TABS = [
                     }),
                     level('triggerDrive', 'height for trigger'),
                     level('triggerDriveTildet', 'height for trigger tildet', {
-                        visible: data => hasContact(data) && !isEmpty(data.triggerStateTilted) && data.triggerStateTilted !== 'none',
+                        visible: isTiltedKnown,
                     }),
                     checkbox(
                         'useOpenWindowLevel',
@@ -620,6 +705,20 @@ export const SHUTTER_TABS = [
                     }),
                     number('direction', 'direction', 0, 400, { unit: '°', awning: { label: 'Compass direction of the awning' } }),
                     number('directionRange', '+/- range direction', 0, 400, { unit: '°' }),
+                    number('sunElevationMin', 'Lowest elevation of the sun', -90, 90, {
+                        step: 0.1,
+                        unit: '°',
+                        limits: [-90, 90],
+                        globalDefault: 'sunProtEndElevation',
+                        help: 'lowest elevation help',
+                    }),
+                    number('sunElevationMax', 'Highest elevation of the sun', -90, 90, {
+                        step: 0.1,
+                        unit: '°',
+                        limits: [-90, 90],
+                        help: 'highest elevation help',
+                        problem: elevationProblem,
+                    }),
                 ],
             },
             {
@@ -658,6 +757,13 @@ export const SHUTTER_TABS = [
                     entity('tempSensor', 'Object ID of the Inside Temperature', 'temperature'),
                 ],
             },
+            {
+                title: 'More conditions',
+                fields: [
+                    entity('sunConditionEntity', 'Additional condition', 'boolean', { help: 'additional condition help' }),
+                    number('sunProtectStartDely', 'Waiting time before the start', 0, 1440, { unit: 'min', limits: [0, Infinity], help: 'start delay help' }),
+                ],
+            },
         ],
     },
     {
@@ -671,6 +777,7 @@ export const SHUTTER_TABS = [
                     checkbox('LateDown', 'late_down', { awning: { label: 'late_down_awning' } }),
                     checkbox('inSummerNotDown', 'inSummerNotDown', { visible: isShutter }),
                     checkbox('driveAfterClose', 'DriveAfterClose'),
+                    checkbox('neverRaiseOnClose', 'Never move up when closing', { visible: isShutter, help: 'never raise help' }),
                 ],
             },
             {
@@ -701,6 +808,22 @@ export const SHUTTER_TABS = [
                 ],
             },
             {
+                title: 'status_Manu_Mode',
+                fields: [
+                    checkbox('manualHoldsUp', 'No automatic opening in manual mode', { awning: { help: 'awning manual hold help' } }),
+                    checkbox('manualHoldsDown', 'No automatic closing in manual mode', { help: 'manual hold help' }),
+                    number('manualEnd', 'End manual mode after', 0, 1440, { unit: 'min', limits: [0, Infinity], help: 'manual end help' }),
+                ],
+            },
+            {
+                title: 'Pause and sleep',
+                awning: { title: 'Pause' },
+                fields: [
+                    entity('pauseEntity', 'Entity for the pause', 'boolean', { help: 'pause device help' }),
+                    entity('sleepEntity', 'Entity for sleep', 'boolean', { visible: isShutter, help: 'sleep help' }),
+                ],
+            },
+            {
                 title: 'Extra Settings',
                 fields: [
                     checkbox(
@@ -713,6 +836,7 @@ export const SHUTTER_TABS = [
                     }),
                     number('trigDelyUp', 'trigDelyUp', 0, 999, { unit: 's' }),
                     number('trigDelyDown', 'trigDelyDown', 0, 999, { unit: 's' }),
+                    number('tolerance', 'Tolerance of the reported position', 0, 20, { unit: '%', limits: [0, 100], visible: isShutter, help: 'tolerance help' }),
                 ],
             },
             {
@@ -730,7 +854,18 @@ export const SHUTTER_TABS = [
 ];
 
 /** Fields of a shutter that hold an entity ID */
-export const SHUTTER_ENTITY_FIELDS = ['name', 'triggerID', 'outsideTempSensor', 'lightSensor', 'tempSensor', 'awningTiltEntity'];
+export const SHUTTER_ENTITY_FIELDS = [
+    'name',
+    'triggerID',
+    'triggerIDTilted',
+    'outsideTempSensor',
+    'lightSensor',
+    'tempSensor',
+    'sunConditionEntity',
+    'pauseEntity',
+    'sleepEntity',
+    'awningTiltEntity',
+];
 
 /* ------------------------------------------------------------------ checks */
 
@@ -744,6 +879,8 @@ export function padTime(value) {
     const match = /^\s*(\d{1,2}):(\d{2})(:\d{2})?\s*$/.exec(toStr(value));
     return match ? `${match[1].padStart(2, '0')}:${match[2]}` : toStr(value);
 }
+
+const isTime = value => /^([01]?\d|2[0-3]):[0-5]\d$/.test(toStr(value));
 
 /** Number of a stored value, a decimal comma is accepted */
 export function parseNumber(value) {
@@ -813,21 +950,38 @@ export function checkField(field, value, data, config = data) {
             if (field.max !== undefined && num > field.max) {
                 return { key: 'Recommended maximum', value: field.max, blocking: false };
             }
+            return field.problem?.(value, data, config) ?? null;
+        }
+        case 'time': {
+            if (field.optional && isEmpty(value)) {
+                return null;
+            }
+            if (!isTime(value)) {
+                return { key: 'Format: HH:MM', blocking: true };
+            }
+            const other = attr => attr && data && getSetting(data, attr);
+            if (isTime(other(field.notAfter)) && padTime(value) > padTime(other(field.notAfter))) {
+                return { key: isOnlyTime(data, field.area) ? 'Later than the closing' : 'Not later than the latest closing', blocking: true };
+            }
+            if (isTime(other(field.after)) && padTime(value) <= padTime(other(field.after))) {
+                return { key: 'Must be later than the earliest opening', blocking: true };
+            }
             return null;
         }
-        case 'time':
-            return /^([01]?\d|2[0-3]):[0-5]\d$/.test(toStr(value)) ? null : { key: 'Format: HH:MM', blocking: true };
         case 'date': {
             const [, day, month] = /^(\d{2})\.(\d{2})\.?$/.exec(toStr(value)) || [];
             const valid = day >= 1 && day <= 31 && month >= 1 && month <= 12;
             return valid ? null : { key: 'Format: DD.MM.', blocking: true };
         }
         case 'entity':
-            return isEmpty(value) || isEntityId(toStr(value)) ? null : { key: 'Invalid entity ID', blocking: true };
+            if (isEmpty(value)) {
+                return null;
+            }
+            return isEntityId(toStr(value)) ? (field.problem?.(value, data, config) ?? null) : { key: 'Invalid entity ID', blocking: true };
         case 'contactState':
             // without the state "closed" the backend takes the window for open all the time
             return field.required && !isEmpty(data?.[field.source]) && (isEmpty(value) || toStr(value) === 'none')
-                ? { key: 'closed state missing', blocking: true }
+                ? { key: field.missing ?? 'closed state missing', blocking: true }
                 : null;
         case 'coordinate': {
             if (toStr(value).trim() === '') {

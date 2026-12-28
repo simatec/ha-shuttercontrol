@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "最后一次自动操作"
+        "name": "最后一次自动操作",
+        "state_attributes": {
+          "reason": {
+            "name": "原因",
+            "state": {
+              "schedule": "时间计划",
+              "light_sensor": "光照传感器",
+              "elevation": "太阳高度角",
+              "intermediate_position": "中间位置结束",
+              "late_closing": "延迟关闭",
+              "sun_protection_start": "遮阳开始",
+              "sun_protection_end": "遮阳结束",
+              "heat_protection": "隔热保护",
+              "window_open": "窗户已打开",
+              "window_closed": "窗户已关闭",
+              "ventilation": "通风位置",
+              "alarm_wind": "大风警报",
+              "alarm_rain": "降雨警报",
+              "alarm_frost": "霜冻警报",
+              "alarm_fire": "火灾警报",
+              "alarm_end": "警报结束",
+              "button": "按钮",
+              "catch_up": "已补做错过的动作",
+              "pause_end": "暂停结束",
+              "sleep_end": "已无人睡眠",
+              "manual_end": "手动模式结束",
+              "panel": "在面板中操作",
+              "manual": "手动操作"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "当前位置"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "圣诞模式"
+      },
+      "pause": {
+        "name": "暂停"
       },
       "auto_living": {
         "name": "客厅区域自动模式"

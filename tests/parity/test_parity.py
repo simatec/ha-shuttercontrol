@@ -8,6 +8,28 @@ Intended deviations since version 0.4.0, their scenarios are compared with fixtu
 - the frost position also applies at christmas
 - an alarm that is not enabled for a shutter does not move it
 - the drive at the end of the golden hour is made up for after an alarm
+Since version 0.8.0:
+- a wait for the ventilation height, for the other shutters or for the delay of a window is void after an alarm, a
+  button or a manual drive
+- a window that opens or closes during a fire, wind or rain alarm does not move the shutter, the end of the alarm looks
+  at the window
+- no button closes a shutter whose window is open while autoDrive does not allow it, and no button moves one with an
+  active wind or rain alarm; both are made up for
+- an opening that was blocked by the window is made up for, a stored drive survives "tilted", and closing the window
+  after a blocked opening does not close the shutter
+- the intermediate position that was blocked by an alarm is made up for, and a button during a fire alarm waits for its
+  end
+- a closing that still waits for the window is void as soon as the light sensor would open the shutter
+- a shutter at a target that is no multiple of shutterStateRound is at this target, not moved manually
+- the end of an alarm leads to the last decision (before or during the alarm) and nowhere else: positions on the way to
+  the level of the alarm are no manual drive, a shutter that no alarm has moved is not moved by the end, a shutter above
+  the position for the open window is not lowered to it, a fire alarm that has ended is not driven to again
+- the nightly reset does not end an alarm that is still active
+- the closing that replaces the intermediate position also replaces it while an alarm or a window holds the shutter, and
+  the end of the frost alarm moves a shutter that was closed to the frost level meanwhile
+- an opening that was not carried out because of the window is not followed by a drive to the closed position when the
+  window is closed, the window may be tilted or opened further during the delay
+- a drive that waits for the window is also carried out when the shutter was never moved before or after a restart
 """
 
 from __future__ import annotations

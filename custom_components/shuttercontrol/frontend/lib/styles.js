@@ -362,6 +362,8 @@ input[type='time'].input { min-width: 0; }
 .chip.toggle:hover { background: var(--hover); }
 .chip.toggle:has(:checked) { color: var(--on-tint); background: var(--tint); border-color: transparent; }
 .chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip.paused { color: color-mix(in srgb, var(--warning) 45%, var(--text)); background: color-mix(in srgb, var(--warning) 16%, transparent); border-color: transparent; }
+.chip.paused > span { min-width: 0; padding-block: 6px; overflow-wrap: anywhere; line-height: 18px; }
 .chip.alarm { color: color-mix(in srgb, var(--error) 75%, var(--text)); background: color-mix(in srgb, var(--error) 12%, transparent); border-color: transparent; }
 /* lies on top of the chip and is a bit larger for touch */
 .chip-input { appearance: none; position: absolute; inset: -5px; margin: 0; border-radius: 20px; cursor: pointer; }
@@ -428,8 +430,8 @@ input[type='time'].input { min-width: 0; }
 .shutter-state { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .shutter-state.sun { color: color-mix(in srgb, var(--warning) 45%, var(--text)); }
 .shutter-state.alarm { color: color-mix(in srgb, var(--error) 75%, var(--text)); }
-.off { color: var(--text-2); }
-.off .icon { display: block; width: 14px; height: 14px; }
+.off, .held { color: var(--text-2); }
+.off .icon, .held .icon { display: block; width: 14px; height: 14px; }
 .stop { width: 40px; height: 40px; margin-inline-end: 4px; color: var(--accent); }
 .level { display: flex; justify-content: flex-end; flex: none; width: clamp(112px, 38cqi, 240px); }
 .level .icon-btn { width: 40px; height: 40px; color: var(--text-2); }
@@ -560,15 +562,17 @@ label.list-row { cursor: pointer; }
 .expansion-title { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .expansion > .card-body { border-top: 1px solid var(--line); padding-top: 8px; }
-.times { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 142px)); align-items: center; gap: 8px 16px; padding: 8px 16px; }
+.times { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 142px)); align-items: start; gap: 8px 16px; padding: 8px 16px; }
 .times-head { font-size: 12px; color: var(--text-2); }
 .times .help { grid-column: 1 / -1; padding: 0; text-align: end; }
 .time-row { display: contents; }
+/* next to the inputs, also with a message below one of them */
+.time-label { display: flex; align-items: center; min-height: 48px; }
 .time-cell { min-width: 0; }
 @container app (max-width: 599px) {
     .times { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
     .times .corner { display: none; }
-    .time-row > .time-label { grid-column: 1 / -1; padding-top: 8px; }
+    .time-row > .time-label { grid-column: 1 / -1; min-height: 0; padding-top: 8px; }
     .times .input { padding-inline: 12px 8px; }
 }
 

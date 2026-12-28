@@ -49,6 +49,7 @@ export function adapterStates(config) {
         'control.Holiday': st(false),
         'control.schoolfree': st(false),
         'control.Xmas': st(false),
+        'control.pause': st(false),
     };
     for (const area of config.areas || []) {
         const token = area.id.replace('area', 'Area');
@@ -61,6 +62,7 @@ export function adapterStates(config) {
         const device = event.shutterName.replace(/[.;, ]/g, '_');
         result[`shutters.autoUp.${device}`] = st(true);
         result[`shutters.autoDown.${device}`] = st(true);
+        result[`shutters.pause.${device}`] = st(false);
         result[`shutters.autoSun.${device}`] = st(i % 2 === 0);
         if (i < modes.length) {
             result[`shutters.autoState.${device}`] = st(modes[i]);
@@ -159,7 +161,7 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
             subscribeMessage: async (callback, message) => {
                 window.calls.push(structuredClone(message));
                 mock.listeners.add(callback);
-                callback({ states: mock.values, running: mock.running });
+                callback({ states: mock.values, running: mock.running, ...mock.holds() });
                 return async () => mock.listeners.delete(callback);
             },
         },
@@ -169,12 +171,44 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
     mock.setValue = (id, val) => {
         mock.values = { ...mock.values, [id]: st(val) };
         mock.emit({ states: { [id]: st(val) } });
+        mock.checkHolds();
+    };
+    /** What holds the automatic, like in the backend. An entity that is not available keeps its last known value. */
+    const known = {};
+    mock.holds = () => {
+        if (!mock.running) {
+            return { paused: false, held: {} };
+        }
+        const isOn = id => {
+            const state = mock.states[id]?.state;
+            if (state && !['unavailable', 'unknown'].includes(state)) {
+                known[id] = state === 'on';
+            }
+            return !!known[id];
+        };
+        const paused = !!mock.values['control.pause']?.val || isOn(mock.config.pauseEntity);
+        const held = mock.config.events.map(event => {
+            const device = event.shutterName.replace(/[.;, ]/g, '_');
+            const own = !!mock.values[`shutters.pause.${device}`]?.val || isOn(event.pauseEntity);
+            return [device, { paused: paused || own, sleep: event.deviceType !== 'awning' && isOn(event.sleepEntity) }];
+        });
+        return { paused, held: Object.fromEntries(held) };
+    };
+    let sent = JSON.stringify(mock.holds());
+    mock.checkHolds = () => {
+        const holds = mock.holds();
+        if (JSON.stringify(holds) !== sent) {
+            sent = JSON.stringify(holds);
+            mock.emit({ states: {}, ...holds });
+        }
     };
     /** Reload of the config entry */
     mock.reload = () => {
-        mock.emit({ states: {}, running: false });
+        mock.emit({ states: {}, running: false, paused: false, held: {} });
         mock.values = adapterStates(mock.config);
-        mock.emit({ states: mock.values, running: true });
+        mock.running = true;
+        sent = JSON.stringify(mock.holds());
+        mock.emit({ states: mock.values, running: true, ...mock.holds() });
     };
     mock.push = () => {
         if (mock.panel) {
@@ -185,6 +219,7 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
         const old = mock.states[id] || entity(id, state);
         mock.states = { ...mock.states, [id]: { ...old, state, attributes: { ...old.attributes, ...attributes } } };
         mock.push();
+        mock.checkHolds();
     };
     mock.setLanguage = lang => {
         language = lang;

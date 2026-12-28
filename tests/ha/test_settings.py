@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
 
-from custom_components.shuttercontrol.const import DEFAULT_CONFIG
+from custom_components.shuttercontrol.const import DEFAULT_AREA, DEFAULT_CONFIG
 from custom_components.shuttercontrol.settings import (
     InvalidConfig,
     runtime_config,
@@ -96,6 +97,34 @@ def test_conversion() -> None:
             "same position 100",
         ),
         ({"events": [shutter(entity="number.a", deviceType="awning", awningTiltEntity="number.a")]}, "different"),
+        ({"pauseEntity": "nothing"}, "pauseEntity"),
+        ({"pauseCatchUp": "x"}, "pauseCatchUp"),
+        ({"catchUp": 5}, "catchUp"),
+        ({"logbook": None}, "logbook"),
+        ({"lightsensorUpMax": "25:00"}, "lightsensorUpMax: a time as HH:MM or nothing"),
+        ({"lightsensorUpMax": "05:00"}, "later than lightsensorUpTime"),
+        ({"lightsensorUpMax": 5}, "lightsensorUpMax: a time as HH:MM or nothing"),
+        ({"lightsensorUpMax": "06:00", "lightsensorUpTime": 5}, "lightsensorUpTime: a time"),
+        ({"W_shutterDownLivingMin": "x"}, "W_shutterDownLivingMin: a time"),
+        ({"WE_shutterDownSleepMin": "21:01"}, "WE_shutterDownSleepMin: the earliest closing 21:01"),
+        ({"areas": [{"id": "area1", "name": "a", "W_shutterDownMin": "20:30"}]}, r"Area 1 \(a\): W_shutterDownMin"),
+        ({"areas": [{"id": "area1", "name": "a", "WE_shutterDownMin": "x"}]}, "WE_shutterDownMin: a time"),
+        ({"areas": [{"id": "area1", "name": "a", "W_shutterDown": ""}]}, "W_shutterDown: a time"),
+        ({"events": [shutter(tolerance="-1")]}, "tolerance"),
+        ({"events": [shutter(tolerance="101")]}, "tolerance"),
+        ({"events": [shutter(tolerance="x")]}, "tolerance"),
+        ({"events": [shutter(sunElevationMin="91")]}, "sunElevationMin"),
+        ({"events": [shutter(sunElevationMax="x")]}, "sunElevationMax"),
+        ({"events": [shutter(sunElevationMin="30", sunElevationMax="30")]}, "greater than sunElevationMin"),
+        ({"events": [shutter(sunProtectStartDely="-1")]}, "sunProtectStartDely"),
+        ({"events": [shutter(manualEnd="-5")]}, "manualEnd"),
+        ({"events": [shutter(manualHoldsUp="x")]}, "manualHoldsUp"),
+        ({"events": [shutter(neverRaiseOnClose="x")]}, "neverRaiseOnClose"),
+        ({"events": [shutter(sunConditionEntity="x")]}, "sunConditionEntity"),
+        ({"events": [shutter(sleepEntity="x")]}, "sleepEntity"),
+        ({"events": [shutter(pauseEntity="x")]}, "pauseEntity"),
+        ({"events": [shutter(triggerIDTilted="x")]}, "triggerIDTilted"),
+        ({"events": [shutter(triggerID="binary_sensor.a", triggerIDTilted="binary_sensor.a")]}, "different entities"),
     ],
 )
 def test_invalid(changes: dict[str, Any], message: str) -> None:
@@ -111,6 +140,30 @@ def test_levels_of_number_entities() -> None:
         config = validate_config({"alarmFrostLevel": 255, "alarmWind1Level": "200", "events": [row]})
         assert config["events"][0]["heightUp"] == "255"
         assert config["alarmFrostLevel"] == 255
+
+
+WRONG = (5, 5.5, -1, True, [], ["a"], {}, {"a": 1}, "x", "99:99", "-", float("nan"), float("inf"), None)
+
+
+@pytest.mark.parametrize("value", WRONG, ids=repr)
+def test_values_of_a_wrong_type(value: Any) -> None:
+    """An import may contain anything: every setting is either accepted or named, nothing else is raised."""
+
+    def check(config: dict[str, Any], key: str) -> None:
+        try:
+            validate_config(config)
+        except InvalidConfig as err:
+            if key in ("shutterName", "name"):
+                key = "name is missing"
+            driven = key.endswith("TiltEntity") and "cannot be driven" in str(err)
+            assert key in str(err) or driven or key in ("id", "events", "areas"), key
+
+    for key in DEFAULT_CONFIG:
+        check({key: value}, key)
+    for key in shutter():
+        check({"events": [shutter(**{"shutterName": "a", "name": "cover.a", key: value})]}, key)
+    for key in DEFAULT_AREA:
+        check({"areas": [{**DEFAULT_AREA, "id": "area1", "name": "a", key: value}]}, key)
 
 
 def test_all_problems_are_reported() -> None:
@@ -156,3 +209,69 @@ def test_shutter_of_an_older_version() -> None:
     saved = validate_config({"events": [old]})["events"][0]
     assert "deviceType" not in saved
     assert {key: saved[key] for key in old} == old
+
+
+NEW_CONFIG = {
+    "pauseEntity": "input_boolean.pause",
+    "pauseCatchUp": True,
+    "lightsensorUpMax": "09:30",
+    "W_shutterDownLivingMin": "18:00",
+    "WE_shutterDownChildrenMin": "21:00",
+    "catchUp": True,
+    "logbook": True,
+}
+NEW_ROW = {
+    "tolerance": "3",
+    "sunConditionEntity": "binary_sensor.sunny",
+    "sunElevationMin": "-1.5",
+    "sunElevationMax": "45",
+    "sunProtectStartDely": "10",
+    "neverRaiseOnClose": True,
+    "pauseEntity": "input_boolean.pause",
+    "sleepEntity": "input_boolean.sleep",
+    "triggerIDTilted": "binary_sensor.tilted",
+    "triggerTiltedState": "off",
+    "manualHoldsUp": True,
+    "manualHoldsDown": True,
+    "manualEnd": "90",
+}
+
+
+def test_new_settings_are_kept() -> None:
+    """Export and import: what was stored is stored again without a change."""
+    area = {"id": "area1", "name": "Office", "W_shutterDownMin": "19:00"}
+    saved = validate_config({**NEW_CONFIG, "areas": [area], "events": [shutter(**NEW_ROW)]})
+    assert {key: saved[key] for key in NEW_CONFIG} == NEW_CONFIG
+    assert {key: saved["events"][0][key] for key in NEW_ROW} == NEW_ROW
+    assert (saved["areas"][0]["W_shutterDownMin"], saved["areas"][0]["WE_shutterDownMin"]) == ("19:00", "")
+    exported = json.loads(json.dumps(stored_config(saved)))
+    assert validate_config(exported) == saved
+
+
+def test_notations_of_new_settings() -> None:
+    """Times and numbers are converted, no value stays no value."""
+    row = shutter(tolerance=0, sunElevationMin=" ", sunElevationMax="40,5", manualEnd="", triggerTiltedState=" ")
+    config = validate_config(
+        {"lightsensorUpMax": "8:05", "W_shutterDownSleepMin": None, "WE_shutterDownSleepMin": "21:00", "events": [row]}
+    )
+    assert (config["lightsensorUpMax"], config["W_shutterDownSleepMin"]) == ("08:05", "")
+    row = config["events"][0]
+    assert (row["tolerance"], row["sunElevationMin"], row["sunElevationMax"]) == ("0", "", "40.5")
+    assert (row["manualEnd"], row["triggerTiltedState"]) == ("", "on")
+
+
+def test_configuration_of_an_older_panel() -> None:
+    """Without all new keys: valid, everything is off, the rows are not extended by functions."""
+    old = {key: value for key, value in DEFAULT_CONFIG.items() if key not in NEW_CONFIG and "DownL" not in key}
+    row = {key: value for key, value in shutter().items() if key not in NEW_ROW}
+    saved = validate_config({**old, "areas": [{"id": "area1", "name": "Office"}], "events": [row]})
+    assert {key: saved[key] for key in NEW_CONFIG} == {key: DEFAULT_CONFIG[key] for key in NEW_CONFIG}
+    assert {key: saved["events"][0][key] for key in row} == row
+    core = runtime_config(saved)["events"][0]
+    assert (core["triggerID"], core["pauseEntity"], core["neverRaiseOnClose"]) == ("", "", None)
+
+
+def test_new_runtime_fields_are_not_stored() -> None:
+    """Fields of the running core."""
+    fields = {"dueAction": "up", "dueLevel": 100, "dueTime": 5, "dueMissed": True, "manualSince": 7}
+    assert not fields.keys() & stored_config({"events": [shutter(**fields)]})["events"][0].keys()

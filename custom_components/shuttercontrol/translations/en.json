@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "Last automatic action"
+        "name": "Last automatic action",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "schedule": "Schedule",
+              "light_sensor": "Light sensor",
+              "elevation": "Sun elevation",
+              "intermediate_position": "End of the intermediate position",
+              "late_closing": "Late closing",
+              "sun_protection_start": "Start of the sun protection",
+              "sun_protection_end": "End of the sun protection",
+              "heat_protection": "Heat protection",
+              "window_open": "Window opened",
+              "window_closed": "Window closed",
+              "ventilation": "Ventilation position",
+              "alarm_wind": "Wind alarm",
+              "alarm_rain": "Rain alarm",
+              "alarm_frost": "Frost alarm",
+              "alarm_fire": "Fire alarm",
+              "alarm_end": "End of the alarm",
+              "button": "Button",
+              "catch_up": "Missed drive made up for",
+              "pause_end": "End of the pause",
+              "sleep_end": "Nobody is asleep any more",
+              "manual_end": "End of the manual mode",
+              "panel": "Operated in the panel",
+              "manual": "Operated manually"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "Current position"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "Christmas mode"
+      },
+      "pause": {
+        "name": "Pause"
       },
       "auto_living": {
         "name": "Automatic mode living area"

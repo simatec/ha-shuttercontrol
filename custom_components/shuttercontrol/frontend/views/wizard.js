@@ -10,6 +10,7 @@ import {
     checkField,
     DEVICE_TYPES,
     deviceTypeChanges,
+    hasTiltedContact,
     isAwning,
     isOnlyTime,
     labelText,
@@ -162,6 +163,12 @@ const VISIBLE = {
     tempSensor: hasInside,
     tempInside: hasInside,
     hysteresisInside: hasInside,
+    sunConditionEntity: hasSun,
+    sunProtectStartDely: hasSun,
+    sunElevationMin: hasSun,
+    sunElevationMax: hasSun,
+    // a contact that reports the tilted window itself needs no second one
+    triggerIDTilted: data => hasTiltedContact(data) || ['', 'none'].includes(toStr(data.triggerStateTilted)),
     elevation: data => data.typeDown === 'elevation',
 };
 
@@ -174,22 +181,34 @@ const FIELDS = new Map(
     ]),
 );
 
+/** Settings that are only mentioned in the summary if they were changed */
+const SUN_EXTRAS = ['sunConditionEntity', 'sunElevationMin', 'sunElevationMax', 'sunProtectStartDely'];
+const DEVICE_EXTRAS = ['neverRaiseOnClose', 'manualHoldsUp', 'manualHoldsDown', 'manualEnd', 'pauseEntity', 'tolerance'];
+
 /** Fields of the steps, `more` are the ones most users do not need */
 const STEP_FIELDS = {
     device: { main: ['name', 'shutterName'], more: ['enabled'] },
     open: { main: ['lightValueUp', 'heightUp'] },
     close: { main: ['lightValueDown', 'elevation', 'heightDown'] },
     window: {
-        main: ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerChange', 'autoDrive', 'triggerDrive', 'triggerDriveTildet'],
+        main: ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerIDTilted', 'triggerTiltedState', 'triggerChange', 'autoDrive', 'triggerDrive', 'triggerDriveTildet'],
         more: ['driveAfterClose', 'useOpenWindowLevel', 'ignoreTriggerAutoState', 'trigDelyUp', 'trigDelyDown'],
     },
     sun: {
         main: ['heightDownSun', 'outsideTempSensor', 'tempOutside', 'lightSensor', 'valueLight', 'tempSensor', 'tempInside', 'KeepSunProtect'],
-        more: ['heatProtection', 'tempHeatProtection', 'sunProtectEndDely', 'hysteresisOutside', 'hysteresisLight', 'hysteresisInside'],
+        more: [
+            ...SUN_EXTRAS,
+            'heatProtection',
+            'tempHeatProtection',
+            'sunProtectEndDely',
+            'hysteresisOutside',
+            'hysteresisLight',
+            'hysteresisInside',
+        ],
     },
     extras: {
-        main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
-        more: ['awningTiltUp', 'awningTiltDown', 'awningTiltWait', 'awningTravelTime'],
+        main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'sleepEntity', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
+        more: ['awningTiltUp', 'awningTiltDown', 'awningTiltWait', 'awningTravelTime', ...DEVICE_EXTRAS],
     },
     alarms: { main: ['awningRetracted', 'awningAlarmHold'] },
 };
@@ -477,9 +496,11 @@ export class WizardView {
     field(attr) {
         const { store } = this.ctx;
         const { state } = this;
+        // a second contact is enough to know a tilted window
+        const isMissing = attrOfSensor => toStr(state.shutter[attrOfSensor]) === '' && !(attrOfSensor === 'triggerID' && hasTiltedContact(state.shutter));
         const required = attrOfSensor => ({
             check: () =>
-                toStr(state.shutter[attrOfSensor]) === ''
+                isMissing(attrOfSensor)
                     ? this.attempted
                         ? { key: 'Please select an entity', blocking: true }
                         : null
@@ -835,7 +856,7 @@ export class WizardView {
     selectContact(value) {
         const { state } = this;
         const { main, more } = STEP_FIELDS.window;
-        const keep = value === 'none' ? [] : ['triggerID', 'triggerState', 'triggerStateTilted'];
+        const keep = value === 'none' ? [] : ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerIDTilted', 'triggerTiltedState'];
         const changes = Object.fromEntries([...main, ...more].filter(attr => !keep.includes(attr)).map(attr => [attr, state.initial[attr]]));
         Object.assign(changes, { triggerDrive: state.levels.triggerDrive, triggerDriveTildet: state.levels.triggerDriveTildet });
         if (value === 'door') {
@@ -1001,6 +1022,18 @@ export class WizardView {
         const position = attr => `${t(shownField(FIELDS.get(attr), shutter).label)}: ${shutter[attr]} %`;
         const optionText = (options, value) => labelText(t, options.find(option => option.value === value)?.label ?? value, store.draft);
         const list = attrs => attrs.filter(attr => isTrue(shutter[attr])).map(attr => t(shownField(FIELDS.get(attr), shutter).label));
+        const nameOf = entityId => (ctx.hass?.states?.[entityId] ? entityName(ctx.hass.states[entityId]) : entityId);
+        /** The settings that are different from the ones of a new shutter */
+        const changed = attrs =>
+            attrs
+                .map(attr => FIELDS.get(attr))
+                .filter(({ attr, visible }) => shutter[attr] !== state.initial[attr] && (!visible || visible(shutter)))
+                .map(field => {
+                    const label = t(shownField(field, shutter).label);
+                    const value = toStr(shutter[field.attr]);
+                    return field.type === 'checkbox' ? label : value && `${label}: ${field.type === 'entity' ? nameOf(value) : `${value}${field.unit === '°' ? '' : ' '}${field.unit}`}`;
+                })
+                .filter(Boolean);
         const orOff = texts => (texts.length ? texts : [t('off')]);
         switch (id) {
             case 'device':
@@ -1013,21 +1046,21 @@ export class WizardView {
                 if (state.contact === 'none') {
                     return [t('No contact')];
                 }
-                const entity = ctx.hass?.states?.[shutter.triggerID];
                 return [
-                    [t(CONTACTS.find(({ value }) => value === state.contact).label), entity ? entityName(entity) : shutter.triggerID].filter(Boolean).join(': '),
+                    [t(CONTACTS.find(({ value }) => value === state.contact).label), nameOf(shutter.triggerID)].filter(Boolean).join(': '),
+                    ...changed(['triggerIDTilted']),
                     `${t(shownField(FIELDS.get('triggerChange'), shutter).label)}: ${optionText(FIELDS.get('triggerChange').options, shutter.triggerChange)}`,
                 ];
             }
             case 'sun':
                 return hasSun(shutter)
-                    ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t(shownField(FIELDS.get('direction'), shutter).label)}: ${shutter.direction}°`, position('heightDownSun')].filter(Boolean)
+                    ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t(shownField(FIELDS.get('direction'), shutter).label)}: ${shutter.direction}°`, position('heightDownSun'), ...changed(SUN_EXTRAS)].filter(Boolean)
                     : [t('No sun protection')];
             case 'extras': {
                 const tiltUnit = domainOf(shutter.awningTiltEntity || shutter.name) === 'cover' ? ' %' : '';
                 return isAwning(shutter)
-                    ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}${tiltUnit}`)]
-                    : orOff(list(EXTRAS));
+                    ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}${tiltUnit}`), ...changed(DEVICE_EXTRAS)]
+                    : orOff([...list(EXTRAS), ...changed(['sleepEntity', ...DEVICE_EXTRAS])]);
             }
             default:
                 return [...orOff(list(ALARMS.map(({ attr }) => attr))), isAwning(shutter) && `${t('Alarm position')}: ${retractedLevel(shutter)} %`].filter(Boolean);
@@ -1122,7 +1155,7 @@ export class WizardView {
     missingEntity() {
         const { shutter, contact } = this.state;
         const needed = [
-            ['triggerID', contact !== 'none'],
+            ['triggerID', contact !== 'none' && !hasTiltedContact(shutter)],
             ['outsideTempSensor', hasOutside(shutter)],
             ['tempSensor', hasInside(shutter)],
         ];
@@ -1156,6 +1189,10 @@ function areaTimes(t, config, area, id) {
     const onlyTime = isOnlyTime(config, area);
     return TIME_COLUMNS.map(({ prefix, title }) => {
         const time = name => toStr(getSetting(config, area.attrs[`${prefix}_${name}`]));
+        const earliest = id === 'close' && !onlyTime && time('shutterDownMin');
+        if (earliest) {
+            return `${t(title)}: ${earliest} – ${time('shutterDown')}`;
+        }
         const text = id === 'close' ? time('shutterDown') : onlyTime ? time('shutterUpMax') : `${time('shutterUpMin')} – ${time('shutterUpMax')}`;
         return `${t(title)}: ${id === 'close' && !onlyTime ? t('at the latest %s', text) : text}`;
     }).join(' · ');

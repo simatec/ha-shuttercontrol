@@ -82,7 +82,7 @@ export class AreasView {
             const onlyTime = isOnlyTime(draft, area);
             fields.sync();
             for (const row of timeRows) {
-                row.sync(onlyTime);
+                row.sync(onlyTime, store.dirty);
             }
             setText(name, areaText(t, draft, area, 'name'));
             const chosen = getSetting(draft, area.attrs.icon);
@@ -92,8 +92,9 @@ export class AreasView {
             }
             const time = key => toStr(getSetting(draft, area.attrs[`W_${key}`]));
             const up = onlyTime ? time('shutterUpMax') : `${time('shutterUpMin')} – ${time('shutterUpMax')}`;
+            const down = [!onlyTime && time('shutterDownMin'), time('shutterDown')].filter(Boolean).join(' – ');
             const count = shuttersOfArea(store.shutters, area.id).length;
-            setText(times, [t('opens %s', up), t('closes %s', time('shutterDown')), t('%s shutters', count)].join(' · '));
+            setText(times, [t('opens %s', up), t('closes %s', down), t('%s shutters', count)].join(' · '));
         };
         return { id: area.id, el, sync };
     }
@@ -109,13 +110,19 @@ export class AreasView {
         const cell = h('div', { class: 'time-cell' }, control.label, control.el, control.help);
         if (field.attr.includes('WE_')) {
             cell.timeRow = this.lastTimeRow;
+            cell.timeRow.cells.push(cell);
             cell.timeRow.el.append(cell);
         } else {
             const label = h('span', { class: 'time-label', 'aria-hidden': 'true' });
             cell.timeRow = {
                 el: h('div', { class: 'time-row' }, label, cell),
-                sync(onlyTime) {
-                    this.el.hidden = !!field.row.visible && !field.row.visible(onlyTime);
+                cells: [cell],
+                /** A row that is only shown for a wrong value stays until the changes are saved, not only until it is right */
+                sync(onlyTime, dirty) {
+                    const isUsed = !field.row.visible || field.row.visible(onlyTime);
+                    this.wasWrong = !isUsed && (this.cells.some(el => !el.hidden) || (this.wasWrong && dirty));
+                    this.el.hidden = !isUsed && !this.wasWrong;
+                    this.cells.forEach(el => (el.hidden = this.el.hidden));
                     setText(label, t(field.row.title(onlyTime)));
                 },
             };

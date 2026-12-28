@@ -55,7 +55,7 @@ class ShuttercontrolPanel extends HTMLElement {
         this._hass = null;
         this._narrow = false;
         /** `received` is true as soon as the backend sent the states */
-        this.live = { values: {}, running: false, received: false };
+        this.live = { values: {}, running: false, received: false, paused: false, held: {} };
         this.store = new ConfigStore();
         this.store.onChange = () => this.onConfigChange();
         this.views = {};
@@ -263,6 +263,13 @@ class ShuttercontrolPanel extends HTMLElement {
         if ('running' in message) {
             this.live.running = !!message.running;
             this.live.received = true;
+        }
+        // what holds the automatic is always complete and only sent if it is new
+        if ('paused' in message) {
+            this.live.paused = !!message.paused;
+        }
+        if (message.held) {
+            this.live.held = message.held;
         }
         this.views.overview?.update(changed);
         // the entry was reloaded: the configuration may have been changed somewhere else

@@ -89,6 +89,12 @@ class ShutterActionSensor(ShutterEntity, TextSensor):
     _attr_icon = "mdi:window-shutter-cog"
 
     @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Return why the device was moved the last time."""
+        reason = self._host.reasons.get(self._state_id.split(".")[2])
+        return None if reason is None else {"reason": reason}
+
+    @property
     def icon(self) -> str | None:
         """Return the icon."""
         return self._attr_icon

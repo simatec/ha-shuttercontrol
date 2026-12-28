@@ -2,7 +2,7 @@
  * All settings of one shutter as a page of its own. The changes are written into the draft immediately.
  */
 import { h, iconButton, isTrue, toStr } from '../lib/dom.js';
-import { DEVICE_TYPES, deviceTypeChanges, isAwning, SHUTTER_TABS } from '../lib/config-defs.js';
+import { DEVICE_TYPES, deviceTypeChanges, isAwning, SHUTTER_TABS, shownField } from '../lib/config-defs.js';
 import { menuButton } from '../lib/dialogs.js';
 import { createFields, focusField } from '../lib/fields.js';
 import { createPage } from '../lib/page.js';
@@ -44,7 +44,7 @@ export class EditorView {
                 const el = h(
                     'section',
                     { class: 'card' },
-                    h('h2', { class: 'card-title' }, t(section.title)),
+                    h('h2', { class: 'card-title' }, t(shownField(section, this.shutter).title)),
                     h('div', { class: 'card-body' }, fields.rows),
                 );
                 return { el, fields };

@@ -128,6 +128,8 @@ function createControl(ctx, field, model) {
         ...inputAttributes(field),
         '.value': field.type === 'time' ? padTime(value()) : toStr(value()),
         oninput: () => model.set(field.attr, readValue(field, input)),
+        // a time that is only half entered looks like an empty one, there is no input event for it
+        onblur: () => field.optional && input.validity.badInput && model.set(field.attr, readValue(field, input)),
     });
     const unit = h('span', { class: 'unit', 'aria-hidden': 'true' }, field.unit);
     const sync = () => {
@@ -144,7 +146,8 @@ function createControl(ctx, field, model) {
         if (field.globalDefault) {
             input.placeholder = toStr(model.globals()[field.globalDefault]);
             if (toStr(value()) === '') {
-                hint = `${t('empty: global value')} (${input.placeholder} ${field.unit})`;
+                const global = `${t('empty: global value')} (${input.placeholder}${field.unit === '°' ? '' : ' '}${field.unit})`;
+                hint = [field.help && t(field.help), global].filter(Boolean).join(' · ');
             }
         }
         if (field.type === 'areaName' && !field.area.own) {
@@ -203,7 +206,7 @@ function inputAttributes(field) {
 
 /** Value in the type the backend expects: numbers of a shutter as string, the global ones as number */
 function readValue(field, input) {
-    if (field.type === 'number' && input.validity.badInput) {
+    if ((field.type === 'number' || field.optional) && input.validity.badInput) {
         // the browser does not tell what was entered, this value is reported as problem
         return '?';
     }

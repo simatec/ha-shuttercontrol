@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from .host import Host
-from .js import device_name, js_str, loose_eq, parse_float, round_level, to_number, truthy
+from .js import device_name, js_str, loose_eq, parse_float, to_number, truthy
+from .level import shutter_level
 from .types import ShutterSettings
 
 
@@ -35,7 +36,7 @@ async def shutter_state(
                 state = await adapter.get_foreign_state(shutter["name"])
                 if state is None or state.val is None:
                     continue
-                level = round_level(state.val, adapter.config["shutterStateRound"])
+                level = shutter_level(adapter, shutter, state.val)
                 if loose_eq(shutter["currentHeight"], level):
                     continue
 

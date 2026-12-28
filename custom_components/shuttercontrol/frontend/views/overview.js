@@ -3,12 +3,12 @@
  */
 import { button, h, icon, iconButton, isTrue, setText, switchInput } from '../lib/dom.js';
 import { openDialog, toast } from '../lib/dialogs.js';
-import { convertValue, domainOf, entityValue, formatLevel, formatNumber, isUnavailable, levelInfo } from '../lib/ha.js';
+import { domainOf, entityName, entityValue, formatLevel, formatNumber, isOn, isUnavailable, levelInfo } from '../lib/ha.js';
 import { areaIcon, areaOfShutter, areaText, getAreas, getSetting } from '../lib/areas.js';
 import { splitColumns } from '../lib/columns.js';
 import { deviceName, extendedLevel, isAwning, labelText, retractedLevel, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { countText } from '../lib/plural.js';
-import { getDrives, getNow, toMinutes, toTime } from '../lib/schedule.js';
+import { getDrives, getNow, isClosedForNight, toMinutes, toTime } from '../lib/schedule.js';
 
 /** Buttons for all shutters */
 const ALL_ACTIONS = [
@@ -29,6 +29,7 @@ const MODES = [
     { id: 'control.Holiday', label: 'Holiday', icon: 'beach' },
     { id: 'control.schoolfree', label: 'Schoolfree', icon: 'school' },
     { id: 'control.Xmas', label: 'Christmas time', icon: 'pine-tree' },
+    { id: 'control.pause', label: 'Pause', icon: 'pause' },
 ];
 
 /** Entities of the alarms, the key is also the setting */
@@ -55,6 +56,9 @@ const SWITCHES = [
     { channel: 'autoDown', title: 'Automatic closing', icon: 'arrow-down', type: 'typeDown', options: typeDownOptions, awning: { title: 'Automatic closing in the evening' } },
     { channel: 'autoSun', title: 'Automatic sun protection', icon: 'sun-angle' },
 ];
+
+/** At most so many names of paused shutters are in the summary */
+const MAX_PAUSED = 3;
 
 /** All values the adapter writes to `shutters.autoState.<name>` */
 const STATUS = {
@@ -117,7 +121,7 @@ function tiltInfo(state, isOwn) {
 export class OverviewView {
     /**
      * @param {object} ctx context of the panel
-     * @param {{ values: object, running: boolean, received: boolean }} live states of the backend
+     * @param {{ values: object, running: boolean, received: boolean, paused: boolean, held: object }} live states of the backend
      */
     constructor(ctx, live) {
         this.ctx = ctx;
@@ -143,7 +147,11 @@ export class OverviewView {
         this.el = h('div', { class: 'overview' }, ruler, this.alert, this.empty, this.sections);
         this.setConfig(ctx.store.saved);
         ctx.watch(this.el, {
-            ids: () => [...this.rows.map(row => row.entityId), ...ALARMS.map(alarm => this.config[alarm.id]).filter(Boolean)],
+            ids: () =>
+                [
+                    ...this.rows.map(row => row.entityId),
+                    ...ALARMS.map(alarm => this.config[alarm.id]),
+                ].filter(Boolean),
             update: () => this.updateLevels(),
         });
         new ResizeObserver(([{ contentRect }]) => {
@@ -169,6 +177,9 @@ export class OverviewView {
                           typeDown: event.typeDown,
                           awning: isAwning(event) ? { retracted: retractedLevel(event), extended: extendedLevel(event), tiltEntity: event.awningTiltEntity || event.name || '', wait: 2 * (Number(event.awningTiltWait) || 0) + 10 } : null,
                           inSummerNotDown: isTrue(event.inSummerNotDown),
+                          pauseEntity: event.pauseEntity || '',
+                          dayLevels: [event.heightUp, event.heightDownSun],
+                          holds: { up: isTrue(event.manualHoldsUp), down: isTrue(event.manualHoldsDown) },
                           area: areaOfShutter(config, event)?.id,
                       },
                   ]
@@ -249,7 +260,6 @@ export class OverviewView {
         }
     }
 
-    /** Button that writes `true` into a control state */
     /** Button that writes `true` into a control state */
     control(id, label, iconName, text) {
         const el = text
@@ -338,6 +348,52 @@ export class OverviewView {
         );
     }
 
+    /** What holds a shutter, as the backend decides it. A pause of all shutters is included. */
+    heldOf(shutter) {
+        return (this.live.running && this.live.held[deviceName(shutter.name)]) || { paused: false, sleep: false };
+    }
+
+    /** Why it is paused: `{ by }` with the name of the entity if it is not the switch */
+    pauseReason(stateId, entityId) {
+        const isSwitch = !entityId || !!this.live.values[stateId]?.val;
+        return { by: isSwitch ? '' : entityName(this.ctx.hass?.states?.[entityId]) || entityId };
+    }
+
+    /** The pause of all shutters or null */
+    get paused() {
+        return this.live.running && this.live.paused ? this.pauseReason('control.pause', this.config.pauseEntity) : null;
+    }
+
+    /** The pause of a single shutter or null, also null while all are paused */
+    ownPause(shutter) {
+        const isPaused = !this.paused && this.heldOf(shutter).paused;
+        return isPaused ? this.pauseReason(`shutters.pause.${deviceName(shutter.name)}`, shutter.pauseEntity) : null;
+    }
+
+    /** What is paused at the moment, for the summary. Empty if nothing is. */
+    pauseText() {
+        const { t } = this.ctx;
+        const { paused } = this;
+        if (paused) {
+            return paused.by ? t('Automatic paused by %s', paused.by) : t('Automatic paused');
+        }
+        const names = this.shutters.filter(shutter => shutter.enabled && this.ownPause(shutter)).map(({ name }) => name);
+        const more = names.length - MAX_PAUSED;
+        return names.length ? t('Paused: %s', names.slice(0, MAX_PAUSED).join(', ') + (more > 0 ? ` +${more}` : '')) : '';
+    }
+
+    /** The automatic does not open or close the shutter at the moment */
+    isHeld(shutter, direction) {
+        const manual = this.live.values[`shutters.autoState.${deviceName(shutter.name)}`]?.val === 'Manu_Mode';
+        const { paused, sleep } = this.heldOf(shutter);
+        return paused || (sleep && direction === 'up') || (manual && shutter.holds[direction]);
+    }
+
+    isNight(shutter) {
+        const mode = this.live.values[`shutters.autoState.${deviceName(shutter.name)}`]?.val;
+        return isClosedForNight(mode, entityValue(this.ctx.hass?.states?.[shutter.entityId]), shutter.dayLevels);
+    }
+
     /** Runs the function only if the values are different from the last time */
     refresh(name, values, show) {
         const key = JSON.stringify(values);
@@ -382,15 +438,16 @@ export class OverviewView {
         });
 
         const active = ALARMS.filter(alarm => {
-            const state = ctx.hass?.states?.[this.config[alarm.id]];
             return (
-                (state && !isUnavailable(state) && !!convertValue(state.state)) ||
+                isOn(ctx.hass?.states?.[this.config[alarm.id]]) ||
                 this.shutters.some(({ name, enabled }) => enabled && STATUS[live.values[`shutters.autoState.${deviceName(name)}`]?.val]?.label === alarm.label)
             );
         });
-        this.refresh('alarms', active.map(alarm => alarm.id), () => {
-            this.alarms.hidden = !active.length;
-            this.alarms.replaceChildren(...active.map(alarm => h('span', { class: 'chip alarm' }, icon('alert-outline'), h('span', null, t(alarm.label)))));
+        const paused = this.pauseText();
+        this.refresh('alarms', [active.map(alarm => alarm.id), paused], () => {
+            const chip = (className, iconName, text) => h('span', { class: `chip ${className}` }, icon(iconName), h('span', null, text));
+            this.alarms.hidden = !active.length && !paused;
+            this.alarms.replaceChildren(...active.map(alarm => chip('alarm', 'alert-outline', t(alarm.label))), ...(paused ? [chip('paused', 'pause', paused)] : []));
         });
 
         this.updateDay(now.minutes, drives, upcoming[0]);
@@ -406,8 +463,9 @@ export class OverviewView {
     }
 
     /** Drives of today, none if the backend is stopped */
-    getDrives({ monthDay }) {
-        return this.live.running ? getDrives(this.ctx.t, this.config, this.live.values, this.shutters, monthDay) : [];
+    getDrives(now) {
+        const checks = { isHeld: (shutter, direction) => this.isHeld(shutter, direction), isNight: shutter => this.isNight(shutter) };
+        return this.live.running ? getDrives(this.ctx.t, this.config, this.live.values, this.shutters, now, checks) : [];
     }
 
     /** Text of a drive: direction, time and the first areas */
@@ -505,6 +563,8 @@ export class OverviewView {
             return h('div', { class: 'list-row' }, icon(info.icon), h('span', null, t(info.label)), value);
         };
         const list = h('div');
+        const pauseNote = h('p', { class: 'info-note' }, t('Automatic paused'));
+        updaters.push(() => (pauseNote.hidden = !this.paused));
         const sun = ['sunrise', 'sunset'].map((entry, i) => ({ entry, id: SUN_STATES[i].id, el: stateRow(SUN_STATES[i]) }));
         let shown;
         updaters.push(() => {
@@ -544,7 +604,7 @@ export class OverviewView {
         this.openInfo(
             {
                 title: t('Course of the day'),
-                content: [list, h('p', { class: 'info-note' }, t('day line help')), h('h3', { class: 'info-title' }, t('Sun')), SUN_STATES.slice(2).map(stateRow)],
+                content: [list, pauseNote, h('p', { class: 'info-note' }, t('day line help')), h('h3', { class: 'info-title' }, t('Sun')), SUN_STATES.slice(2).map(stateRow)],
             },
             updaters,
         );
@@ -679,6 +739,9 @@ export class OverviewView {
             : h('span', { class: 'window' }, h('span', { class: 'window-blind' }), icon('alert-circle-outline'));
         const state = h('span', { class: 'shutter-state', 'data-state': `shutters.autoState.${device}` });
         const off = h('span', { class: 'off', title: t('An automatic is switched off') }, icon('timer-off-outline'));
+        const mark = (name, text) => h('span', { class: `held ${name}`, title: text }, icon(name), h('span', { class: 'visually-hidden' }, text));
+        const pause = mark('pause', t('Paused'));
+        const sleep = mark('power-sleep', t('sleep mark'));
         const stop = iconButton('stop', `${shutter.name}: ${t('Stop')}`, () => {
             row.cancel();
             void this.send(
@@ -692,6 +755,9 @@ export class OverviewView {
             const entity = this.ctx.hass?.states?.[shutter.entityId];
             const { text, alarm, sun, closed, kind } = shutter.awning ? this.describeAwning(shutter, row, entity) : this.describe(shutter, row, entity);
             symbol.classList.toggle('extended', kind === 'extended');
+            // the summary shows a pause of all shutters
+            pause.hidden = !shutter.enabled || !this.ownPause(shutter);
+            sleep.hidden = !shutter.enabled || !this.heldOf(shutter).sleep;
             setText(state, text);
             state.classList.toggle('alarm', alarm);
             state.classList.toggle('sun', sun && shutter.enabled);
@@ -716,7 +782,7 @@ export class OverviewView {
             'button',
             { type: 'button', class: 'shutter-main', 'data-action': 'details', title: shutter.name, onclick: () => this.openDetails(shutter, row) },
             symbol,
-            h('span', { class: 'shutter-text' }, h('span', { class: 'shutter-name' }, h('span', null, shutter.name), off), state),
+            h('span', { class: 'shutter-text' }, h('span', { class: 'shutter-name' }, h('span', null, shutter.name), pause, sleep, off), state),
         );
         row.el = h('li', { class: `shutter${shutter.enabled ? '' : ' disabled'}`, 'data-shutter': shutter.name }, main, stop, controls ? h('div', { class: 'level' }, controls) : null);
         return row;
@@ -801,6 +867,13 @@ export class OverviewView {
             setText(text, row.levelText || status || '--');
             setText(mode, row.levelText ? status : '');
         });
+        const pauseId = `shutters.pause.${device}`;
+        const pauseHelp = h('small');
+        updaters.push(() => {
+            const own = this.ownPause(shutter);
+            const isSwitch = !!this.live.values[pauseId]?.val;
+            setText(pauseHelp, own?.by ? t('Paused by %s', own.by) : t(this.paused && !isSwitch ? 'All devices are paused' : 'pause switch help'));
+        });
         const known = !!ctx.hass.states[shutter.entityId];
         const tilt = shutter.awning ? this.createTilt(shutter, updaters) : null;
         const close = this.openInfo({
@@ -816,6 +889,13 @@ export class OverviewView {
                     const control = type ? h('small', null, labelText(t, type.label, this.config)) : null;
                     return h('label', { class: 'list-row' }, icon(sw.icon), h('span', null, title, control), input);
                 }),
+                h(
+                    'label',
+                    { class: 'list-row' },
+                    icon('pause'),
+                    h('span', null, t('Pause'), pauseHelp),
+                    this.stateSwitch(pauseId, `${shutter.name}: ${t('Pause')}`, updaters),
+                ),
             ],
             actions: [
                 known

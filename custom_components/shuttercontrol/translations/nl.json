@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "Laatste automatische actie"
+        "name": "Laatste automatische actie",
+        "state_attributes": {
+          "reason": {
+            "name": "Reden",
+            "state": {
+              "schedule": "Tijdschema",
+              "light_sensor": "Lichtsensor",
+              "elevation": "Zonnehoogte",
+              "intermediate_position": "Einde van de tussenpositie",
+              "late_closing": "Laat sluiten",
+              "sun_protection_start": "Begin van de zonwering",
+              "sun_protection_end": "Einde van de zonwering",
+              "heat_protection": "Hittebescherming",
+              "window_open": "Raam geopend",
+              "window_closed": "Raam gesloten",
+              "ventilation": "Ventilatiepositie",
+              "alarm_wind": "Windalarm",
+              "alarm_rain": "Regenalarm",
+              "alarm_frost": "Vorstalarm",
+              "alarm_fire": "Brandalarm",
+              "alarm_end": "Einde van het alarm",
+              "button": "Knop",
+              "catch_up": "Gemiste beweging ingehaald",
+              "pause_end": "Einde van de pauze",
+              "sleep_end": "Niemand slaapt meer",
+              "manual_end": "Einde van de handmatige modus",
+              "panel": "Bediend in het paneel",
+              "manual": "Handmatig bediend"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "Huidige positie"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "Kerstmodus"
+      },
+      "pause": {
+        "name": "Pauze"
       },
       "auto_living": {
         "name": "Automatische modus woongedeelte"

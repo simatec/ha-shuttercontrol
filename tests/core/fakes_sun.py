@@ -9,6 +9,7 @@ import itertools
 import logging
 from typing import Any
 
+from custom_components.shuttercontrol.core.host import Host
 from custom_components.shuttercontrol.core.types import AdapterConfig, State
 
 ALARMS_OFF = {"alarmWind1": "", "alarmWind2": "", "alarmRain": "", "alarmFrost": "", "alarmFire": ""}
@@ -19,6 +20,10 @@ class SunHost:
 
     The time only passes in delay() and in wait(). Expired timers are called on the way.
     """
+
+    on_drive = Host.on_drive
+    get_condition = Host.get_condition
+    is_available = Host.is_available
 
     def __init__(self, config: dict[str, Any], states: dict[str, Any], own: dict[str, Any] | None = None) -> None:
         self.config = AdapterConfig({"shutterStateRound": 1, "driveDelayUpAstro": 0, **ALARMS_OFF, **config})
@@ -78,7 +83,9 @@ class SunHost:
 
     async def get_state(self, state_id: str) -> State | None:
         self.own_reads.append(state_id)
-        value = self.own.get(state_id, self.default_own)
+        # without a switch for the pause nothing is paused
+        default = None if state_id == "control.pause" or state_id.startswith("shutters.pause.") else self.default_own
+        value = self.own.get(state_id, default)
         return None if value is None else State(value, ack=True)
 
     async def set_state(self, state_id: str, val: Any, ack: bool = False) -> None:

@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ShuttercontrolConfigEntry
-from .const import SHUTTER_SWITCHES
+from .const import SHUTTER_PAUSE, SHUTTER_SWITCHES
 from .core.is_summer_time import to_bool
 from .entity import ShuttercontrolEntity, ShutterEntity
 from .settings import shutter_ids
@@ -19,6 +19,7 @@ ICONS = {
     "Holiday": "mdi:beach",
     "schoolfree": "mdi:school",
     "Xmas": "mdi:pine-tree",
+    "pause": "mdi:pause-circle-outline",
     "autoLiving": "mdi:sofa",
     "autoSleep": "mdi:bed",
     "autoChildren": "mdi:teddy-bear",
@@ -39,7 +40,7 @@ async def async_setup_entry(
     entities += [
         ShutterSwitch(host, channel, device)
         for device in shutter_ids(entry.options)
-        for channel in SHUTTER_SWITCHES
+        for channel in (*SHUTTER_SWITCHES, SHUTTER_PAUSE)
     ]
     async_add_entities(entities)
 

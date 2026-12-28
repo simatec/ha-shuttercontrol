@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "Dernière action automatique"
+        "name": "Dernière action automatique",
+        "state_attributes": {
+          "reason": {
+            "name": "Motif",
+            "state": {
+              "schedule": "Horaire",
+              "light_sensor": "Capteur de luminosité",
+              "elevation": "Élévation du soleil",
+              "intermediate_position": "Fin de la position intermédiaire",
+              "late_closing": "Fermeture tardive",
+              "sun_protection_start": "Début de la protection solaire",
+              "sun_protection_end": "Fin de la protection solaire",
+              "heat_protection": "Protection contre la chaleur",
+              "window_open": "Fenêtre ouverte",
+              "window_closed": "Fenêtre fermée",
+              "ventilation": "Position d'aération",
+              "alarm_wind": "Alarme vent",
+              "alarm_rain": "Alarme pluie",
+              "alarm_frost": "Alarme gel",
+              "alarm_fire": "Alarme incendie",
+              "alarm_end": "Fin de l'alarme",
+              "button": "Bouton",
+              "catch_up": "Mouvement manqué rattrapé",
+              "pause_end": "Fin de la pause",
+              "sleep_end": "Plus personne ne dort",
+              "manual_end": "Fin du mode manuel",
+              "panel": "Commandé dans le panneau",
+              "manual": "Commandé manuellement"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "Position actuelle"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "Mode Noël"
+      },
+      "pause": {
+        "name": "Pause"
       },
       "auto_living": {
         "name": "Mode automatique zone de séjour"

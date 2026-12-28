@@ -4,494 +4,243 @@ from __future__ import annotations
 
 from typing import Any
 
+from .after_alarm import BUTTON as BUTTON_DRIVE, RETURN
 from .awning import extends_upwards, is_awning
-from .js import device_name, js_str, loose_eq, parse_float, parse_int, round_level, to_number, truthy
+from .due import note_missed
+from .js import device_name, is_enabled, js_str, loose_eq, parse_float, parse_int, to_number, truthy
+from .level import shutter_level
+from .permission import MAKE_UP, OFF, PAUSE, WINDOW, is_paused, more_open, why_blocked
+from .reasons import WINDOW_CLOSED, WINDOW_OPEN
+from .schedule import for_each
 from .set_shutter import set_shutter_info, set_shutter_state
+from .shutter_alarm import check_pending_alarm
 from .shutter_state import shutter_state
+from .types import ShutterSettings
+from .waits import ALARM, BUTTON, KINDS, PAUSE as PAUSED, PERSON, is_void, start_wait
+from .window import read_window
 
 
 async def trigger_change(res_trigger_change: str, adapter: Any, shutter_settings: list[Any]) -> list[Any] | None:
     """React to a change of the window trigger `res_trigger_change`."""
-    if shutter_settings is not None:
-        # Filter changed Trigger
-        array_change_trigger = [d for d in shutter_settings if d["triggerID"] == res_trigger_change]
-        result = [d for d in array_change_trigger if d["enabled"] is True or d["enabled"] == "true"]
+    if shutter_settings is None:
+        return None
 
-        for i in range(len(result)):
-            for s in range(len(shutter_settings)):
-                if shutter_settings[s]["shutterName"] == result[i]["shutterName"]:
-                    if (
-                        shutter_settings[s]["triggerChange"] == "onlyUp"
-                        or shutter_settings[s]["triggerChange"] == "upDown"
-                        or (
-                            shutter_settings[s]["triggerChange"] == "off"
-                            and loose_eq(shutter_settings[s]["driveAfterClose"], True)
-                        )
-                    ):
-                        name_device = device_name(shutter_settings[s]["shutterName"])
-                        auto_up_state = await adapter.get_state(f"shutters.autoUp.{name_device}")
+    async def handle(row: ShutterSettings) -> None:
+        await _TriggerChange(adapter, shutter_settings, row).run()
+        await adapter.delay(1000)
 
-                        if shutter_settings[s]["ignoreTriggerAutoState"] is True or (
-                            auto_up_state is not None and auto_up_state.val is True
-                        ):
-                            convert_shutter = not (
-                                parse_int(shutter_settings[s]["heightDown"])
-                                < parse_int(shutter_settings[s]["heightUp"])
-                            )
-                            if is_awning(shutter_settings[s]):
-                                convert_shutter = extends_upwards(shutter_settings[s])
-                            adapter.log.debug(
-                                f"{js_str(shutter_settings[s]['shutterName'])} - shutter conversion is: "
-                                f"{js_str(convert_shutter)}"
-                            )
+    selected = [row for row in shutter_settings if row["triggerID"] == res_trigger_change and is_enabled(row)]
+    await for_each(shutter_settings, selected, handle)
+    return shutter_settings
 
-                            trigger_state = (
-                                await adapter.get_foreign_state(shutter_settings[s]["triggerID"])
-                                if shutter_settings[s]["triggerID"] != ""
-                                else None
-                            )
 
-                            must_value = js_str(shutter_settings[s]["triggerState"])
-                            must_value_tilted = (
-                                js_str(shutter_settings[s]["triggerState"])
-                                if shutter_settings[s]["triggerStateTilted"] == "none"
-                                else js_str(shutter_settings[s]["triggerStateTilted"])
-                            )
-                            current_value = (
-                                js_str(trigger_state.val)
-                                if trigger_state is not None and trigger_state.val is not None
-                                else ""
-                            )
+# triggerHeight is only written some seconds after a drive of a person
+_HEIGHT_FOLLOWS = 10000
 
-                            if current_value != must_value:
-                                set_trigger_height = (
-                                    parse_float(shutter_settings[s]["triggerDriveTildet"])
-                                    if current_value == must_value_tilted
-                                    else parse_float(shutter_settings[s]["triggerDrive"])
-                                )
 
-                                state = await adapter.get_foreign_state(shutter_settings[s]["name"])
+async def return_from_window(adapter: Any, rows: list[ShutterSettings], row: ShutterSettings) -> None:
+    """The way back after closing the window is missing: it was closed in a pause or while the integration was down."""
+    row.return_after_pause = False
+    window = await read_window(adapter, row)
+    if is_enabled(row) and window.configured and window.closed:
+        await _TriggerChange(adapter, rows, row).run()
 
-                                if state is not None and state.val is not None:
-                                    adapter.log.debug(
-                                        f"{js_str(shutter_settings[s]['shutterName'])} - shutter current state.val is: "
-                                        f"{js_str(round_level(state.val, adapter.config['shutterStateRound']))}%"
-                                    )
-                                adapter.log.debug(
-                                    f"{js_str(shutter_settings[s]['shutterName'])} - shutter trigger drive-up is: "
-                                    f"{js_str(set_trigger_height)}%"
-                                )
-                                adapter.log.debug(
-                                    f"{js_str(shutter_settings[s]['shutterName'])} - shutter trigger change is: "
-                                    f"{js_str(shutter_settings[s]['triggerChange'])}"
-                                )
 
-                                if (
-                                    state is not None
-                                    and state.val is not None
-                                    and round_level(parse_float(state.val), adapter.config["shutterStateRound"])
-                                    != set_trigger_height
-                                    and shutter_settings[s]["triggerChange"] != "off"
-                                    and (
-                                        (
-                                            parse_float(shutter_settings[s]["triggerDriveTildet"])
-                                            == set_trigger_height
-                                            and round_level(
-                                                parse_float(state.val), adapter.config["shutterStateRound"]
-                                            )
-                                            != set_trigger_height
-                                            and shutter_settings[s]["currentAction"] == "triggered"
-                                        )
-                                        or (
-                                            round_level(parse_float(state.val), adapter.config["shutterStateRound"])
-                                            < set_trigger_height
-                                            and convert_shutter is False
-                                        )
-                                        or (
-                                            round_level(parse_float(state.val), adapter.config["shutterStateRound"])
-                                            > set_trigger_height
-                                            and convert_shutter is True
-                                        )
-                                    )
-                                ):
-                                    await adapter.delay(
-                                        to_number(shutter_settings[s]["trigDelyUp"]) * 1000
-                                        if truthy(shutter_settings[s]["trigDelyUp"])
-                                        else 10
-                                    )
+class _TriggerChange:
+    """One shutter after a change of its window contact."""
 
-                                    shutter_settings[s]["triggerHeight"] = (
-                                        round_level(parse_float(state.val), adapter.config["shutterStateRound"])
-                                        if shutter_settings[s]["currentAction"] != "triggered"
-                                        else shutter_settings[s]["triggerHeight"]
-                                    )
-                                    shutter_settings[s]["triggerAction"] = (
-                                        shutter_settings[s]["currentAction"]
-                                        if shutter_settings[s]["currentAction"] != "triggered"
-                                        else shutter_settings[s]["triggerAction"]
-                                    )
+    def __init__(self, adapter: Any, rows: list[ShutterSettings], row: ShutterSettings) -> None:
+        self.adapter = adapter
+        self.rows = rows
+        self.row = row
+        self.name = js_str(row["shutterName"])
+        self.name_device = device_name(self.name)
 
-                                    adapter.log.debug(
-                                        f"#1 save trigger height: {js_str(shutter_settings[s]['triggerHeight'])}% "
-                                        f"for device {js_str(shutter_settings[s]['shutterName'])}"
-                                    )
-                                    adapter.log.debug(
-                                        f"#1 save trigger action: {js_str(shutter_settings[s]['triggerAction'])} "
-                                        f"for device {js_str(shutter_settings[s]['shutterName'])}"
-                                    )
-                                    adapter.log.info(
-                                        f"#1 Set ID: {js_str(shutter_settings[s]['shutterName'])} value: "
-                                        f"{js_str(set_trigger_height)}%"
-                                    )
+    async def run(self) -> None:
+        row = self.row
+        if await check_pending_alarm(self.adapter, row):
+            # the end of the alarm looks at the window
+            self.adapter.log.debug(f"{self.name}: window changed during an alarm - nothing to do")
+            return
+        change = row["triggerChange"]
+        after_close = loose_eq(row["driveAfterClose"], True)
+        window = await read_window(self.adapter, row)
+        if not window.closed and (change in ("onlyUp", "upDown") or (change == "off" and after_close)):
+            await self._opened(change)
+            window = await read_window(self.adapter, row)
+        if change in ("onlyDown", "upDown"):
+            if window.closed:
+                await self._closed()
+        elif (after_close or row.stored_drive == RETURN) and (window.released if change == "off" else window.closed and row.stored_drive is not None):
+            await self._closed_afterwards()
 
-                                    trigger_state_2 = (
-                                        await adapter.get_foreign_state(shutter_settings[s]["triggerID"])
-                                        if shutter_settings[s]["triggerID"] != ""
-                                        else None
-                                    )
+    async def _level(self) -> int | float | None:
+        """Rounded level of the shutter."""
+        state = await self.adapter.get_foreign_state(self.row["name"])
+        if state is None or state.val is None:
+            return None
+        return shutter_level(self.adapter, self.row, state.val)
 
-                                    must_value_2 = js_str(shutter_settings[s]["triggerState"])
-                                    current_value = (
-                                        js_str(trigger_state_2.val)
-                                        if trigger_state_2 is not None and trigger_state_2.val is not None
-                                        else ""
-                                    )
+    async def _wait(self, key: str) -> None:
+        await self.adapter.delay(to_number(self.row[key]) * 1000 if truthy(self.row[key]) else 10)
 
-                                    if current_value != must_value_2:
-                                        shutter_settings[s]["currentHeight"] = set_trigger_height
-                                        shutter_settings[s]["currentAction"] = "triggered"
+    # ---- opened or tilted -------------------------------------------------------------------------
+    def _remember(self, level: Any, action: Any) -> None:
+        """Position to return to when the window is closed. A drive that already waits for this stays."""
+        row = self.row
+        if row["currentAction"] != "triggered" and row.stored_drive is None:
+            row["triggerHeight"] = level
+            row["triggerAction"] = action
+        self.adapter.log.debug(
+            f"save trigger height: {js_str(row['triggerHeight'])}% and action: {js_str(row['triggerAction'])} "
+            f"for device {self.name}"
+        )
 
-                                        adapter.log.debug(
-                                            f"#1 current height: {js_str(shutter_settings[s]['currentHeight'])}% "
-                                            f"for device {js_str(shutter_settings[s]['shutterName'])}"
-                                        )
-                                        adapter.log.debug(
-                                            f"#1 current action: {js_str(shutter_settings[s]['currentAction'])} "
-                                            f"for device {js_str(shutter_settings[s]['shutterName'])}"
-                                        )
+    def _rises(self, level: float, target: float) -> bool:
+        """The window needs the shutter more open than it is."""
+        row = self.row
+        converted = not (parse_int(row["heightDown"]) < parse_int(row["heightUp"]))
+        if is_awning(row):
+            converted = extends_upwards(row)
+        return (
+            (parse_float(row["triggerDriveTildet"]) == target and level != target and row["currentAction"] == "triggered")
+            or (level < target and not converted)
+            or (level > target and converted)
+        )
 
-                                        try:
-                                            await set_shutter_state(
-                                                adapter, shutter_settings, shutter_settings[s], set_trigger_height,
-                                                name_device, "triggered #1",
-                                            )
-                                        except Exception as err:  # noqa: BLE001 - .catch() of the original
-                                            adapter.log.warning(f"#triggerChange 1: {err}")
+    async def _opened(self, change: Any) -> None:
+        adapter, row = self.adapter, self.row
+        if await why_blocked(adapter, row, WINDOW, opening=True) is not None:
+            return
+        window = await read_window(adapter, row)
+        if window.closed:
+            return
+        target = parse_float(row["triggerDriveTildet" if window.released else "triggerDrive"])
+        level = await self._level()
+        if level is None:
+            return
+        if change == "off" or level == target or not self._rises(level, target):
+            self._remember(level, row["currentAction"])
+            await shutter_state(row["name"], adapter, self.rows, False)
+            return
 
-                                        adapter.log.debug(
-                                            f"{js_str(shutter_settings[s]['shutterName'])} - window is still open -> "
-                                            f"driving now to: {js_str(set_trigger_height)}%"
-                                        )
+        wait = start_wait()
+        await self._wait("trigDelyUp")
+        # a newer decision with a higher priority. The window has a higher one than the schedule and the sun
+        # protection: their drive in the meantime only changes the position to return to
+        if is_void(row, wait, ALARM, PERSON, BUTTON, PAUSED):
+            adapter.log.debug(f"{self.name}: alarm, pause or a newer drive - no drive because of the window")
+            return
+        if await check_pending_alarm(adapter, row) or await is_paused(adapter, row):
+            return
+        # opened further or tilted while the delay was running
+        window = await read_window(adapter, row)
+        target = parse_float(row["triggerDriveTildet" if window.released else "triggerDrive"])
+        if is_void(row, wait):
+            level = parse_float(row["currentHeight"])
+            if level == target or not self._rises(level, target):
+                self._remember(level, row["currentAction"])
+                return
+        self._remember(level, row["currentAction"])
+        adapter.log.info(f"#1 Set ID: {self.name} value: {js_str(target)}%")
 
-                                elif state is not None and state.val is not None:
-                                    shutter_settings[s]["triggerHeight"] = (
-                                        round_level(parse_float(state.val), adapter.config["shutterStateRound"])
-                                        if shutter_settings[s]["currentAction"] != "triggered"
-                                        else shutter_settings[s]["triggerHeight"]
-                                    )
-                                    shutter_settings[s]["triggerAction"] = (
-                                        shutter_settings[s]["currentAction"]
-                                        if shutter_settings[s]["currentAction"] != "triggered"
-                                        else shutter_settings[s]["triggerAction"]
-                                    )
+        if window.closed:
+            return
+        row["currentHeight"] = target
+        row["currentAction"] = "triggered"
+        try:
+            await set_shutter_state(
+                adapter, self.rows, row, target, self.name_device, "triggered #1", reason=WINDOW_OPEN
+            )
+        except Exception as err:  # noqa: BLE001 - .catch() of the original
+            adapter.log.warning(f"#triggerChange 1: {err}")
 
-                                    saved_action = (
-                                        shutter_settings[s]["currentAction"]
-                                        if shutter_settings[s]["currentAction"] != "triggered"
-                                        else shutter_settings[s]["triggerAction"]
-                                    )
-                                    adapter.log.debug(
-                                        f"#2 save trigger action: {js_str(saved_action)} "
-                                        f"for device: {js_str(shutter_settings[s]['shutterName'])}"
-                                    )
-                                    adapter.log.debug(
-                                        f"#2 save trigger height: {js_str(shutter_settings[s]['triggerHeight'])}% "
-                                        f"for device: {js_str(shutter_settings[s]['shutterName'])}"
-                                    )
+    # ---- closed -----------------------------------------------------------------------------------
+    async def _may_return(self, level: Any) -> bool:
+        """Check whether the shutter may leave the position it has because of the window."""
+        adapter, row = self.adapter, self.row
+        if row.stored_drive in (BUTTON_DRIVE, RETURN):
+            return True
+        trigger_height = parse_float(row["triggerHeight"])
+        opening = level is not None and more_open(row, trigger_height, level)
+        moves = level is not None and level != trigger_height
+        # as in the original the way back needs autoDown, but an opening that was blocked needs autoUp
+        by_direction = opening and row.stored_drive == "schedule"
+        if not by_direction and row["ignoreTriggerAutoState"] is not True:
+            switch = await adapter.get_state(f"shutters.autoDown.{self.name_device}")
+            if switch is None or switch.val is not True:
+                return False
+        if not moves:
+            return True
+        moved = max(row.person_moves or 0, row.panel_drive or 0)
+        if row["triggerAction"] == "Manu_Mode" and adapter.now_ms() - moved < _HEIGHT_FOLLOWS:
+            # moved by a person a moment ago
+            return False
+        blocked = await why_blocked(adapter, row, MAKE_UP, opening=opening)
+        if blocked == OFF and not by_direction:
+            blocked = None
+        if blocked is not None:
+            adapter.log.debug(f"{self.name}: no drive after closing the window ({blocked})")
+            note_missed(row, blocked, opening=opening)
+            row.return_after_pause = blocked == PAUSE and row["dueMissed"] != PAUSE
+        return blocked is None
 
-                                    await shutter_state(
-                                        shutter_settings[s]["name"], adapter, shutter_settings, False
-                                    )
-                    if (
-                        shutter_settings[s]["triggerChange"] == "onlyDown"
-                        or shutter_settings[s]["triggerChange"] == "upDown"
-                    ):
-                        name_device = device_name(shutter_settings[s]["shutterName"])
+    async def _closed(self) -> None:
+        """onlyDown, upDown: return to the position before the window was opened."""
+        row = self.row
+        level = await self._level()
+        if not await self._may_return(level):
+            return
+        if level is None or row["triggerHeight"] is None:
+            return
+        if loose_eq(level, row["triggerHeight"]):
+            await self._already_there()
+        elif row.stored_drive is not None or (
+            row["triggerAction"] is not None and level == parse_float(row["currentHeight"])
+        ):
+            await self._return("Window is still closed -> drive to last height:")
 
-                        auto_down_state = await adapter.get_state(f"shutters.autoDown.{name_device}")
+    async def _closed_afterwards(self) -> None:
+        """driveAfterClose: make up for the drive that was blocked by the open window."""
+        row = self.row
+        level = await self._level()
+        if not await self._may_return(level):
+            return
+        if level is None or row["triggerHeight"] is None:
+            return
+        if loose_eq(level, row["triggerHeight"]):
+            await self._already_there()
+        elif row.stored_drive is not None or not loose_eq(level, row["heightDown"]):
+            await self._return("Window was closed -> change to last requested height:")
 
-                        if shutter_settings[s]["ignoreTriggerAutoState"] is True or (
-                            auto_down_state is not None and auto_down_state.val is True
-                        ):
-                            trigger_state = (
-                                await adapter.get_foreign_state(shutter_settings[s]["triggerID"])
-                                if shutter_settings[s]["triggerID"] != ""
-                                else None
-                            )
+    async def _already_there(self) -> None:
+        row = self.row
+        row["currentHeight"] = row["triggerHeight"]
+        row["currentAction"] = row["triggerAction"]
+        await set_shutter_info(self.adapter, self.rows, row, self.name_device, reason=WINDOW_CLOSED)
+        self.adapter.log.debug(
+            f"shutter trigger released {self.name} already in place: {js_str(row['triggerHeight'])}%, "
+            f"action: {js_str(row['triggerAction'])}"
+        )
 
-                            if trigger_state is not None and trigger_state.val is not None:
-                                current_value = js_str(trigger_state.val)
-                                must_value = js_str(shutter_settings[s]["triggerState"])
-
-                                if current_value == must_value:
-                                    state = await adapter.get_foreign_state(shutter_settings[s]["name"])
-
-                                    if state is not None and state.val is not None:
-                                        adapter.log.debug(
-                                            f"{js_str(shutter_settings[s]['shutterName'])} - shutter current state.val "
-                                            f"is: "
-                                            f"{js_str(round_level(state.val, adapter.config['shutterStateRound']))}%"
-                                        )
-                                    adapter.log.debug(
-                                        f"{js_str(shutter_settings[s]['shutterName'])} - shutter current Height is: "
-                                        f"{js_str(shutter_settings[s]['currentHeight'])}%"
-                                    )
-                                    adapter.log.debug(
-                                        f"{js_str(shutter_settings[s]['shutterName'])} - shutter trigger Height is: "
-                                        f"{js_str(shutter_settings[s]['triggerHeight'])}%"
-                                    )
-                                    adapter.log.debug(
-                                        f"{js_str(shutter_settings[s]['shutterName'])} - shutter trigger Action is: "
-                                        f"{js_str(shutter_settings[s]['triggerAction'])}"
-                                    )
-                                    adapter.log.debug(
-                                        f"{js_str(shutter_settings[s]['shutterName'])} - shutter trigger Change is: "
-                                        f"{js_str(shutter_settings[s]['triggerChange'])}"
-                                    )
-
-                                    if (
-                                        state is not None
-                                        and state.val is not None
-                                        and shutter_settings[s]["triggerHeight"] is not None
-                                        and shutter_settings[s]["triggerAction"] is not None
-                                        and not loose_eq(
-                                            round_level(parse_float(state.val), adapter.config["shutterStateRound"]),
-                                            shutter_settings[s]["triggerHeight"],
-                                        )
-                                        and round_level(parse_float(state.val), adapter.config["shutterStateRound"])
-                                        == parse_float(shutter_settings[s]["currentHeight"])
-                                        and shutter_settings[s]["triggerChange"] != "off"
-                                    ):
-                                        await adapter.delay(
-                                            to_number(shutter_settings[s]["trigDelyDown"]) * 1000
-                                            if truthy(shutter_settings[s]["trigDelyDown"])
-                                            else 10
-                                        )
-
-                                        if shutter_settings[s]["triggerAction"] == "":
-                                            adapter.log.debug(
-                                                "Warning! - not allowed empty values detected - close your window and "
-                                                "initialize your shutters with button up! - triggerAction: "
-                                                f"{js_str(shutter_settings[s]['triggerAction'])} at device: "
-                                                f"{js_str(shutter_settings[s]['shutterName'])}"
-                                            )
-                                        trigger_state_2 = (
-                                            await adapter.get_foreign_state(shutter_settings[s]["triggerID"])
-                                            if shutter_settings[s]["triggerID"] != ""
-                                            else None
-                                        )
-
-                                        if trigger_state_2 is not None and trigger_state_2.val is not None:
-                                            current_value_2 = js_str(trigger_state_2.val)
-                                            must_value_2 = js_str(shutter_settings[s]["triggerState"])
-
-                                            if current_value_2 == must_value_2:
-                                                row = shutter_settings[s]
-                                                row["currentHeight"] = row["triggerHeight"]
-                                                row["currentAction"] = row["triggerAction"]
-
-                                                try:
-                                                    await set_shutter_state(
-                                                        adapter, shutter_settings, shutter_settings[s],
-                                                        parse_float(shutter_settings[s]["triggerHeight"]),
-                                                        name_device,
-                                                        "Window is still closed -> drive to last height:",
-                                                    )
-                                                except Exception as err:  # noqa: BLE001 - .catch() of the original
-                                                    adapter.log.warning(f"#triggerChange 2: {err}")
-
-                                                adapter.log.debug(
-                                                    "save back trigger action: "
-                                                    f"{js_str(shutter_settings[s]['triggerAction'])} for device: "
-                                                    f"{js_str(shutter_settings[s]['shutterName'])}"
-                                                )
-
-                                    elif (
-                                        state is not None
-                                        and state.val is not None
-                                        and shutter_settings[s]["triggerHeight"] is not None
-                                        and loose_eq(
-                                            round_level(parse_float(state.val), adapter.config["shutterStateRound"]),
-                                            shutter_settings[s]["triggerHeight"],
-                                        )
-                                        and shutter_settings[s]["triggerChange"] != "off"
-                                    ):
-                                        if shutter_settings[s]["triggerAction"] == "":
-                                            adapter.log.debug(
-                                                "Warning! - not allowed empty values detected - close your window and "
-                                                "initialize your shutters with button up! - triggerAction: "
-                                                f"{js_str(shutter_settings[s]['triggerAction'])} at device: "
-                                                f"{js_str(shutter_settings[s]['shutterName'])}"
-                                            )
-                                        shutter_settings[s]["currentHeight"] = shutter_settings[s]["triggerHeight"]
-                                        shutter_settings[s]["currentAction"] = shutter_settings[s]["triggerAction"]
-
-                                        await set_shutter_info(
-                                            adapter, shutter_settings, shutter_settings[s], name_device
-                                        )
-
-                                        adapter.log.debug(
-                                            f"#1 shutter trigger released {js_str(shutter_settings[s]['shutterName'])} "
-                                            f"already in place: {js_str(shutter_settings[s]['triggerHeight'])}%"
-                                        )
-                                        adapter.log.debug(
-                                            "save back trigger action: "
-                                            f"{js_str(shutter_settings[s]['triggerAction'])} for device "
-                                            f"{js_str(shutter_settings[s]['shutterName'])}"
-                                        )
-                                    # `!state?.val !== null` of the original is always true
-                                    elif state is not None or shutter_settings[s]["triggerHeight"] is None:
-                                        adapter.log.debug(
-                                            "Nothing sent - triggerHeight undefined!! triggerHeigth: "
-                                            f"{js_str(shutter_settings[s]['triggerHeight'])}%"
-                                        )
-                    if shutter_settings[s]["triggerChange"] == "off" and loose_eq(
-                        shutter_settings[s]["driveAfterClose"], True
-                    ):
-                        name_device = device_name(shutter_settings[s]["shutterName"])
-
-                        auto_down_state = await adapter.get_state(f"shutters.autoDown.{name_device}")
-
-                        if shutter_settings[s]["ignoreTriggerAutoState"] is True or (
-                            auto_down_state is not None and auto_down_state.val is True
-                        ):
-                            trigger_state = (
-                                await adapter.get_foreign_state(shutter_settings[s]["triggerID"])
-                                if shutter_settings[s]["triggerID"] != ""
-                                else None
-                            )
-
-                            if trigger_state is not None and trigger_state.val is not None:
-                                current_value = js_str(trigger_state.val)
-                                must_value = js_str(shutter_settings[s]["triggerState"])
-                                must_value_tilted = (
-                                    js_str(shutter_settings[s]["triggerState"])
-                                    if shutter_settings[s]["triggerStateTilted"] == "none"
-                                    else js_str(shutter_settings[s]["triggerStateTilted"])
-                                )
-
-                                if current_value == must_value or current_value == must_value_tilted:
-                                    state = await adapter.get_foreign_state(shutter_settings[s]["name"])
-                                    if state is not None and state.val is not None:
-                                        adapter.log.debug(
-                                            f"{js_str(shutter_settings[s]['shutterName'])} - shutter current state.val "
-                                            f"is: "
-                                            f"{js_str(round_level(state.val, adapter.config['shutterStateRound']))}%"
-                                        )
-                                    adapter.log.debug(
-                                        f"{js_str(shutter_settings[s]['shutterName'])} - shutter trigger Height is: "
-                                        f"{js_str(shutter_settings[s]['triggerHeight'])}%"
-                                    )
-                                    adapter.log.debug(
-                                        f"{js_str(shutter_settings[s]['shutterName'])} - shutter height down is: "
-                                        f"{js_str(shutter_settings[s]['heightDown'])}%"
-                                    )
-
-                                    if (
-                                        state is not None
-                                        and state.val is not None
-                                        and shutter_settings[s]["triggerHeight"] is not None
-                                        and not loose_eq(
-                                            round_level(parse_float(state.val), adapter.config["shutterStateRound"]),
-                                            shutter_settings[s]["triggerHeight"],
-                                        )
-                                        and not loose_eq(
-                                            round_level(parse_float(state.val), adapter.config["shutterStateRound"]),
-                                            shutter_settings[s]["heightDown"],
-                                        )
-                                    ):
-                                        await adapter.delay(
-                                            to_number(shutter_settings[s]["trigDelyDown"]) * 1000
-                                            if truthy(shutter_settings[s]["trigDelyDown"])
-                                            else 10
-                                        )
-
-                                        if shutter_settings[s]["triggerAction"] == "":
-                                            adapter.log.debug(
-                                                "Warning! - not allowed empty values detected - close your window and "
-                                                "initialize your shutters with button up! - triggerAction: "
-                                                f"{js_str(shutter_settings[s]['triggerAction'])} at device: "
-                                                f"{js_str(shutter_settings[s]['shutterName'])}"
-                                            )
-
-                                        trigger_state_2 = (
-                                            await adapter.get_foreign_state(shutter_settings[s]["triggerID"])
-                                            if shutter_settings[s]["triggerID"] != ""
-                                            else None
-                                        )
-
-                                        if trigger_state_2 is not None and trigger_state_2.val is not None:
-                                            current_value_2 = js_str(trigger_state_2.val)
-                                            must_value_2 = js_str(shutter_settings[s]["triggerState"])
-
-                                            if current_value_2 == must_value_2:
-                                                row = shutter_settings[s]
-                                                row["currentHeight"] = row["triggerHeight"]
-                                                row["currentAction"] = row["triggerAction"]
-
-                                                try:
-                                                    await set_shutter_state(
-                                                        adapter, shutter_settings, shutter_settings[s],
-                                                        parse_float(shutter_settings[s]["triggerHeight"]),
-                                                        name_device,
-                                                        "Window was closed -> change to last requested height:",
-                                                    )
-                                                except Exception as err:  # noqa: BLE001 - .catch() of the original
-                                                    adapter.log.warning(f"#triggerChange 2: {err}")
-
-                                                adapter.log.debug(
-                                                    "save back trigger action: "
-                                                    f"{js_str(shutter_settings[s]['triggerAction'])} for device "
-                                                    f"{js_str(shutter_settings[s]['shutterName'])}"
-                                                )
-                                    elif (
-                                        state is not None
-                                        and state.val is not None
-                                        and shutter_settings[s]["triggerHeight"] is not None
-                                        and loose_eq(
-                                            round_level(parse_float(state.val), adapter.config["shutterStateRound"]),
-                                            shutter_settings[s]["triggerHeight"],
-                                        )
-                                    ):
-                                        if shutter_settings[s]["triggerAction"] == "":
-                                            adapter.log.debug(
-                                                "Warning! - not allowed empty values detected - close your window and "
-                                                "initialize your shutters with button up! - triggerAction: "
-                                                f"{js_str(shutter_settings[s]['triggerAction'])} at device: "
-                                                f"{js_str(shutter_settings[s]['shutterName'])}"
-                                            )
-                                        shutter_settings[s]["currentHeight"] = shutter_settings[s]["triggerHeight"]
-                                        shutter_settings[s]["currentAction"] = shutter_settings[s]["triggerAction"]
-
-                                        await set_shutter_info(
-                                            adapter, shutter_settings, shutter_settings[s], name_device
-                                        )
-
-                                        adapter.log.debug(
-                                            f"#2 shutter trigger released {js_str(shutter_settings[s]['shutterName'])} "
-                                            f"already in place: {js_str(shutter_settings[s]['triggerHeight'])}%"
-                                        )
-                                        adapter.log.debug(
-                                            "save back trigger action: "
-                                            f"{js_str(shutter_settings[s]['triggerAction'])} for device "
-                                            f"{js_str(shutter_settings[s]['shutterName'])}"
-                                        )
-                                    # `!state?.val !== null` of the original is always true
-                                    elif state is not None or shutter_settings[s]["triggerHeight"] is None:
-                                        adapter.log.debug(
-                                            "Nothing sent - triggerHeight undefined!! triggerHeigth: "
-                                            f"{js_str(shutter_settings[s]['triggerHeight'])}%"
-                                        )
-                    await adapter.delay(1000)
-        return shutter_settings
-    return None
+    async def _return(self, text: str) -> None:
+        adapter, row = self.adapter, self.row
+        wait = start_wait()
+        await self._wait("trigDelyDown")
+        # a pause only blocks the drive, _may_return() notes that it was missed
+        if is_void(row, wait, *(KINDS - {PAUSED})) or await check_pending_alarm(adapter, row):
+            adapter.log.debug(f"{self.name}: alarm, pause or a newer drive - no drive because of the window")
+            return
+        if not await self._may_return(await self._level()):
+            return
+        if not (await read_window(adapter, row)).closed:
+            return
+        row["currentHeight"] = row["triggerHeight"]
+        row["currentAction"] = row["triggerAction"]
+        try:
+            await set_shutter_state(
+                adapter, self.rows, row, parse_float(row["triggerHeight"]), self.name_device, text,
+                reason=WINDOW_CLOSED,
+            )
+        except Exception as err:  # noqa: BLE001 - .catch() of the original
+            adapter.log.warning(f"#triggerChange 2: {err}")

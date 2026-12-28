@@ -8,8 +8,16 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from .awning import is_awning
+from .host import LEVEL_TOLERANCE
 from .js import is_nan, js_str, loose_eq, norm, parse_float, round_level, to_number, truthy
+from .permission import VENTILATION as BY_VENTILATION, why_blocked
+from .reasons import VENTILATION
 from .set_shutter import set_shutter_state
+from .shutter_alarm import check_pending_alarm
+from .waits import is_void, start_wait
+
+# a shutter without a new position for this time (milliseconds) does not move
+STANDS_STILL = 20000
 
 
 @dataclass(slots=True)
@@ -159,6 +167,21 @@ async def _wait_for_position(adapter: Any, current_shutter_settings: Any, closed
     return True
 
 
+async def _was_stopped(adapter: Any, row: Any, closed_level: float, started: int) -> bool:
+    """Somebody stopped the shutter on its way or sent it somewhere else.
+
+    It has moved since the start of the wait, but stands still at another position. Without any new position the device
+    may just not report one, and a slow shutter is still moving.
+    """
+    state = await adapter.get_foreign_state(row["name"])
+    if state is None or state.val is None:
+        return False
+    level = parse_float(state.val)
+    if is_nan(level) or abs(level - closed_level) <= LEVEL_TOLERANCE:
+        return False
+    return started < state.lc <= adapter.now_ms() - STANDS_STILL
+
+
 async def drive_window_level(
     adapter: Any,
     shutter_settings: list[Any],
@@ -190,6 +213,8 @@ async def drive_window_level(
             f"after reaching {js_str(closed_level)}%"
         )
 
+        wait = start_wait()
+        started = adapter.now_ms()
         waited = await _wait_for_position(adapter, current_shutter_settings, closed_level)
 
         # the adapter is shutting down - the shutter stays where it is
@@ -197,10 +222,24 @@ async def drive_window_level(
             return
 
         # the window can have been closed while the shutter was moving - then it stays closed
-        current_value = await _get_trigger_value(adapter, current_shutter_settings)
+        window_down = get_window_down_level(
+            current_shutter_settings, await _get_trigger_value(adapter, current_shutter_settings), down_action
+        )
 
-        if get_window_down_level(current_shutter_settings, current_value, down_action) is None:
+        if window_down is None:
             adapter.log.info(f"{name}: window was closed while driving - staying at {js_str(closed_level)}%")
+            return
+
+        # or tilted instead of open
+        level = js_str(window_down.level)
+        if (
+            is_void(current_shutter_settings, wait)
+            or loose_eq(window_down.level, closed_level)
+            or await _was_stopped(adapter, current_shutter_settings, closed_level, started)
+            or await check_pending_alarm(adapter, current_shutter_settings)
+            or await why_blocked(adapter, current_shutter_settings, BY_VENTILATION, opening=True) is not None
+        ):
+            adapter.log.debug(f"{name} - alarm, pause or a newer drive - no drive to the ventilation height")
             return
 
         shutter_state_round = (
@@ -231,8 +270,7 @@ async def drive_window_level(
             current_shutter_settings,
             window_down.level,
             name_device,
-            "Window open #30",
-        )
+            "Window open #30", reason=VENTILATION)
     except Exception as err:  # noqa: BLE001 - as in the original
         adapter.log.error(f"exception catch driveWindowLevel [{err}]")
 

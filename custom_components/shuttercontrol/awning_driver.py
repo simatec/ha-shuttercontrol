@@ -172,6 +172,10 @@ class _Run:
     call: asyncio.Task[bool] | None = field(default=None, repr=False)
     moved: bool = False
     task: asyncio.Task[Any] | None = field(default=None, repr=False)
+    # a command was sent, and what reports the movement once this is the case
+    commanded: bool = False
+    reported: bool = False
+    report: Callable[[], None] | None = field(default=None, repr=False)
 
     @property
     def entity_id(self) -> str:
@@ -209,6 +213,8 @@ class AwningDriver:
         self.hass = hass
         self.host = host
         self._runs: dict[str, _Run] = {}
+        # the sequence of the last drive, it may be finished
+        self._last: dict[str, _Run] = {}
         self._sent: dict[str, _SentTilt] = {}
         # entities that report the requested tilt at once
         self._optimistic: set[str] = set()
@@ -244,6 +250,7 @@ class AwningDriver:
     @callback
     def drive(self, row: ShutterSettings, level: float, action: Any, previous: Any) -> None:
         """Drive an awning. `previous` is its level before this command."""
+        self._last.pop(row["name"], None)
         if self._stopped:
             return
         force = action in FORCED_ACTIONS
@@ -252,12 +259,35 @@ class AwningDriver:
         if old is not None and self.travels_to(row["name"], level):
             # only what comes afterwards may be different, the waiting does not start again
             old.tilt, old.force, old.action = tilt, old.force or force, action
+            self._last[row["name"]] = old
             return
         self._warn_without_position(row)
         travelling = self._cancel(row["name"])
         if old is not None and old.level is not None and old.phase == "middle":
             previous = old.previous
-        self._start(_Run(row, level, tilt, force, travelling, previous=previous, action=action))
+        run = self._last[row["name"]] = _Run(row, level, tilt, force, travelling, previous=previous, action=action)
+        self._start(run)
+
+    @callback
+    def report_drive(self, entity_id: str, report: Callable[[], None]) -> None:
+        """Call `report` as soon as the drive requested last has sent a command, once for each sequence.
+
+        An awning that is where it should be already sends nothing.
+        """
+        if (run := self._last.get(entity_id)) is None or run.reported:
+            return
+        run.report = report
+        if run.commanded:
+            self._commanded(run)
+
+    @staticmethod
+    @callback
+    def _commanded(run: _Run) -> None:
+        """A command of the sequence was sent."""
+        run.commanded = True
+        if run.report is not None and not run.reported:
+            run.reported = True
+            run.report()
 
     @callback
     def tilt(self, row: ShutterSettings, value: float) -> None:
@@ -386,6 +416,7 @@ class AwningDriver:
             if run.call is None:
                 self._skip(run)
                 return False
+            self._commanded(run)
             if await self._until_arrived(run):
                 break
             if run.force and attempts < ALARM_ATTEMPTS and not self._is_moving(entity_id):
@@ -495,6 +526,7 @@ class AwningDriver:
                 seconds = running.time + wait - self.hass.loop.time()
             else:
                 sent = self._send_tilt(axis, middle)
+                self._commanded(run)
             if await self._until([axis.entity_id], check, seconds):
                 return True
             # the time is over: without a measured tilt this is all that can be known
@@ -616,6 +648,7 @@ class AwningDriver:
             if sent.value == run.tilt and (sent.confirmed or not sent.call.done()):
                 return
         self._send_tilt(axis, run.tilt)
+        self._commanded(run)
 
     @callback
     def _send_tilt(self, axis: TiltAxis, value: float) -> _SentTilt:

@@ -24,12 +24,20 @@ STATIC_URL: Final = "/shuttercontrol_static"
 SIGNAL_STATE: Final = f"{DOMAIN}_state"
 # the runtime was loaded, started or stopped
 SIGNAL_RUNTIME: Final = f"{DOMAIN}_runtime"
+# a pause or a sleeping person starts or stops to hold a device
+SIGNAL_HOLDS: Final = f"{DOMAIN}_holds"
+
+# ---- events on the bus of Home Assistant ------------------------------------------------------------
+EVENT_MOVED: Final = f"{DOMAIN}_moved"
 
 # ---- own states -------------------------------------------------------------------------------------
-CONTROL_SWITCHES: Final = ("Holiday", "schoolfree", "Xmas", *area_switches(BASE_TOKENS))
+CONTROL_PAUSE: Final = "pause"
+CONTROL_SWITCHES: Final = ("Holiday", "schoolfree", "Xmas", CONTROL_PAUSE, *area_switches(BASE_TOKENS))
 CONTROL_BUTTONS: Final = ("closeAll", "openAll", "sunProtect", "autoAll", *area_buttons(BASE_TOKENS))
 INFO_TIMES: Final = (*area_times(BASE_TOKENS), "Sunrise", "Sunset", "GoldenHour", "GoldenHourEnd")
 SHUTTER_SWITCHES: Final = ("autoUp", "autoDown", "autoSun")
+# created, deleted and acknowledged by the host, the core only reads it
+SHUTTER_PAUSE: Final = "pause"
 SHUTTER_SENSORS: Final = ("autoState", "autoLevel")
 
 # ---- configuration ----------------------------------------------------------------------------------
@@ -158,6 +166,22 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "areas": [],
     # highest number an own area ever had: a new area must not inherit the entities of a deleted one
     "lastArea": 0,
+    # entity that pauses the automatic of all devices; make up for missed drives at the end of the pause
+    "pauseEntity": "",
+    "pauseCatchUp": False,
+    # latest opening by the light sensor (empty: none)
+    "lightsensorUpMax": "",
+    # earliest closing of the base areas (empty: none)
+    "W_shutterDownLivingMin": "",
+    "WE_shutterDownLivingMin": "",
+    "W_shutterDownSleepMin": "",
+    "WE_shutterDownSleepMin": "",
+    "W_shutterDownChildrenMin": "",
+    "WE_shutterDownChildrenMin": "",
+    # make up for the last drive that was missed while the integration was not running
+    "catchUp": False,
+    # entry in the logbook of the cover for every movement
+    "logbook": False,
 }
 
 # A new own area. The id ("area1") never changes, the name can.
@@ -175,6 +199,9 @@ DEFAULT_AREA: Final[dict[str, Any]] = {
     "driveDelayUp": 10,
     "triggerAuto": "",
     "schoolfree": False,
+    # earliest closing (empty: none)
+    "W_shutterDownMin": "",
+    "WE_shutterDownMin": "",
 }
 MAX_AREAS: Final = 20
 MAX_AREA_NAME: Final = 50
@@ -251,6 +278,24 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
     "awningTravelTime": "120",
     # minutes after an alarm in which the sun protection does not extend the awning (gusts)
     "awningAlarmHold": "15",
+    # difference between the requested and the reported position that still counts as reached
+    "tolerance": "2",
+    # additional conditions of the sun protection
+    "sunConditionEntity": "",
+    "sunElevationMin": "",
+    "sunElevationMax": "",
+    # minutes for which all conditions have to be met
+    "sunProtectStartDely": "0",
+    "neverRaiseOnClose": False,
+    "pauseEntity": "",
+    "sleepEntity": "",
+    # second window contact and its state that means "tilted"
+    "triggerIDTilted": "",
+    "triggerTiltedState": "on",
+    # manual mode: schedules do not move the shutter; end after some minutes (0: never)
+    "manualHoldsUp": False,
+    "manualHoldsDown": False,
+    "manualEnd": "0",
 }
 
 DEVICE_TYPES: Final = ("shutter", "awning")
@@ -263,10 +308,16 @@ SHUTTER_ENTITY_FIELDS: Final = (
     "outsideTempSensor",
     "lightSensor",
     "awningTiltEntity",
+    "sunConditionEntity",
+    "pauseEntity",
+    "sleepEntity",
+    "triggerIDTilted",
 )
 
 # States of the window contact that mean "closed" and "tilted", as Home Assistant states ("none": not configured)
 CONTACT_STATE_FIELDS: Final = ("triggerState", "triggerStateTilted")
+# Fields of the window contact that the copy for the core changes, see settings.runtime_config()
+CONTACT_FIELDS: Final = ("triggerID", *CONTACT_STATE_FIELDS)
 
 # Fields the running core stores in the shutter rows. They never belong into the stored configuration.
 RUNTIME_FIELDS: Final = frozenset(
@@ -283,5 +334,10 @@ RUNTIME_FIELDS: Final = frozenset(
         "lastAutoAction",
         "awningHoldUntil",
         "awningPending",
+        "dueAction",
+        "dueLevel",
+        "dueTime",
+        "dueMissed",
+        "manualSince",
     }
 )
