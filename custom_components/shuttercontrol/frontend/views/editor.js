@@ -73,6 +73,7 @@ export class EditorView {
                 {
                     attr: 'name',
                     label: 'Object-ID shutter',
+                    awning: { label: 'Entity of the awning' },
                     type: 'entity',
                     kind: 'level',
                     check: () => store.checkEntity(this.index),

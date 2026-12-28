@@ -40,7 +40,7 @@ const STEPS = [
         label: 'Shutter',
         title: 'Which shutter do you want to set up?',
         help: 'wizard device help',
-        awning: { label: 'Awning', title: 'Which awning do you want to set up?', icon: 'awning' },
+        awning: { label: 'Awning', title: 'Which awning do you want to set up?', help: 'wizard awning device help', icon: 'awning' },
     },
     {
         id: 'open',
@@ -484,6 +484,7 @@ export class WizardView {
                 return {
                     attr,
                     label: 'Object-ID shutter',
+                    awning: { label: 'Entity of the awning' },
                     type: 'entity',
                     kind: 'level',
                     check: () => (toStr(state.shutter.name) || this.attempted ? store.checkEntity(this.index, state.shutter) : null),
@@ -710,6 +711,7 @@ export class WizardView {
         const index = stepIndex(state.step);
         const step = stepsFor(state.shutter)[index];
         setText(this.heading, this.ctx.t(step.title));
+        setText(this.content.querySelector('.wizard-head .muted'), this.ctx.t(step.help));
         this.content.querySelector('.wizard-symbol').replaceChildren(icon(step.icon));
         this.renderProgress(index);
         this.sync();

@@ -1790,12 +1790,18 @@ tests['awning: overview'] = async open => {
     // slider and stop use the backend, it takes care of the tilt
     await box.locator('.stop').click();
     assert.deepEqual(await lastCall(page, 'shuttercontrol/stop'), { type: 'shuttercontrol/stop', name: 'cover.awning' });
+    await setCover(60);
     await fill(box.locator('.slider'), '30');
+    assert.match(await state.innerText(), /^Retracting … · 30%$/);
     await page.waitForFunction(() => window.calls.some(c => c.type === 'shuttercontrol/drive'));
     assert.deepEqual(await lastCall(page, 'shuttercontrol/drive'), { type: 'shuttercontrol/drive', name: 'cover.awning', level: 30 });
     // it tilts first: the text tells the direction, not the requested position
     assert.match(await state.innerText(), /^Retracting … · 30%$/);
     assert.equal(await box.locator('.stop').isVisible(), true);
+    // the report of the tilt is not the answer
+    await page.evaluate(() => window.mock.setEntity('cover.awning', 'open', { current_tilt_position: 50 }));
+    await settled(page);
+    assert.match(await state.innerText(), /^Retracting … · 30%$/);
     await setCover(0);
     assert.equal((await calls(page, 'call_service')).length, 0);
     // the tilt is in the dialog
