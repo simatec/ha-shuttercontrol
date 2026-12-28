@@ -30,6 +30,7 @@ After the installation there is a new entry **Shutter control** in the sidebar o
 - 📅 Public holidays, school holidays and vacation use the times of the weekend
 - ✋ Manual drives are detected and respected
 - 📊 Overview and complete configuration in the sidebar
+- 🪄 Assistant that leads step by step through the setup of a shutter
 - 🏠 All functions as entities for dashboards and automations
 
 ---
@@ -71,9 +72,9 @@ Home Assistant 2025.9.0 or newer is required.
 
 1. Go to **Settings** → **Devices & services** → **Add integration** and search for **ShutterControl**
 2. Open **Shutter control** in the sidebar (administrators only)
-3. **Areas:** set when the shutters of the areas open and close, rename areas, choose their icons or add your own ones
-4. **Shutters:** add a shutter, select its entity and what opens and closes it
-5. **Save:** the control starts with the new settings
+3. **Areas:** set when the shutters of the areas open and close, rename areas, choose their icons or add your own ones, then select **Save**
+4. **Shutters:** add a shutter, the assistant leads you through the setup and saves it at the end
+5. The control starts with the new settings immediately
 
 ---
 

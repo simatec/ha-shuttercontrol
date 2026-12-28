@@ -103,22 +103,22 @@ export function ask(ctx, { title, text, buttons }) {
 }
 
 /** Question with ok and cancel. Resolves with true or false. */
-export async function confirmDialog(ctx, { title, text, ok, danger }) {
+export async function confirmDialog(ctx, { title, text, ok, cancel = 'Cancel', danger }) {
     return !!(await ask(ctx, {
         title,
         text,
         buttons: [
-            { label: ctx.t('Cancel'), value: false },
+            { label: ctx.t(cancel), value: false },
             { label: ok, value: true, className: danger ? 'filled danger' : 'filled' },
         ],
     }));
 }
 
-/** Shows a short message with the notification of Home Assistant */
+/** Shows a short message with the notification of Home Assistant, it replaces the one before */
 export function toast(ctx, message, isError = false) {
     ctx.root.host.dispatchEvent(
         new CustomEvent('hass-notification', {
-            detail: { message, duration: isError ? 10000 : 4000, dismissable: isError },
+            detail: { id: 'shuttercontrol', message, duration: isError ? 10000 : 4000, dismissable: isError },
             bubbles: true,
             composed: true,
         }),

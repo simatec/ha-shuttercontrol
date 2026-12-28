@@ -152,9 +152,9 @@ export class ConfigStore {
         return config;
     }
 
-    /** Problem of the name of a shutter as translation key or null */
-    checkName(index) {
-        const name = toStr(this.shutters[index]?.shutterName).trim();
+    /** Problem of the name of a shutter as translation key or null. `shutter` can be one that is not added yet. */
+    checkName(index, shutter = this.shutters[index]) {
+        const name = toStr(shutter?.shutterName).trim();
         if (!name) {
             return 'The name must not be empty';
         }
@@ -169,8 +169,7 @@ export class ConfigStore {
     }
 
     /** Problem of the entity of a shutter: `{ key, blocking }` or null */
-    checkEntity(index) {
-        const shutter = this.shutters[index] || {};
+    checkEntity(index, shutter = this.shutters[index] || {}) {
         const id = toStr(shutter.name);
         if (!id) {
             return { key: 'Please select an entity', blocking: isTrue(shutter.enabled) };
@@ -186,6 +185,30 @@ export class ConfigStore {
         return this.saved.events.some(row => ['shutterName', 'triggerID', 'triggerState'].every(key => row[key] === shutter[key]));
     }
 
+    /** Problems of a shutter that prevent saving, see validate(). `shutter` can be one that is not added yet. */
+    checkShutter(index, shutter = this.shutters[index]) {
+        const problems = [];
+        const name = toStr(shutter.shutterName) || `#${index + 1}`;
+        const add = problem => problems.push({ page: 'shutters', index, name, ...problem });
+        const key = this.checkName(index, shutter);
+        if (key) {
+            add({ attr: 'shutterName', label: 'Name', key });
+        }
+        const entity = this.checkEntity(index, shutter);
+        if (entity?.blocking) {
+            add({ attr: 'name', label: 'Object-ID shutter', key: entity.key });
+        }
+        for (const field of SHUTTER_FIELDS) {
+            if (!field.visible || field.visible(shutter)) {
+                const check = checkField(field, shutter[field.attr], shutter, this.draft);
+                if (check?.blocking && !(field.type === 'contactState' && this.isSavedContact(shutter))) {
+                    add({ attr: field.attr, label: field.label, key: check.key, value: check.value });
+                }
+            }
+        }
+        return problems;
+    }
+
     /**
      * All problems that prevent saving.
      *
@@ -193,26 +216,7 @@ export class ConfigStore {
      *   value?: number, name?: string, area?: object }[]}
      */
     validate() {
-        const problems = [];
-        this.shutters.forEach((shutter, index) => {
-            const name = toStr(shutter.shutterName) || `#${index + 1}`;
-            const key = this.checkName(index);
-            if (key) {
-                problems.push({ page: 'shutters', index, attr: 'shutterName', label: 'Name', key, name });
-            }
-            const entity = this.checkEntity(index);
-            if (entity?.blocking) {
-                problems.push({ page: 'shutters', index, attr: 'name', label: 'Object-ID shutter', key: entity.key, name });
-            }
-            for (const field of SHUTTER_FIELDS) {
-                if (!field.visible || field.visible(shutter)) {
-                    const check = checkField(field, shutter[field.attr], shutter, this.draft);
-                    if (check?.blocking && !(field.type === 'contactState' && this.isSavedContact(shutter))) {
-                        problems.push({ page: 'shutters', index, attr: field.attr, label: field.label, key: check.key, value: check.value, name });
-                    }
-                }
-            }
-        });
+        const problems = this.shutters.flatMap((_, index) => this.checkShutter(index));
         for (const [page, fields] of [
             ['areas', getAreas(this.draft).flatMap(areaFields)],
             ['settings', SETTINGS_SECTIONS.flatMap(section => section.fields)],

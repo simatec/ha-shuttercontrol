@@ -9,8 +9,10 @@ import { areaText } from './lib/areas.js';
 import { labelText, SETTINGS_SECTIONS } from './lib/config-defs.js';
 import { ask, confirmDialog, menuButton, toast } from './lib/dialogs.js';
 import { ConfigStore } from './lib/store.js';
+import { focusField } from './lib/fields.js';
 import { loadTranslator, resolveLanguage } from './lib/i18n.js';
 import { createPage } from './lib/page.js';
+import { addShutter } from './lib/shutter-actions.js';
 import { STYLES } from './lib/styles.js';
 import { AreasView } from './views/areas.js';
 import { EditorView } from './views/editor.js';
@@ -18,6 +20,7 @@ import { OverviewView } from './views/overview.js';
 import { SettingsView } from './views/settings.js';
 import { ShuttersView } from './views/shutters.js';
 import { openExportDialog, openImportDialog } from './views/transfer.js';
+import { newWizardState, WizardView } from './views/wizard.js';
 
 const SPONSOR_URL = 'https://github.com/sponsors/simatec';
 const DONATE_URL = 'https://paypal.me/mk1676';
@@ -33,9 +36,17 @@ const PAGE_KEY = 'Shuttercontrol.page';
 
 /** Entry of the browser history while the settings of a shutter are shown, so "back" closes them */
 const EDITOR_STATE = { shuttercontrol: 'editor' };
+/**
+ * The assistant has an entry for every step, so "back" leads to the step before:
+ * `{ shuttercontrol: 'wizard', step, from, depth }`. `from` is the step of the entry before, `depth` the number of entries.
+ */
+const WIZARD = 'wizard';
+const wizardEntry = () => (history.state?.shuttercontrol === WIZARD ? history.state : null);
 
 /** Unsaved changes of a closed panel. Home Assistant removes the element when another page is opened. */
 let stash = null;
+/** Progress of the assistant in a closed panel */
+let wizardStash = null;
 
 class ShuttercontrolPanel extends HTMLElement {
     constructor() {
@@ -50,6 +61,8 @@ class ShuttercontrolPanel extends HTMLElement {
         this.views = {};
         /** The settings of a shutter, shown instead of the pages */
         this.editor = null;
+        /** The assistant for a new shutter, shown instead of the pages */
+        this.wizard = null;
         this.watchers = new Set();
         this.saving = false;
         this.page = 'overview';
@@ -79,6 +92,7 @@ class ShuttercontrolPanel extends HTMLElement {
             goto: page => this.showPage(page),
             editShutter: (index, options) => this.openEditor(index, options),
             closeEditor: () => this.closeEditor(),
+            addShutter: () => this.openWizard(),
         };
         this.onBeforeUnload = this.onBeforeUnload.bind(this);
         this.onDocumentClick = this.onDocumentClick.bind(this);
@@ -158,6 +172,7 @@ class ShuttercontrolPanel extends HTMLElement {
         // while Home Assistant starts, the panel can be replaced before it has read the configuration and the stash
         if (this.store.loaded) {
             stash = this.store.dirty ? this.store.draft : null;
+            wizardStash = this.wizard?.touched ? this.wizard.state : null;
         }
     }
 
@@ -270,15 +285,20 @@ class ShuttercontrolPanel extends HTMLElement {
             const replaced = this.store.setSaved({ ...this.store.defaults, ...result.config }, this.store.dirty);
             if (first && stash) {
                 this.store.replaceDraft(stash);
-                if (this.store.dirty) {
-                    toast(this.ctx, this.ctx.t('Unsaved changes were restored'));
-                }
+            }
+            const wizardState = first ? wizardStash : null;
+            if (first && ((stash && this.store.dirty) || wizardState)) {
+                toast(this.ctx, this.ctx.t('Unsaved changes were restored'));
             }
             stash = null;
+            wizardStash = null;
             if (first || replaced || !this.views.overview) {
                 this.createViews();
             } else {
                 this.views.overview.setConfig(this.store.saved);
+            }
+            if (wizardState) {
+                this.openWizard(wizardState);
             }
             this.updateSaveBar();
         } catch (e) {
@@ -346,7 +366,7 @@ class ShuttercontrolPanel extends HTMLElement {
     /* -------------------------------------------------------------- leaving with unsaved changes */
 
     onBeforeUnload(e) {
-        if (this.store.dirty) {
+        if (this.store.dirty || this.wizard?.touched) {
             e.preventDefault();
             e.returnValue = '';
         }
@@ -488,6 +508,13 @@ class ShuttercontrolPanel extends HTMLElement {
                 this.closeEditor();
             }
         }
+        if (this.wizard) {
+            const attr = this.shadowRoot.activeElement?.closest('[data-attr]')?.dataset.attr;
+            this.showWizard(this.wizard.state);
+            if (attr) {
+                focusField(this.wizard.el, attr);
+            }
+        }
         this.updateSaveBar();
     }
 
@@ -538,6 +565,10 @@ class ShuttercontrolPanel extends HTMLElement {
     }
 
     onPopState(e) {
+        if (this.wizard) {
+            this.onWizardPopState(e.state);
+            return;
+        }
         if (this.editor && e.state?.shuttercontrol !== EDITOR_STATE.shuttercontrol) {
             this.hideEditor();
         }
@@ -560,7 +591,168 @@ class ShuttercontrolPanel extends HTMLElement {
         }
     }
 
+    /* -------------------------------------------------------------- assistant for a new shutter */
+
+    openWizard(state = newWizardState(this.ctx)) {
+        // an entry of a closed assistant can still be there, e.g. after a reload of the browser
+        const entry = wizardEntry();
+        const next = { shuttercontrol: WIZARD, step: state.step, depth: entry?.depth || 1 };
+        if (entry) {
+            history.replaceState(next, '');
+        } else {
+            history.pushState(next, '');
+        }
+        this.showWizard(state);
+    }
+
+    showWizard(state) {
+        this.wizard = new WizardView(this.ctx, state, {
+            go: step => {
+                history.pushState({ shuttercontrol: WIZARD, step, from: this.wizard.state.step, depth: (wizardEntry()?.depth || 0) + 1 }, '');
+                this.showStep(step);
+            },
+            back: step => {
+                if (wizardEntry()?.from === step) {
+                    history.back();
+                } else {
+                    history.replaceState({ shuttercontrol: WIZARD, step, depth: wizardEntry()?.depth || 1 }, '');
+                    this.showStep(step);
+                }
+            },
+            cancel: () => void this.cancelWizard(),
+            manual: () => {
+                const shutter = this.wizard.touched ? this.wizard.state.shutter : undefined;
+                this.hideWizard();
+                // the settings take the place of the assistant
+                if (wizardEntry()) {
+                    history.replaceState(EDITOR_STATE, '');
+                }
+                addShutter(this.ctx, shutter);
+            },
+            finish: shutter => this.finishWizard(shutter),
+            another: async () => {
+                await this.leaveWizard();
+                this.openWizard();
+            },
+            close: async () => {
+                await this.leaveWizard();
+                this.showPage('overview');
+            },
+        });
+        // an open list would still belong to the old one
+        this.ctx.layer.replaceChildren();
+        this.editorSlot.replaceChildren(this.wizard.el);
+        this.editorSlot.hidden = false;
+        this.pageView.el.hidden = true;
+        this.updateFabs();
+        this.wizard.focus();
+    }
+
+    showStep(step) {
+        // e.g. an open list of entities
+        this.ctx.layer.replaceChildren();
+        this.wizard.show(step);
+        this.wizard.focus();
+    }
+
+    onWizardPopState(entry) {
+        const { step } = this.wizard.state;
+        if (this.leaving) {
+            this.leaving();
+        } else if (this.wizard.saving) {
+            history.pushState({ shuttercontrol: WIZARD, step, depth: entry?.shuttercontrol === WIZARD ? entry.depth + 1 : 1 }, '');
+        } else if (step === 'done') {
+            void this.leaveWizard();
+        } else if (entry?.shuttercontrol === WIZARD) {
+            this.showStep(entry.step);
+        } else if (step !== 'start') {
+            // the assistant was restored, so there is no entry of the step before
+            const { previous } = this.wizard;
+            history.pushState({ shuttercontrol: WIZARD, step: previous, depth: 1 }, '');
+            this.showStep(previous);
+        } else if (this.wizard.touched) {
+            history.pushState({ shuttercontrol: WIZARD, step, depth: 1 }, '');
+            void this.cancelWizard();
+        } else {
+            this.hideWizard();
+        }
+    }
+
+    /** Removes the entries of the assistant from the history and closes it */
+    async leaveWizard() {
+        if (this.leaving) {
+            return;
+        }
+        const depth = wizardEntry()?.depth;
+        if (depth) {
+            await new Promise(resolve => {
+                this.leaving = resolve;
+                // in case that the browser does not go back
+                setTimeout(resolve, 1000);
+                history.go(-depth);
+            });
+            this.leaving = null;
+        }
+        this.hideWizard();
+    }
+
+    hideWizard() {
+        if (!this.wizard) {
+            return;
+        }
+        this.wizard = null;
+        this.ctx.layer.replaceChildren();
+        this.editorSlot.replaceChildren();
+        this.editorSlot.hidden = true;
+        this.pageView.el.hidden = false;
+        this.showPage(this.page);
+        if (this.page === 'shutters') {
+            this.views.shutters.el.querySelector('[data-action="add-first"]')?.focus({ focusVisible: false });
+            this.views.shutters.fab?.focus({ focusVisible: false });
+        } else {
+            this.menuButton.focus({ focusVisible: false });
+        }
+    }
+
+    async cancelWizard() {
+        const { t } = this.ctx;
+        const ok =
+            !this.wizard.touched ||
+            (await confirmDialog(this.ctx, {
+                title: t('Cancel setup'),
+                text: t('Do you really want to cancel the setup? Your entries are lost.'),
+                ok: t('Discard'),
+                cancel: 'Continue setup',
+                danger: true,
+            }));
+        if (ok) {
+            await this.leaveWizard();
+        }
+    }
+
+    /** Adds the shutter and saves the configuration. If this is not possible, the shutter stays as unsaved change. */
+    async finishWizard(shutter) {
+        const { t } = this.ctx;
+        this.store.setShutters([...this.store.shutters, shutter]);
+        const problem = this.store.validate()[0];
+        if (!problem && (await this.save())) {
+            // the assistant can have been built again
+            if (this.wizard) {
+                history.replaceState({ ...wizardEntry(), shuttercontrol: WIZARD, step: 'done' }, '');
+                this.showStep('done');
+            }
+            return;
+        }
+        await this.leaveWizard();
+        this.showPage('shutters');
+        if (problem) {
+            // the problem is in another shutter or in the settings
+            this.showProblem(problem, t('"%s" was added but is not saved yet.', shutter.shutterName));
+        }
+    }
+
     updateFabs() {
+        this.fabs.hidden = !!this.wizard;
         const fab = this.editor ? null : this.views[this.page]?.fab;
         this.fabSlot.replaceChildren(...(fab ? [fab] : []));
         this.fabSlot.hidden = !fab;
@@ -603,12 +795,12 @@ class ShuttercontrolPanel extends HTMLElement {
     }
 
     /** Leads the user to the first problem that prevents saving */
-    showProblem(problem) {
+    showProblem(problem, note = '') {
         const { t } = this.ctx;
         const { draft } = this.store;
         const name = problem.name || (problem.area && areaText(t, draft, problem.area, 'name'));
         const text = t(problem.key) + (problem.value === undefined ? '' : ` ${problem.value}`);
-        toast(this.ctx, `${name ? `${name} – ` : ''}${labelText(t, problem.label, draft)}: ${text}`, true);
+        toast(this.ctx, `${note && `${note} `}${name ? `${name} – ` : ''}${labelText(t, problem.label, draft)}: ${text}`, true);
         if (problem.page === 'shutters') {
             this.openEditor(problem.index, { attr: problem.attr });
             return;
