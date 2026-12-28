@@ -25,13 +25,16 @@ After the installation there is a new entry **Shutter control** in the sidebar o
 - ☀️ Sun protection by direction, inside and outside temperature and light sensor, with hysteresis and heat protection
 - 💡 Opening and closing with a brightness sensor, with separate values per shutter
 - 🪟 Window and door contacts: lock-out protection, ventilation position for tilted windows, delayed drive after closing
+- 🪟 Venetian blinds: the slats are tilted for closing, sun protection and ventilation
+- ⏸️ Pause and sleep, manual mode with its own rules, making up for missed moves after a restart
+- 📝 Reason of every movement as event, sensor attribute and optional logbook entry
 - ⛱️ Awnings with tilt: they only travel with the middle tilt and are retracted by every alarm
 - 🚨 Alarms for wind (2x), rain, frost and fire
 - 🎄 Christmas position, intermediate position and "not down in summer" for shutters, late closing for all devices
 - 📅 Public holidays, school holidays and vacation use the times of the weekend
 - ✋ Manual drives are detected and respected
 - 📊 Overview and complete configuration in the sidebar
-- 🪄 Assistant that leads step by step through the setup of a shutter or an awning
+- 🪄 Assistant that leads step by step through the setup of a shutter, a venetian blind or an awning
 - 🏠 All functions as entities for dashboards and automations
 
 ---
@@ -74,7 +77,7 @@ Home Assistant 2025.9.0 or newer is required.
 1. Go to **Settings** → **Devices & services** → **Add integration** and search for **ShutterControl**
 2. Open **Shutter control** in the sidebar (administrators only)
 3. **Areas:** set when the areas open and close, rename areas, choose their icons or add your own ones, then select **Save**
-4. **Devices:** add a shutter or an awning, the assistant leads you through the setup and saves it at the end
+4. **Devices:** add a shutter, a venetian blind or an awning, the assistant leads you through the setup and saves it at the end
 5. The control starts with the new settings immediately
 
 ---

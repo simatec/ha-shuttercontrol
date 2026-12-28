@@ -1,4 +1,19 @@
 ## Changelog
+### 0.8.0 (2026-12-28)
+* (simatec) venetian blinds as device type, their slats are tilted for closing, sun protection and windows
+* (simatec) sun protection with an additional condition, lowest and highest elevation and a waiting time before the start
+* (simatec) earliest closing for areas, latest opening with the light sensor, never move up when closing
+* (simatec) allowed deviation of the reported position, it is not taken as manual operation
+* (simatec) pause by switches and entities, sleep, second window contact for tilted
+* (simatec) manual mode can block the schedule and ends after a set time
+* (simatec) missed drives can be made up for after a pause or a restart
+* (simatec) reason of every movement as event, sensor attribute and logbook entry
+* (simatec) waiting drives no longer override alarms, buttons or manual operation
+* (simatec) windows no longer move shutters away from the position of an alarm
+* (simatec) buttons respect open windows and wind and rain alarms
+* (simatec) a missed morning opening is made up for after closing the window
+* (simatec) after an alarm the shutter moves to the latest decision
+
 ### 0.7.1 (2026-12-28)
 * (simatec) neutral texts for everything that applies to shutters and awnings, the page "Shutters" is now called "Devices"
 * (simatec) own texts for awnings in the settings, in the assistant and in the overview

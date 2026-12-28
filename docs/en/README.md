@@ -21,11 +21,14 @@ Names in **bold** are the names used in the interface.
 - [How the automation decides](#how-the-automation-decides)
 - [Sun protection](#sun-protection)
 - [Windows and doors](#windows-and-doors)
+- [Venetian blinds](#venetian-blinds)
 - [Awnings](#awnings)
 - [Holidays, school holidays and vacation](#holidays-school-holidays-and-vacation)
 - [Alarms](#alarms-1)
 - [Manual mode](#manual-mode)
+- [Pause, sleep and restart](#pause-sleep-and-restart)
 - [Entities](#entities)
+- [Reason of a movement, event and logbook](#reason-of-a-movement-event-and-logbook)
 - [Examples for automations and dashboards](#examples-for-automations-and-dashboards)
 - [Export, import and backup](#export-import-and-backup)
 - [Troubleshooting and FAQ](#troubleshooting-and-faq)
@@ -34,7 +37,7 @@ Names in **bold** are the names used in the interface.
 ## Requirements
 
 - Home Assistant 2025.9.0 or newer. The installation through the Marketplace needs Home Assistant 2026.11 or newer
-- Shutters or awnings that are available in Home Assistant as an entity of the type `cover`, `number` or `input_number`
+- Shutters, venetian blinds or awnings that are available in Home Assistant as an entity of the type `cover`, `number` or `input_number`
 - Administrator rights. Other users do not see the page in the sidebar
 
 Everything else is optional: window contacts, temperature sensors, brightness sensors, a calendar with public holidays, and sensors for wind, rain, frost or fire. They can come from any integration, as long as they are entities in Home Assistant.
@@ -65,6 +68,18 @@ Use this way with Home Assistant older than 2026.11.
 - **Manual:** delete the content of the folder `custom_components/shuttercontrol`, unpack the new zip file into it and restart Home Assistant
 
 The configuration is kept in both cases. Reload the page in the browser if it still looks like before.
+
+### After the update to 0.8.0
+
+All new functions are turned off. Some errors are fixed, so an existing set-up behaves differently in these places:
+
+- Drives that still wait (pause between devices, delay at the window, ventilation position) no longer override an alarm, a button or a manual drive
+- If a window opens or closes during a wind, rain or fire alarm, the device stays at the position of the alarm
+- The buttons for closing and for sun protection no longer close while a window is open and the **lock-out protection** does not allow it. No button moves a device during a wind or rain alarm that is turned on for it. Both are made up for, see [What has priority](#what-has-priority)
+- A morning opening that an open window prevented is made up for when the window is closed, if **Drive to the position after the window has been closed** is on in the device (the default)
+- After an alarm the device moves to what was decided last, before or during the alarm
+- An **Allowed deviation of the position** of 2 % applies to the reported position. It does not count as manual operation
+- There are new **Pause** switches, for ShutterControl and for every device. They are off
 
 ### Uninstall
 
@@ -123,9 +138,11 @@ The card at the top is a summary:
 | Line of the day | The course of today with sunrise, sunset and the current time. Yellow is the daylight, the circle is the current time. An arrow up is a move for opening, an arrow down one for closing. Point at a part of the line with the mouse to see its description. Select the line to see the whole course of the day as a list and the other values of the sun: golden hour, elevation and azimuth |
 | **Open**, **Close**, **Sun protection**, **Automatic mode** | Actions for all devices |
 | **Holiday**, **School holidays**, **Christmas time** | Switches for the day types, see [Holidays and vacation](#holidays-school-holidays-and-vacation) and [Christmas](#christmas-1) |
+| **Pause** | Stops the automatic of all devices, see [Pause](#pause) |
 | Red labels | Alarms that are active now |
+| Note on the pause | For example "Automatic paused", or which devices are paused |
 
-The line and **Next** only show moves with a fixed time: areas, sunrise, sunset and golden hour. Moves by light sensor or elevation of the sun, sun protection, late closing and the second step of the intermediate position are not shown. An open window, an alarm or the setting **Open only if the last move was this long ago** can still prevent a shown move.
+The line and **Next** only show moves with a fixed time: areas, sunrise, sunset and golden hour. Moves by light sensor are only shown if [**Open at the latest**](#light-sensor) is set. Moves by elevation of the sun, sun protection, late closing and the second step of the intermediate position are not shown. An open window, an alarm or the setting **Open only if the last move was this long ago** can still prevent a shown move.
 
 Below, there is one card for each area that at least one device uses for opening or closing:
 
@@ -136,9 +153,9 @@ Below, there is one card for each area that at least one device uses for opening
 
 ![Dialog of the living area with the times of today and the switch for the automatic](../img/en/area-dialog.png)
 
-Every device has its own row with a small picture of the window, its state and a slider. Devices without positions have two buttons instead. While a device moves, a button to stop appears, if the device supports it. Moving and stopping here count as [manual drives](#manual-mode). A small clock with a line through it next to the name means that an automatic of this device is switched off.
+Every device has its own row with a small picture of the window, its state and a slider. Devices without positions have two buttons instead. While a device moves, a button to stop appears, if the device supports it. Moving and stopping here count as [manual drives](#manual-mode). A small clock with a line through it next to the name means that an automatic of this device is switched off. Other marks show **Paused** and that somebody is sleeping.
 
-Select the name of a device to see its details. There you can switch its automatic opening, closing and sun protection on and off:
+Select the name of a device to see its details. There you can switch its automatic opening, closing, sun protection and **Pause** on and off. For venetian blinds and awnings with a tilt there is also a slider for it:
 
 ![Dialog of a shutter with the switches for automatic opening, closing and sun protection](../img/en/shutter-dialog.png)
 
@@ -146,7 +163,7 @@ Select the name of a device to see its details. There you can switch its automat
 
 ![List of the devices with the type of control for opening and closing](../img/en/shutters.png)
 
-- **Add device** sets up a new shutter or awning, with the [assistant](#assistant-for-new-devices) or manually
+- **Add device** sets up a new shutter, venetian blind or awning, with the [assistant](#assistant-for-new-devices) or manually
 - Select the name of a device to open its settings
 - The switch in the column **Active** excludes a device from the control completely
 - The three-dots menu of a row copies, moves or deletes the device. A copy takes over all settings, only the entity and the name have to be changed
@@ -163,7 +180,7 @@ After **Add device** you choose how you want to set up the device:
 
 | Step | What you define |
 |---|---|
-| **Device** | The entity to be controlled and the name of the device. Devices that are not set up yet are suggested directly. For an [awning](#awnings) the device type changes by itself, otherwise you choose it here |
+| **Device** | The entity to be controlled and the name of the device. Devices that are not set up yet are suggested directly. For an [awning](#awnings) the device type changes by itself, otherwise you choose it here, for example **Venetian blind** |
 | **Open** and **Close** | An area, the position of the sun, a light sensor, only manually or not at all, and the position |
 | **Window contact** | Whether there is a contact. **Window** and **Door** set a suitable behavior, which you can change |
 | **Sun protection** | When the device protects from the sun. You choose the direction of the window or the awning on a compass. Only the sensors that are needed are shown |
@@ -181,6 +198,7 @@ Good to know:
 - On the compass the marked range ends in the north: the sun protection calculates with values from 0° to 360° and not beyond
 - The positions adapt: if you change **Position when open** or **Position when closed**, all other positions follow as long as you have not changed them yourself. So they are also right for devices that work the other way round
 - For an awning the questions adapt: "Open" and "Close" retract it, the sun protection extends it. The tilt is under **More settings**. If the device works the other way round, only change the retracted position, the others follow
+- For a [venetian blind](#venetian-blinds) whose slats can be tilted, the assistant suggests the closed position with half open slats as sun protection
 - If you select a light sensor with the unit lux, the assistant suggests 20000 lux as setpoint for the sun protection
 
 ## Settings of a device
@@ -197,7 +215,7 @@ The settings of a device have three tabs: **General**, **Sun protection** and **
 |---|---|---|
 | **Shutter entity** | – | The `cover`, `number` or `input_number` that moves the shutter |
 | **Name** | name of the entity | Must be unique. The names of the entities are based on it |
-| **Device type** | Shutter | **Shutter** or **Awning**, see [Awnings](#awnings). Changing the type also changes the positions |
+| **Device type** | Shutter | **Shutter**, **Venetian blind** (see [Venetian blinds](#venetian-blinds)) or **Awning** (see [Awnings](#awnings)). Between shutter and venetian blind all settings are kept, the awning changes the positions |
 | **Active** | on | Off: the device is not controlled at all, not even by alarms |
 
 **Automatic**
@@ -214,13 +232,17 @@ The settings of a device have three tabs: **General**, **Sun protection** and **
 
 If your device works the other way round (0 = open, 100 = closed), swap the two positions: open 0, closed 100. All other positions are then values of the device as well.
 
+For a [venetian blind](#venetian-blinds) the card **Slats** follows here.
+
 **Window contact** – see also [Windows and doors](#windows-and-doors)
 
 | Setting | Default | Meaning |
 |---|---|---|
 | **Entity of the window / door contact** | – | Contact or handle sensor of the window or door. Empty: windows are ignored |
 | **State when the window is closed** | closed, if clear | Required. Only visible with a contact. See [Set up a contact](#set-up-a-contact) |
-| **State when the window is tilted** | Not used | Only visible if the contact can have more than two states |
+| **State when the window is tilted** | Not used | Only visible if the contact can have more than two states and no second contact is selected |
+| **Second contact for "tilted"** | – | Only needed if a separate contact reports the tilted window, see [Second contact](#second-contact-for-tilted) |
+| **State when the window is tilted** (for the second contact) | on, if it fits | Required, only visible with the second contact: the state that means "tilted" |
 | **Shutters move when the window / door status changes**, for awnings **Awning moves when the window / door status changes** | Off | Whether the shutter moves when the window is opened or closed |
 | **Use automatic control even when the window / door is open (lock-out protection)** | Off | What the automatic may do while the window is open: nothing (**Off**), only open, only close, or both |
 | **Position when opening the window or door** | 100 % | Position for the open window |
@@ -251,6 +273,17 @@ The setpoints are compared with the plain number of the sensor. The field shows 
 | **Inside temperature hysteresis** | 5 % | The end value is this much lower than the setpoint |
 | **Entity of the inside temperature sensor** | – | Required for all types with inside temperature |
 
+The tab **Sun protection** also contains the two elevations of the sun and the card **More conditions**:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Lowest elevation of the sun** | empty (**End the sun protection with the height of the sun**) | Own value of this device. If the sun is lower, the sun protection does not start. In the evening it ends then |
+| **Highest elevation of the sun** | empty (no limit) | If the sun is higher, no sun protection is needed, for example because a balcony gives shade. Must be higher than the lowest one |
+| **Entity for an additional condition** | – | The sun protection only starts while it is on, for example "somebody is at home" or "midsummer" |
+| **Waiting time before the start** | 0 min | All conditions must be met without interruption for this long |
+
+How they work is described under [Additional conditions](#additional-conditions).
+
 ### Tab More settings
 
 ![Settings of the living room shutter, tab More settings](../img/en/shutter-more.png)
@@ -262,6 +295,9 @@ The setpoints are compared with the plain number of the sensor. The field shows 
 | **Close shutters late** | on | The shutter takes part in the [late closing](#late-closing), if this is turned on on the page Settings |
 | **Do not close shutters in summer** | off | No automatic closing during the summer period |
 | **Drive to the position after the window has been closed** | on | A drive that was not possible because of an open window is made up for when the window is closed, see [Windows and doors](#windows-and-doors) |
+| **Never move up when closing automatically** | off | If the device is already lower than the position for closing, it stays there. Not for awnings |
+
+With **Never move up** the mode still changes: everything that comes later (for example the end of the frost or of an alarm) works as if the device had been closed. The frost position, the ventilation position and alarms may still move it up. The slats of a venetian blind are tilted anyway. It also works for devices that work the other way round.
 
 **Christmas** – see [Christmas](#christmas-1)
 
@@ -289,6 +325,25 @@ The setpoints are compared with the plain number of the sensor. The field shows 
 | **Delay when the window is opened** | 0 s | Waiting time before the shutter reacts to the opened window |
 | **Delay when the window is closed** | 0 s | Waiting time before the shutter reacts to the closed window |
 
+| **Allowed deviation of the position** | 2 %, venetian blinds 3 % | If the device stops slightly off the requested position after a drive of ShutterControl, this counts as arrived and not as manual operation. 0: off. Not for awnings |
+
+The deviation only applies to the end of a drive that ShutterControl started, never to manual operation. A requested end position (0 or 100 %) that is reported as, for example, 2 % counts as reached. Movements within the deviation are therefore not recognised as manual. It works together with **Rounding up or down the current positions**.
+
+**Manual mode** – see [Manual mode](#manual-mode)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **No automatic opening in manual mode** | off | The automatic does not open a device that was operated by hand. For awnings "open" means retract; alarms retract them anyway |
+| **No automatic closing in manual mode** | off | The automatic does not close it. The late closing and alarms still apply |
+| **End manual mode after** | 0 min | This long after the last movement by hand the manual mode ends. 0: off |
+
+**Pause and sleep** – see [Pause, sleep and restart](#pause-sleep-and-restart). For awnings the card is called **Pause** and there is no field for sleep.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Entity for the pause** | – | While it is on, the automatic does not move this device. Alarms and manual operation still work |
+| **Entity for "somebody is sleeping"** | – | While it is on, the automatic does not open |
+
 **Alarms** – all off by default. Turn on the alarms this shutter reacts to, see [Alarms](#alarms-1).
 
 | Setting | Meaning |
@@ -312,6 +367,7 @@ An area is a group of devices with common times. The living area, the sleeping a
 | **Type of automatic control** | Sunrise and sunset | **Fixed times**, **Sunrise and sunset** or **Golden hour** |
 | **Open at the earliest** | see below | Not with **Fixed times**. If the sun rises earlier, the area waits until this time |
 | **Open at the latest** | see below | The area opens at this time at the latest. With **Fixed times** the field is called **Open** and is the opening time |
+| **Close at the earliest** | empty | Not with **Fixed times**. If the sun sets earlier, the area still closes only at this time. Empty: no limit |
 | **Close at the latest** | see below | The area closes at this time at the latest. With **Fixed times** the field is called **Close** and is the closing time |
 | **Pause between the individual devices** | 10 s | Time between two devices. 0: practically all at the same time |
 | **Use school holidays** | children's area on, others off | The times of the weekend also apply during school holidays |
@@ -331,6 +387,8 @@ There is one column of times for the **Working week** and one for the **Weekend*
 | 05:10 | 05:40 | 06:30 |
 | 06:20 | 06:50 | 06:50 |
 | 08:00 | 08:30 | 07:30 |
+
+**Close at the earliest** must not be later than **Close at the latest**. If the earliest time comes later nevertheless, **Close at the latest** wins. The overview and the sensors of the down time show the time that really applies.
 
 ### Own areas
 
@@ -375,6 +433,7 @@ For shutters with the type of control **Light sensor**. The light sensor for the
 | **Brightness value for closing with light sensor** | 400 lux | Closes at this value or below it. In the unit of the sensor |
 | **Brightness value for opening with light sensor** | 500 lux | Opens above this value. In the unit of the sensor |
 | **Open at the earliest** | 05:00 | No opening before this time |
+| **Open at the latest** | empty | If it has not become bright enough by then, devices that are still in the night position open anyway. All usual checks (window, pause, sleep, alarms) apply. Must be later than **Open at the earliest**. Empty: they wait for the light |
 | **Close at the earliest** | 16:00 | No closing before this time. No opening after it |
 | **Entity of the light sensor** | – | Any entity with a number as its state. If you do not select one, shutters with this type do not move |
 
@@ -442,6 +501,16 @@ The entity turns the alarm on and off. It must report on or off, see [Which enti
 | **Entity to activate / deactivate fire alarm** | – | Entity with on / off |
 | **Alarm fire position** | 100 % | Position during the alarm |
 
+### Pause and restart
+
+See [Pause, sleep and restart](#pause-sleep-and-restart).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Entity for the pause** | – | While it is on, the automatic does not move any device. Alarms and manual operation still work |
+| **Make up for missed moves after the pause** | off | Off: after the pause the devices stay where they are until the next move is due. Only the sun protection continues at once |
+| **Make up for missed moves after a restart** | off | See [After a restart](#after-a-restart) |
+
 ### More settings
 
 | Setting | Default | Meaning |
@@ -450,6 +519,7 @@ The entity turns the alarm on and off. It must report on or off, see [Which enti
 | **Waiting time before the check** | 60 s | Must be longer than the slowest device needs for a complete drive. Only visible while the check is on. [Ventilation](#ventilation) always uses this time |
 | **Blocking the Manu mode for known positions** | off | If you move a shutter exactly to its open, closed or sun protection position, it stays in automatic mode |
 | **Rounding up or down the current positions** | Off | Rounds the reported position to 5 or 10. Helps if a shutter stops at 29 instead of 30, for example |
+| **Write moves to the logbook** | off | See [Reason of a movement](#reason-of-a-movement-event-and-logbook) |
 
 ### Location
 
@@ -487,23 +557,32 @@ Please note:
 
 From the highest to the lowest priority:
 
-1. **Buttons and manual drives.** Buttons ignore the window, the automatic switches, summer, Christmas and the alarms for wind and rain. When closing, they respect frost. During a fire alarm only opening works
-2. **Fire alarm.** Blocks all automatic drives and all other alarms
-3. **Other alarms.** Automatic drives during an alarm are remembered and made up for afterwards
-4. **Open window.** Blocks automatic drives, depending on **Use automatic control even when the window / door is open (lock-out protection)**
-5. **Late closing.** Closes completely, regardless of the type of control, of the switch for automatic closing, of summer and of Christmas
-6. **Summer.** Prevents the scheduled closing, if turned on in the shutter
-7. **Christmas position**, then **intermediate position**. They replace the closed position when closing
-8. **Scheduled opening and closing.** Whichever comes last applies. Scheduled drives also run in manual mode
-9. **Sun protection.** Only starts from the open position and not in manual mode
+1. **Fire alarm.** Moves to its position, usually open. While it is active, no button closes
+2. **Wind and rain alarm.** No button and no automatic moves an affected device. Frost only changes the closing position. For awnings every alarm counts
+3. **Open window or door.** While the **lock-out protection** does not allow closing, neither the automatic nor the collective buttons (all or an area) close
+4. **Manual operation.** The slider or command for a single device, the remote control, the dashboard and the buttons. A single slider is never blocked for shutters
+5. **Pause.** The automatic moves nothing
+6. **Manual mode** with the settings **no automatic opening** or **closing**. The late closing still applies
+7. **Sleep.** Only prevents opening
+8. **Window.** Drives caused by opening and closing the window, and the ventilation position
+9. **Schedule.** Areas, sunrise and sunset, golden hour, elevation, light sensor, intermediate position and late closing. Whichever comes last applies. **Summer**, **Christmas position** and **intermediate position** change whether and where closing goes. The late closing ignores the switch for automatic closing, summer and Christmas
+10. **Sun protection.** Only starts from the open position and not in manual mode
 
-> **Warning:** the buttons also move the shutter while a door is open or an alarm is active. Before you close with a button, make sure that nobody is outside on the terrace.
+A drive that is already decided but still waiting (pause between devices, delay at the window, ventilation position, waiting time of the sun protection) is checked again right before the command. A newer drive, manual operation, an alarm or a pause discards it.
+
+About the buttons:
+
+- They ignore the automatic switches, summer, Christmas, pause, sleep and manual mode. When closing, they respect frost
+- The buttons for opening ignore the window. The buttons for closing and for sun protection do not close while a window is open. If **Drive to the position after the window has been closed** is on, the closing is made up for, otherwise it is skipped (with an entry in the log)
+- During a wind or rain alarm that is turned on for the device they do not move it. The requested position is approached after the alarm. During a fire alarm opening still works
+
+> **Warning:** the slider of a single device, the remote control and your own commands move the shutter even while a door is open or an alarm is active. Before you close, make sure that nobody is outside on the terrace.
 
 ### Times during the day
 
 - The times of the day are calculated at the start, every night at 02:30, and when a holiday or vacation changes
 - At 02:30 all devices are also set back: manual mode ends
-- If Home Assistant is not running at the time of a drive, this drive is not made up for
+- If Home Assistant is not running at the time of a drive, this drive is only made up for if [**Make up for missed moves after a restart**](#after-a-restart) is on
 
 ### Intermediate position
 
@@ -565,7 +644,8 @@ All conditions of a type have to be met at the same time.
 - the sun is between 120° and 240° (180 − 60 and 180 + 60)
 - it is warmer than 23 °C outside
 - it is brighter than 20000 lux
-- the sun is higher than 10° (**End the sun protection with the height of the sun (elevation)**)
+- the sun is higher than 10° (**End the sun protection with the height of the sun (elevation)** or the **Lowest elevation of the sun** of the device), and if set not higher than the **Highest elevation of the sun**
+- the additional condition is on, if one is selected
 - the shutter is completely open and not in manual mode
 - the window is closed, or automatic closing is allowed with an open window
 - the switch **Automatic sun protection** of the shutter is on
@@ -575,9 +655,30 @@ All conditions of a type have to be met at the same time.
 - the sun has passed 240°
 - the outside temperature is below 21.85 °C (23 °C minus 5 %)
 - it has been darker than 14000 lux for 20 minutes (20000 lux minus 30 %). If it gets brighter than 20000 lux in between, the time starts again
-- the sun is lower than 10°
+- the sun is lower than 10° (or lower than the **Lowest elevation of the sun**)
+- the sun is higher than the **Highest elevation of the sun**
+- the additional condition has turned off
 
 The conditions are checked every 5 minutes and when a sensor changes. A small cloud therefore does not move the shutter.
+
+### Additional conditions
+
+**Entity for an additional condition**
+
+- It must be on for the **start**. If it turns off while the device is in sun protection, the protection ends as with the other conditions (so not with **Keep shutter in sun protection**)
+- Changes are evaluated at once
+- If it is not available, its last value applies. If it was never known, the condition is ignored
+
+**Lowest and highest elevation of the sun**
+
+- **Lowest:** replaces **End the sun protection with the height of the sun** for this device. Reaching it in the morning never ends anything, in the evening the sun protection ends when the sun drops below it
+- **Highest:** when the sun rises above it, the sun protection ends (not with **Keep shutter in sun protection**). When it falls below it again in the afternoon, it can start again
+
+**Waiting time before the start**
+
+- All conditions must be met without interruption for this long. If one is lost, the time starts again
+- It is also cancelled by the window (if it counts), closing, the reset at night, manual mode and saving the settings
+- The heat protection uses the same waiting time
 
 ### Good to know
 
@@ -620,6 +721,20 @@ If **Heat protection (completely close the roller shutter in the heat)** is on a
 
 **After an update from version 0.3 or older:** existing settings keep working. There is one exception: if you had selected 0, 1 or 2 for a `binary_sensor`, select the state again. These values never matched, so the window was always treated as open.
 
+### Second contact for "tilted"
+
+If a separate sensor reports the tilted window, select it under **Second contact for "tilted"** together with the state that means "tilted" (usually on for a `binary_sensor`). It must not be the same as the first contact.
+
+| First contact | Second contact | ShutterControl sees |
+|---|---|---|
+| not closed | any | open |
+| closed | in the state "tilted" | tilted |
+| closed | other state | closed |
+
+- You can also use only the second contact. Then there is "tilted" and "closed"
+- If both change within one second, this counts as one change
+- If a contact is not available, its last value applies
+
 ### Protection against being locked out
 
 **Use automatic control even when the window / door is open (lock-out protection)** defines what the automatic may do while the window is open:
@@ -635,18 +750,16 @@ If **Heat protection (completely close the roller shutter in the heat)** is on a
 
 - A **tilted** window counts as closed here. The automatic drives normally
 - Wind, rain and fire alarms move the shutter even if the window is open
-- Buttons and manual drives are not blocked
+- The collective buttons for closing and for sun protection are blocked like the automatic. The slider or command for a single device and the remote control are not
 
 ### Make up for a drive after closing
 
-With **Drive to the position after the window has been closed** the shutter makes up for the last blocked drive as soon as the window is closed. This depends on **Shutters move when the window / door status changes**:
+With **Drive to the position after the window has been closed** (default) the device makes up for the last blocked drive as soon as the window is closed: a missed closing in the evening as well as a missed opening in the morning. This applies to every setting of **Shutters move when the window / door status changes**. For **Off** a tilted window counts as closed here.
 
-| Drive by the window | Missed closing | Missed opening of a closed shutter |
-|---|---|---|
-| **Off** | is made up for | is **not** made up for |
-| **Only up** | is **not** made up for | shutter is already open because of the window |
-| **Only down** | is made up for | is made up for |
-| **Open and close** | is made up for | is made up for, if the shutter is not already open because of the window |
+- The switches **Automatic opening** and **Automatic closing** are respected
+- While the pause is on, somebody is sleeping (opening only) or an alarm is active, the drive waits, see [Pause, sleep and restart](#pause-sleep-and-restart) and [Alarms](#alarms-1)
+- A newer drive, a button or manual operation replaces the remembered drive. If the day has begun and the shutter is open, a closing of the evening before is dropped
+- If the option is off, nothing is made up for. If the window has moved the shutter, it still goes back with **Only down** and **Open and close**
 
 ### Move the shutter with the window
 
@@ -683,6 +796,39 @@ The shutter should not close while the door is open. If it is closed and somebod
 | **Position when opening the window or door** | 100 % |
 | **Drive to the position after the window has been closed** | on |
 | **Delay when the window is closed** | 30 s |
+
+## Venetian blinds
+
+A venetian blind (device type **Venetian blind**) behaves like a shutter in every respect: positions, window, lock-out protection, alarms, pause, sleep, manual mode, making up for drives and allowed deviation. In addition ShutterControl tilts its slats. Existing devices stay shutters until you change the type, even if their entity has slats.
+
+### Requirement
+
+The slats must be able to move to a position: the tilt of the blind entity itself, or an entity of its own (`cover`, `number` or `input_number`). If an entity can only open or close the slats completely, the blind counts as having no slats. It then drives like a shutter. There is one warning in the log, and the page shows a hint.
+
+### Settings of the slats
+
+Card **Slats** in the tab General. The values are 0 to 100 %, for `number` and `input_number` the range of the entity. Empty: the slats stay as they are.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Slats entity** | empty | Only if the slats have an entity of their own. Empty: slats of the blind entity |
+| **Slats after opening** | empty | Also applies if an alarm opens the blind |
+| **Slats after closing** | 0 % | Schedule, late closing, intermediate position, Christmas, frost, button for closing |
+| **Slats in sun protection** | 50 % | During the sun protection |
+| **Slats with an open or tilted window** | empty | Ventilation position and drives by the window |
+| **Longest wait for the end of the travel** | 60 s | Must be longer than a complete travel, so more for slow blinds |
+
+### How a venetian blind drives
+
+1. It moves to the position first, because a travel changes the slats of most motors
+2. The slats are tilted when the blind stands still. If the device does not report this, after the **Longest wait** at the latest. If that is shorter than the travel, the command comes too early
+3. A new command replaces the sequence. A stop or manual operation during the travel discards the tilting
+
+The same position with other slats is common: closed in the evening with closed slats, and sun protection with half open slats. Start and end of the sun protection, closing in the evening and the end of an alarm then only tilt the slats.
+
+- Tilting often changes the reported position by a few percent. This does not count as manual operation. The **Allowed deviation** of new venetian blinds is 3 %
+- You can tilt the slats in the dialog of the blind in the overview. This does not start the manual mode and lasts until the next automatic drive
+- If Home Assistant restarts during a sequence, ShutterControl still tilts the slats if the blind is at the position and the stored data is at most 15 minutes old
 
 ## Awnings
 
@@ -806,10 +952,11 @@ If your weather station only reports a wind speed, create a helper of the type *
 
 - An alarm reacts when the entity **changes**
 - If wind and rain are active together, the alarm that started last applies. If one of them ends, the shutter moves to the position of the one that is still active
-- Automatic drives during an alarm are not lost. The shutter makes up for them at the end. Exceptions: after a fire alarm nothing is made up for, and opening with the light sensor follows with the next brightness value
+- Automatic drives and buttons during an alarm are not lost. At the end the shutter moves to what was decided last. Exceptions: after a fire alarm only a button that you pressed during the alarm is made up for, and opening with the light sensor follows with the next brightness value
+- If a window opens or closes during a wind, rain or fire alarm, the shutter stays at the position of the alarm. The window is taken into account when it ends
 - If the window is still open when a wind or rain alarm ends, the shutter moves to **Position when opening the window or door** and makes up for the rest when the window is closed. If **Drive to the position after the window has been closed** is off, it stays at the position of the alarm until the next drive
 - An alarm only moves shutters for which it is turned on
-- During a fire alarm no button closes a shutter or moves it to the sun protection. This applies to all shutters, even if the fire alarm is not turned on for them. You can still use the slider of a single shutter
+- During a fire alarm no button closes a shutter or moves it to the sun protection. This applies to all shutters, even if the fire alarm is not turned on for them. Shutters with the fire alarm turned on make up for the button after the alarm. You can still use the slider of a single shutter
 
 > **Warning:** ShutterControl is not a safety system. Do not rely on it alone for fire protection or for the protection of awnings against wind.
 
@@ -820,7 +967,7 @@ If a shutter is moved by the wall switch, the remote control, the app or the sli
 | In manual mode | |
 |---|---|
 | Sun protection | paused, it neither starts nor ends |
-| Scheduled opening and closing | continue |
+| Scheduled opening and closing | continue, except with **No automatic opening** or **closing in manual mode** |
 | Late closing, window, alarms | continue |
 
 Manual mode ends
@@ -828,13 +975,59 @@ Manual mode ends
 - with the next automatic drive
 - with every button of ShutterControl for this shutter
 - at 02:30 at night
+- after the time of **End manual mode after**, if set
+
+### Stopping the automatic in manual mode
+
+With **No automatic opening** or **closing** the drives of the schedule (also light sensor, elevation, golden hour, intermediate position) do not take place while the device is in manual mode. The late closing, drives by the window and alarms still apply.
+
+### Ending the manual mode
+
+If **End manual mode after** is greater than 0, it ends this long after the last movement by hand. The device then moves to the position that applies now, including the sun protection. If that is not known, it stays, but the automatic works again. The time keeps running over a restart. The reset at 02:30 stays. A device that drives automatically in one direction only (the other one **Off** or **Manual only**) only moves if the schedule wanted something in the meantime.
 
 Please note:
 
 - If you open a shutter completely by hand in the morning, before the automatic does, it does not go into manual mode. The sun protection remains possible
+- A deviation within the **Allowed deviation of the position** after an own drive does not count as manual
 - With **Blocking the Manu mode for known positions** a drive to exactly the open, closed or sun protection position does not count as manual
 - The button **Automatic mode** for all devices ends manual mode. **Attention:** a shutter that is neither open nor closed nor in the sun protection position is opened by it
 - If you want to stop a shutter from being moved by the schedule, turn off its switches **Automatic opening** and **Automatic closing**
+
+## Pause, sleep and restart
+
+### Pause
+
+A pause stops the automatic without turning anything off. It applies as soon as one of these is on:
+
+| Way | Applies to |
+|---|---|
+| Switch **Pause** of the device ShutterControl (also on the Overview) | all devices |
+| **Entity for the pause** on the page Settings | all devices |
+| Switch **Pause** of the device (also in its dialog) | this device |
+| **Entity for the pause** in the settings of the device | this device |
+
+- During the pause neither the schedule nor the late closing, light sensor, elevation, sun protection, window, ventilation position or making up moves the device. Waiting drives are discarded
+- Alarms still move it, and at their end it returns to the position before the alarm
+- Buttons, panel and remote control work
+- At the end of the pause nothing happens until the next drive without **Make up for missed moves after the pause**. Only the sun protection starts and ends normally again. With the option every device for which a drive was missed moves to the position that applies now. A device that you moved yourself during the pause stays
+
+### Sleep
+
+Select **Entity for "somebody is sleeping"** in a device, for example a sleep mode. While it is on, neither the schedule nor the light sensor, the end of the sun protection, closing the window or making up opens. Closing, alarms, buttons and opening the window work.
+
+- When it turns off and an opening was due in the meantime (and no closing after it), it is done now, with sun protection to its position. Getting up before the opening time does nothing
+- If the entity is not available, its last value applies. If it was never known, it counts as off
+- Awnings do not have the field: opening retracts them
+
+### After a restart
+
+With **Make up for missed moves after a restart**, ShutterControl makes up for the **last** missed drive of every device after a restart of Home Assistant, a reload or saving the settings, also one that had not had its turn yet because of the pauses between devices. This applies to areas, sunrise, sunset, golden hour, late closing, the intermediate position and **Open at the latest** of the light sensor. An alarm that ended in the meantime is taken into account too.
+
+- **Closings by elevation of the sun or by light sensor are not made up for**
+- ShutterControl waits up to 5 minutes until shutter, window and alarms have values
+- If somebody has moved the device in the meantime, it stays and counts as manual
+- Pause, sleep, window, alarms and **Open only if the last move was this long ago** are respected
+- If nothing was missed, nothing is sent. An executed drive is never repeated
 
 ## Entities
 
@@ -844,6 +1037,7 @@ ShutterControl creates the device **ShutterControl** and one device for each shu
 
 | Entity | Example of an id | Meaning |
 |---|---|---|
+| Pause | `switch.shuttercontrol_pause` | Stops the automatic of all devices, see [Pause](#pause) |
 | Holiday | `switch.shuttercontrol_holiday` | Vacation, see [Holidays](#holidays-school-holidays-and-vacation) |
 | School holidays | `switch.shuttercontrol_school_holidays` | School holidays |
 | Christmas mode | `switch.shuttercontrol_christmas_mode` | The switch **Christmas time** of the overview |
@@ -860,14 +1054,15 @@ ShutterControl creates the device **ShutterControl** and one device for each shu
 
 The ids of an own area contain its name, for example `button.shuttercontrol_open_office`.
 
-### Device of a shutter or an awning
+### Device of a shutter, venetian blind or awning
 
 | Entity | Example of an id | Meaning |
 |---|---|---|
 | Automatic up | `switch.kitchen_automatic_up` | Allows the automatic opening |
 | Automatic down | `switch.kitchen_automatic_down` | Allows the automatic closing, except for the late closing |
 | Automatic sun protection | `switch.kitchen_automatic_sun_protection` | Allows the sun protection |
-| Last automatic action | `sensor.kitchen_last_automatic_action` | Mode of the shutter, see the next table |
+| Pause | `switch.kitchen_pause` | Stops the automatic of this device, but not the alarms |
+| Last automatic action | `sensor.kitchen_last_automatic_action` | Mode of the shutter, see the next table. The attribute **Reason** tells the [reason of the last movement](#reason-of-a-movement-event-and-logbook) |
 | Current position | `sensor.kitchen_current_position` | Position in % as ShutterControl sees it |
 
 ### States of "Last automatic action"
@@ -890,9 +1085,10 @@ The ids of an own area contain its name, for example `button.shuttercontrol_open
 
 | Setting | Suitable entities |
 |---|---|
-| Shutter, awning | `cover`, `number`, `input_number`. A `cover` uses positions from 0 (closed) to 100 (open). A `number` may use other values, for example 0 to 255 |
+| Shutter, venetian blind, awning | `cover`, `number`, `input_number`. A `cover` uses positions from 0 (closed) to 100 (open). A `number` may use other values, for example 0 to 255 |
 | Window contact | An entity with fixed states: `binary_sensor`, a handle sensor, `input_select`, `select`, `input_boolean`, `switch`, or a `cover` for a window or door. Numbers are compared as numbers (`0` and `0.0` are the same), texts exactly as they are |
-| Alarms, vacation, automatic of an area | Only entities with the states on / off: `binary_sensor`, `input_boolean`, `switch`, `calendar` or `schedule` |
+| Slats | `cover` with a tilt that can be set (or its position), `number` or `input_number` |
+| Alarms, vacation, automatic of an area, pause, sleep, additional condition | Only entities with the states on / off: `binary_sensor`, `input_boolean`, `switch`, `calendar` or `schedule` |
 | Temperature, brightness | Any entity with a number as its state |
 | Public holidays, school holidays | `calendar` or an entity with the states on / off |
 
@@ -906,6 +1102,35 @@ Entities with other states, for example a `person` (`home` / `not_home`) or a se
 | A person or a text | **Template** > **Binary sensor** with a template such as `{{ is_state('person.anna', 'home') }}` |
 
 If an entity is not available, its last state still applies. After a restart only real changes cause a drive.
+
+## Reason of a movement, event and logbook
+
+For every drive that ShutterControl sends it fires the event `shuttercontrol_moved`. The event means that the command was sent, not that the device has arrived. If ShutterControl only tilts the slats, there is an event too.
+
+| Field | Meaning |
+|---|---|
+| `entity_id` | Entity of the device |
+| `name` | Name in ShutterControl |
+| `device_id` | Device in Home Assistant, if known |
+| `position` | Requested position |
+| `tilt` | Slats or tilt, only if there is one |
+| `reason` | Reason, see below |
+| `action` | Mode, for example `up` or `sunProtect` |
+
+| `reason` | Meaning |
+|---|---|
+| `schedule` | Schedule (area, sunrise, sunset, golden hour) |
+| `light_sensor` / `elevation` | Light sensor / elevation of the sun |
+| `intermediate_position` / `late_closing` | End of the intermediate position / late closing |
+| `sun_protection_start` / `sun_protection_end` / `heat_protection` | Sun protection and heat protection |
+| `window_open` / `window_closed` / `ventilation` | Window and ventilation position |
+| `alarm_wind` / `alarm_rain` / `alarm_frost` / `alarm_fire` / `alarm_end` | Alarms |
+| `button` / `panel` | Button / slider in the panel |
+| `catch_up` / `pause_end` / `sleep_end` / `manual_end` | Made up / end of pause, sleep, manual mode |
+
+The sensor **Last automatic action** shows the same reason in the attribute **Reason**, there also `manual` (moved by hand).
+
+With **Write moves to the logbook** (page Settings) the logbook shows for every device why it moved, for example "moves to 0 % (Schedule)". The texts exist in English and German, other languages get English.
 
 ## Examples for automations and dashboards
 
@@ -1055,12 +1280,14 @@ Check in this order:
 7. Is it summer and **Do not close shutters in summer** on?
 8. Was the shutter moved shortly before? See **Open only if the last move was this long ago**
 9. Is a fire alarm active, or was one active today?
+10. Is a [pause](#pause) active, is somebody sleeping according to the entity (opening only), or is the device in manual mode with **no automatic opening** or **closing**?
 
 ### The sun protection does not start
 
 - Is a sensor selected for every temperature the type needs?
 - Is the shutter completely open, exactly at **Position when open**? If it reports 99 instead of 100, use **Rounding up or down the current positions**
 - Is it in manual mode? This is shown on the page Overview
+- Is an additional condition off, the sun higher than the **Highest elevation of the sun**, or the **Waiting time before the start** not over yet?
 - Compare the azimuth and the elevation with the range of the shutter and with **End the sun protection with the height of the sun (elevation)**. You see both on the page Overview when you select the line of the day
 - Is the setpoint in the unit of the sensor? 23 is far too low for a sensor in °F
 - Is the shutter new? Move it once with a button of ShutterControl
@@ -1073,7 +1300,7 @@ Turn off **Keep shutter in sun protection**. It is on by default.
 
 The shutter reports a different position than the one ShutterControl requested.
 
-- **It stops next to the target**, for example at 29 instead of 30: set **Rounding up or down the current positions** to 5 or 10. Use positions that can be divided by this number
+- **It stops next to the target**, for example at 27 instead of 30: increase the **Allowed deviation of the position** of the device, or set **Rounding up or down the current positions** to 5 or 10. With rounding, use positions that can be divided by this number
 - **It reports its position late or in steps:** turn on **Check the position after a drive** and set a waiting time that is longer than a complete drive
 
 While a `cover` reports `opening` or `closing`, ShutterControl waits until it stops, at most 180 seconds. A shutter that takes longer goes into manual mode. The same happens if a device does not report the movement and stays at the same intermediate position for more than 10 seconds.
