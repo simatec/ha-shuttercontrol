@@ -3,10 +3,10 @@
  */
 import { button, h, icon, iconButton, isTrue, setText, switchInput } from '../lib/dom.js';
 import { openDialog, toast } from '../lib/dialogs.js';
-import { domainOf, entityName, entityValue, formatLevel, formatNumber, isOn, isUnavailable, levelInfo } from '../lib/ha.js';
+import { canTilt, domainOf, entityName, entityValue, formatLevel, formatNumber, isOn, isUnavailable, levelInfo } from '../lib/ha.js';
 import { areaIcon, areaOfShutter, areaText, getAreas, getSetting } from '../lib/areas.js';
 import { splitColumns } from '../lib/columns.js';
-import { deviceName, extendedLevel, isAwning, labelText, retractedLevel, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
+import { deviceName, extendedLevel, isAwning, isBlind, labelText, retractedLevel, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { countText } from '../lib/plural.js';
 import { getDrives, getNow, isClosedForNight, toMinutes, toTime } from '../lib/schedule.js';
 
@@ -87,7 +87,6 @@ const PLAIN_MODES = ['none', 'up', 'down'];
 
 /** Bit of `supported_features` of a cover */
 const COVER_STOP = 8;
-const COVER_SET_TILT = 128;
 
 /** Smallest width (px) of the page for two and three columns */
 const COLUMN_WIDTHS = [680, 1360];
@@ -102,7 +101,7 @@ const LEVEL_WRITE_DELAY = 400;
 
 const isEmpty = value => value === undefined || value === null || value === '';
 
-/** Range and value of the tilt of an awning or null if it cannot be tilted. `isOwn`: the entity also drives the awning. */
+/** Range and value of a tilt or null if the device cannot be tilted. `isOwn`: the entity also drives the device. */
 function tiltInfo(state, isOwn) {
     if (!state) {
         return null;
@@ -110,11 +109,11 @@ function tiltInfo(state, isOwn) {
     if (domainOf(state.entity_id) !== 'cover') {
         return isOwn ? null : { ...levelInfo(state), value: entityValue(state) };
     }
-    const canTilt = (Number(state.attributes.supported_features) & COVER_SET_TILT) !== 0;
-    if (!canTilt && isOwn) {
+    const hasTilt = canTilt(state);
+    if (!hasTilt && isOwn) {
         return null;
     }
-    const value = state.attributes[canTilt ? 'current_tilt_position' : 'current_position'];
+    const value = state.attributes[hasTilt ? 'current_tilt_position' : 'current_position'];
     return { min: 0, max: 100, step: 1, unit: '%', writable: !isUnavailable(state), value: value ?? undefined };
 }
 
@@ -150,6 +149,7 @@ export class OverviewView {
             ids: () =>
                 [
                     ...this.rows.map(row => row.entityId),
+                    ...this.shutters.map(shutter => shutter.tilt?.entityId),
                     ...ALARMS.map(alarm => this.config[alarm.id]),
                 ].filter(Boolean),
             update: () => this.updateLevels(),
@@ -175,10 +175,16 @@ export class OverviewView {
                           enabled: isTrue(event.enabled),
                           typeUp: event.typeUp,
                           typeDown: event.typeDown,
-                          awning: isAwning(event) ? { retracted: retractedLevel(event), extended: extendedLevel(event), tiltEntity: event.awningTiltEntity || event.name || '', wait: 2 * (Number(event.awningTiltWait) || 0) + 10 } : null,
+                          awning: isAwning(event) ? { retracted: retractedLevel(event), extended: extendedLevel(event), wait: 2 * (Number(event.awningTiltWait) || 0) + 10 } : null,
+                          tilt: isAwning(event)
+                              ? { entityId: event.awningTiltEntity || event.name || '', label: 'Tilt', icon: 'awning' }
+                              : isBlind(event)
+                                ? { entityId: event.blindTiltEntity || event.name || '', label: 'Slats', icon: 'slats' }
+                                : null,
                           inSummerNotDown: isTrue(event.inSummerNotDown),
                           pauseEntity: event.pauseEntity || '',
-                          dayLevels: [event.heightUp, event.heightDownSun],
+                          // a blind can have the same position at night and in the sun protection, with other slats
+                          dayLevels: [event.heightUp, event.heightDownSun].filter(level => !isBlind(event) || Number(level) !== Number(event.heightDown)),
                           holds: { up: isTrue(event.manualHoldsUp), down: isTrue(event.manualHoldsDown) },
                           area: areaOfShutter(config, event)?.id,
                       },
@@ -736,7 +742,7 @@ export class OverviewView {
         const row = { entityId: shutter.entityId, updaters: [], kind: null, level: null, levelText: '' };
         const symbol = shutter.awning
             ? h('span', { class: 'awning' }, icon('awning-outline'), icon('awning'), icon('alert-circle-outline'))
-            : h('span', { class: 'window' }, h('span', { class: 'window-blind' }), icon('alert-circle-outline'));
+            : h('span', { class: `window${shutter.tilt ? ' slats' : ''}` }, h('span', { class: 'window-blind' }), icon('alert-circle-outline'));
         const state = h('span', { class: 'shutter-state', 'data-state': `shutters.autoState.${device}` });
         const off = h('span', { class: 'off', title: t('An automatic is switched off') }, icon('timer-off-outline'));
         const mark = (name, text) => h('span', { class: `held ${name}`, title: text }, icon(name), h('span', { class: 'visually-hidden' }, text));
@@ -745,7 +751,8 @@ export class OverviewView {
         const stop = iconButton('stop', `${shutter.name}: ${t('Stop')}`, () => {
             row.cancel();
             void this.send(
-                shutter.awning
+                // also the rest of its sequence with the tilt
+                shutter.tilt
                     ? { type: 'shuttercontrol/stop', name: shutter.entityId }
                     : { type: 'call_service', domain: 'cover', service: 'stop_cover', target: { entity_id: shutter.entityId } },
             );
@@ -764,6 +771,11 @@ export class OverviewView {
             row.kind = !shutter.enabled ? 'disabled' : row.level === null ? 'unavailable' : sun ? 'sun' : (kind ?? (closed ? 'closed' : 'open'));
             row.el?.classList.toggle('unavailable', row.level === null);
             symbol.style.setProperty('--closed', row.level === null ? 0 : 1 - row.level);
+            if (shutter.tilt && !shutter.awning) {
+                const slats = this.tiltOf(shutter);
+                const open = (slats?.value - slats?.min) / (slats?.max - slats?.min);
+                symbol.style.setProperty('--open', Number.isFinite(open) ? open : 0.5);
+            }
             const moving = ['opening', 'closing'].includes(entity?.state) && domainOf(shutter.entityId) === 'cover';
             const focused = this.ctx.isFocused(stop);
             // an awning tilts before it travels
@@ -875,7 +887,7 @@ export class OverviewView {
             setText(pauseHelp, own?.by ? t('Paused by %s', own.by) : t(this.paused && !isSwitch ? 'All devices are paused' : 'pause switch help'));
         });
         const known = !!ctx.hass.states[shutter.entityId];
-        const tilt = shutter.awning ? this.createTilt(shutter, updaters) : null;
+        const tilt = shutter.tilt ? this.createTilt(shutter, updaters) : null;
         const close = this.openInfo({
             title: shutter.name,
             content: [
@@ -914,17 +926,21 @@ export class OverviewView {
         }, updaters);
     }
 
-    /** Slider for the tilt of an awning, hidden if it has none. The backend waits until the awning has stopped. */
+    tiltOf({ entityId, tilt }) {
+        return tiltInfo(this.ctx.hass?.states?.[tilt.entityId], tilt.entityId === entityId);
+    }
+
+    /** Slider for the tilt of an awning or the slats of a blind, hidden if there is none. The backend waits until it has stopped. */
     createTilt(shutter, updaters) {
         const { t } = this.ctx;
-        const { tiltEntity } = shutter.awning;
+        const { label, icon: iconName } = shutter.tilt;
         let pending = null;
         let before;
         const value = h('small');
         const slider = h('input', {
             type: 'range',
             class: 'slider plain',
-            'aria-label': `${shutter.name}: ${t('Tilt')}`,
+            'aria-label': `${shutter.name}: ${t(label)}`,
             'data-action': 'tilt',
             oninput: () => {
                 pending = Number(slider.value);
@@ -938,10 +954,9 @@ export class OverviewView {
                 }
             },
         });
-        const el = h('div', { class: 'list-row tilt' }, icon('awning'), h('span', null, t('Tilt'), value), slider);
+        const el = h('div', { class: 'list-row tilt' }, icon(iconName), h('span', null, t(label), value), slider);
         const show = () => {
-            const state = this.ctx.hass?.states?.[tiltEntity];
-            const info = tiltInfo(state, tiltEntity === shutter.entityId);
+            const info = this.tiltOf(shutter);
             // while the awning travels its tilt has to wait
             const travels = ['opening', 'closing'].includes(this.ctx.hass?.states?.[shutter.entityId]?.state);
             if (info?.value !== before) {

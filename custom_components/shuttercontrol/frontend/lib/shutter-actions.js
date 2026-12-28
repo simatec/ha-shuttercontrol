@@ -2,7 +2,7 @@
  * Changes of the list of shutters, used by the list and by the settings of a shutter.
  */
 import { toStr } from './dom.js';
-import { getNewShutter, isAwning } from './config-defs.js';
+import { getNewShutter, shownField } from './config-defs.js';
 import { confirmDialog } from './dialogs.js';
 import { entityName } from './ha.js';
 import { clone } from './store.js';
@@ -54,14 +54,21 @@ export function moveShutter(ctx, from, to) {
     ctx.store.setShutters(shutters);
 }
 
+const DELETE_TEXTS = {
+    title: 'Delete shutter',
+    text: 'Do you really want to delete the shutter "%s"?',
+    awning: { title: 'Delete awning', text: 'Do you really want to delete the awning "%s"?' },
+    blind: { title: 'Delete blind', text: 'Do you really want to delete the blind "%s"?' },
+};
+
 /** Deletes a shutter after a question. Resolves with false if the user canceled. */
 export async function deleteShutter(ctx, index) {
     const { store, t } = ctx;
     const shutter = store.shutters[index];
-    const awning = isAwning(shutter);
+    const texts = shownField(DELETE_TEXTS, shutter);
     const ok = await confirmDialog(ctx, {
-        title: t(awning ? 'Delete awning' : 'Delete shutter'),
-        text: t(awning ? 'Do you really want to delete the awning "%s"?' : 'Do you really want to delete the shutter "%s"?', toStr(shutter.shutterName)),
+        title: t(texts.title),
+        text: t(texts.text, toStr(shutter.shutterName)),
         ok: t('Delete'),
         danger: true,
     });

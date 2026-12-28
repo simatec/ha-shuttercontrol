@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Konfiguracja ShutterControl",
-        "description": "ShutterControl steruje roletami i markizami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nUrządzenia, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **Sterowanie roletami**. Poniższe pola są opcjonalne i można je później zmienić.",
+        "description": "ShutterControl steruje roletami, żaluzjami i markizami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nUrządzenia, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **Sterowanie roletami**. Poniższe pola są opcjonalne i można je później zmienić.",
         "data": {
           "publicHolInstance": "Dni świąteczne",
           "publicHolInvert": "Encja jest czujnikiem dnia roboczego"

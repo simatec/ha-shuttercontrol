@@ -8,6 +8,7 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from .awning import is_awning
+from .blind import ventilates
 from .host import LEVEL_TOLERANCE
 from .js import is_nan, js_str, loose_eq, norm, parse_float, round_level, to_number, truthy
 from .permission import VENTILATION as BY_VENTILATION, why_blocked
@@ -204,7 +205,9 @@ async def drive_window_level(
         name = js_str(current_shutter_settings["shutterName"])
         level = js_str(window_down.level)
 
-        if loose_eq(window_down.level, closed_level):
+        # a blind ventilates with its slats, also at the closed position
+        only_slats = ventilates(current_shutter_settings, closed_level, down_action)
+        if loose_eq(window_down.level, closed_level) and not only_slats:
             adapter.log.debug(f"{name} - ventilation height {level}% is the closed position - nothing to do")
             return
 
@@ -234,7 +237,7 @@ async def drive_window_level(
         level = js_str(window_down.level)
         if (
             is_void(current_shutter_settings, wait)
-            or loose_eq(window_down.level, closed_level)
+            or (loose_eq(window_down.level, closed_level) and not only_slats)
             or await _was_stopped(adapter, current_shutter_settings, closed_level, started)
             or await check_pending_alarm(adapter, current_shutter_settings)
             or await why_blocked(adapter, current_shutter_settings, BY_VENTILATION, opening=True) is not None
@@ -251,6 +254,7 @@ async def drive_window_level(
             shutter_state is not None
             and shutter_state.val is not None
             and loose_eq(round_level(parse_float(shutter_state.val), shutter_state_round), window_down.level)
+            and not only_slats
         ):
             adapter.log.debug(f"{name} - already at the ventilation height {level}%")
             return

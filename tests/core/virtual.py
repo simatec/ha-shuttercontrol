@@ -12,10 +12,11 @@ PARITY = Path(__file__).parents[1] / "parity"
 sys.path[:0] = [path for path in (str(PARITY), str(PARITY / "recorder")) if path not in sys.path]
 
 from scenarios import MONDAY, TZ, move, press, put, restart, row, scenario  # noqa: E402
-from virtual_host import NS, World  # noqa: E402
+from virtual_host import NS, VirtualHost, World  # noqa: E402
 
 __all__ = [
-    "MONDAY", "NS", "TIMES", "Day", "World", "day", "move", "press", "put", "restart", "row", "scenario", "shutter",
+    "MONDAY", "NS", "TIMES", "TZ", "Day", "VirtualHost", "World",
+    "day", "move", "press", "put", "restart", "row", "scenario", "shutter",
     "switch", "window",
 ]  # fmt: skip
 

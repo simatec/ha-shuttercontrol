@@ -7,6 +7,7 @@ from weakref import WeakKeyDictionary
 
 from .after_alarm import forget_decision
 from .awning import active_alarm, alarm_guard, is_awning, retracted_level
+from .blind import OPEN_ACTIONS, is_blind, slats
 from .host import Host
 from .js import is_finite, js_str, parse_float
 from .reasons import ALARM_END, ALARM_REASONS, VENTILATION, WINDOW_CLOSED, WINDOW_OPEN
@@ -55,6 +56,16 @@ async def set_shutter_state(
         )
         return
 
+    blind = is_blind(current_shutter_settings)
+    if (
+        blind
+        and not current_shutter_settings.manual_pending
+        and await adapter.is_blind_at(current_shutter_settings, parse_float(shutter_height))
+    ):
+        # only the slats have to be turned
+        await set_shutter_info(adapter, shutter_settings, current_shutter_settings, name_device, reason=reason)
+        return
+
     adapter.log.info(f"{log_info} Set ID: {shutter_name} value: {js_str(shutter_height)}%")
 
     _drive_count[adapter] = _drive_count.get(adapter, 0) + 1
@@ -70,6 +81,9 @@ async def set_shutter_state(
             await adapter.drive_awning(
                 current_shutter_settings, shutter_height, current_shutter_settings["currentAction"]
             )
+        elif blind:
+            tilt = slats(current_shutter_settings, current_shutter_settings["currentAction"], shutter_height)
+            await adapter.drive_blind(current_shutter_settings, shutter_height, tilt)
         else:
             await adapter.set_foreign_state(current_shutter_settings["name"], shutter_height, False)
     except Exception as err:  # noqa: BLE001 - as the original
@@ -87,8 +101,12 @@ async def set_shutter_info(
     name_device: str,
     *,
     reason: str,
+    tilt: bool = True,
 ) -> None:
-    """Store the auto level and auto state of a shutter that is already at its position."""
+    """Store the auto level and auto state of a shutter that is already at its position.
+
+    The slats of a blind are turned if `tilt` is set.
+    """
     if is_awning(current_shutter_settings):
         if await alarm_guard(adapter, current_shutter_settings):
             # it is where the command wanted it, which can be extended
@@ -99,7 +117,20 @@ async def set_shutter_info(
             return
         await adapter.tilt_awning(current_shutter_settings, current_shutter_settings["currentAction"])
     _decided(adapter, current_shutter_settings, reason)
+    if tilt and is_blind(current_shutter_settings):
+        await _turn_slats(adapter, current_shutter_settings, reason)
     await _write_info(adapter, current_shutter_settings, name_device)
+
+
+async def _turn_slats(adapter: Host, row: ShutterSettings, reason: str) -> None:
+    """The blind stays where it is, only its slats belong to another situation."""
+    if row["currentAction"] in OPEN_ACTIONS:
+        # the position does not change, so nothing else ends the night
+        row["firstCompleteUp"] = False
+    if await adapter.tilt_blind(row, slats(row, row["currentAction"], row["currentHeight"])):
+        _drive_count[adapter] = _drive_count.get(adapter, 0) + 1
+        row.last_reason = reason
+        adapter.on_drive(row, parse_float(row["currentHeight"]), reason)
 
 
 def _decided(adapter: Host, row: ShutterSettings, reason: str) -> None:

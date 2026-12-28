@@ -168,6 +168,7 @@ def test_logbook_texts() -> None:
     assert logbook_message("de-CH", "sun_protection_start", 30.5, 70) == (
         "fährt auf 30.5 %, Neigung 70 % (Beginn des Sonnenschutzes)"
     )
+    assert logbook_message("de", "schedule", 0, 20, slats=True).startswith("fährt auf 0 %, Lamellen 20 %")
     assert logbook_message("fr", "sleep_end", 0) == "moves to 0 % (Nobody is asleep any more)"
     assert logbook_message("en", "something_new", 0) == "moves to 0 % (something new)"
     # every reason of the core has a text, the same one as in the attribute of the sensor

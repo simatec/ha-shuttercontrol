@@ -262,7 +262,7 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
     "enableAlarmFrost": False,
     "enableAlarmFire": False,
     "ignoreTriggerAutoState": False,
-    # "shutter" or "awning"; the following settings are only used for an awning
+    # "shutter", "blind" (a shutter with slats) or "awning"; the following settings are only used for an awning
     "deviceType": "shutter",
     # position during all alarms, empty: "heightUp", the retracted awning
     "awningRetracted": "",
@@ -296,9 +296,19 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
     "manualHoldsUp": False,
     "manualHoldsDown": False,
     "manualEnd": "0",
+    # only for a blind. Entity of the slats, empty: the tilt of the cover itself
+    "blindTiltEntity": "",
+    # tilt of the slats after the travel, empty: they are not touched. Closed by a schedule, frost or a button, opened
+    # (also by an alarm), sun protection, position for the window
+    "blindTiltDown": "0",
+    "blindTiltUp": "",
+    "blindTiltSun": "50",
+    "blindTiltVent": "",
+    # longest time to wait for the end of the travel in seconds
+    "blindTiltWait": "60",
 }
 
-DEVICE_TYPES: Final = ("shutter", "awning")
+DEVICE_TYPES: Final = ("shutter", "blind", "awning")
 
 # Entity ids of a shutter row; a missing one reads as "not configured"
 SHUTTER_ENTITY_FIELDS: Final = (
@@ -308,6 +318,7 @@ SHUTTER_ENTITY_FIELDS: Final = (
     "outsideTempSensor",
     "lightSensor",
     "awningTiltEntity",
+    "blindTiltEntity",
     "sunConditionEntity",
     "pauseEntity",
     "sleepEntity",

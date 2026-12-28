@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configura ShutterControl",
-        "description": "ShutterControl muove tapparelle e tende da sole in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nDispositivi, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **Controllo tapparelle**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
+        "description": "ShutterControl muove tapparelle, veneziane e tende da sole in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nDispositivi, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **Controllo tapparelle**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
         "data": {
           "publicHolInstance": "Giorni festivi",
           "publicHolInvert": "L'entità è un sensore di giorno lavorativo"

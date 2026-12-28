@@ -8,9 +8,9 @@ import {
     areaFields,
     checkField,
     deviceName,
+    ENTITY_LABEL,
     EXTRA_KEYS,
     getNewShutter,
-    isAwning,
     padTime,
     RUNTIME_FIELDS,
     SETTINGS_SECTIONS,
@@ -198,7 +198,7 @@ export class ConfigStore {
         }
         const entity = this.checkEntity(index, shutter);
         if (entity?.blocking) {
-            add({ attr: 'name', label: isAwning(shutter) ? 'Entity of the awning' : 'Object-ID shutter', key: entity.key });
+            add({ attr: 'name', label: shownField(ENTITY_LABEL, shutter).label, key: entity.key });
         }
         for (const field of SHUTTER_FIELDS) {
             if (!field.visible || field.visible(shutter)) {

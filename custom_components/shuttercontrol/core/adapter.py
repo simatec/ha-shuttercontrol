@@ -31,6 +31,7 @@ from .awning import (
     restore_after_skip,
     take_retraction,
 )
+from .blind import action_at, after_reset, is_blind
 from .button_action import button_action
 from .catch_up import Times, catch_up
 from .due import DUE_FIELDS, manual_minutes, needs_due, person_moved
@@ -923,7 +924,10 @@ class Shuttercontrol:
                             ("heightDown", "down"),
                             ("heightDownSun", "sunProtect"),
                         ):
-                            if level == parse_float(shutter[height]):
+                            if level == parse_float(shutter[height]) and (
+                                # several situations of a blind can have this position
+                                not is_blind(shutter) or action == action_at(shutter, level, host.blind_tilt(shutter))
+                            ):
                                 shutter["currentAction"] = action
                                 shutter["triggerAction"] = action
                                 shutter["currentHeight"] = level
@@ -1356,12 +1360,12 @@ class Shuttercontrol:
                 )
             )
             if not held:
-                shutter["currentAction"] = "none"
-                shutter["triggerAction"] = "none"
+                for key in ("currentAction", "triggerAction"):
+                    shutter[key] = after_reset(shutter, shutter[key])
             shutter["firstCompleteUp"] = True
             shutter["lastAutoAction"] = "none"
             if not held or shutter["alarmTriggerAction"] == "Manu_Mode":
-                shutter["alarmTriggerAction"] = "none"
+                shutter["alarmTriggerAction"] = after_reset(shutter, shutter["alarmTriggerAction"])
             cancel_sun_start(host, shutter)
 
             await host.set_state(f"shutters.autoState.{name_device}", shutter["currentAction"], True)

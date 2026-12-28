@@ -14,32 +14,22 @@ The rules:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.cover import (
     ATTR_CURRENT_POSITION,
     ATTR_CURRENT_TILT_POSITION,
-    ATTR_POSITION,
-    ATTR_TILT_POSITION,
-    DOMAIN as COVER_DOMAIN,
     CoverEntityFeature,
     CoverState,
 )
 from homeassistant.const import (
     ATTR_ASSUMED_STATE,
-    ATTR_ENTITY_ID,
-    ATTR_SUPPORTED_FEATURES,
-    SERVICE_SET_COVER_POSITION,
-    SERVICE_SET_COVER_TILT_POSITION,
-    STATE_UNAVAILABLE,
 )
 from homeassistant.core import HomeAssistant, State as HassState, callback
-from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
 from .core.awning import (
     FORCED_ACTIONS,
     awning_number,
@@ -48,15 +38,25 @@ from .core.awning import (
     tilt_target,
 )
 from .core.host import LEVEL_TOLERANCE
-from .core.js import is_finite, js_round, js_str, norm, parse_float
+from .core.js import is_finite, js_str, parse_float
 from .core.types import ShutterSettings
 from .foreign import is_cover, is_moving, state_value
+from .tilt import (
+    TILT_TOLERANCE,
+    Outcome,
+    SentTilt,
+    TiltAxis,
+    available,
+    features,
+    number,
+    send_tilt,
+    tilt_axis,
+    wait_until,
+)
 
 if TYPE_CHECKING:
     from .hass_host import HassHost
 
-# a tilt this close (percent of the range) to the requested one is the requested one
-TILT_TOLERANCE = 3
 TILT_ATTEMPTS = 2
 # the target has to be reported this long: some covers report it before they tell that they are moving (seconds)
 TRAVEL_SETTLE = 2
@@ -77,78 +77,6 @@ OPTIMISTIC = 0.5
 # except a small one (difference of the tilt): this could be both, it is only given some more time (seconds)
 OPTIMISTIC_TILT = 30
 SMALL_TILT_SETTLE = 5
-
-# result of a check: nothing yet, or how long it has to last, what it means and what restarts the time
-type _Outcome = tuple[float, Any, Any] | None
-
-
-def _available(state: HassState | None) -> bool:
-    return state is not None and state.state != STATE_UNAVAILABLE
-
-
-def _features(state: HassState | None) -> int:
-    return 0 if state is None else int(state.attributes.get(ATTR_SUPPORTED_FEATURES) or 0)
-
-
-def _number(value: Any) -> float | None:
-    return value if is_finite(value) else None
-
-
-@dataclass(frozen=True, slots=True)
-class TiltAxis:
-    """How the tilt of an awning is read and set: tilt or position of a cover, or the value of a number."""
-
-    entity_id: str
-    kind: str
-
-    def value(self, state: HassState | None) -> float | None:
-        """Reported tilt."""
-        if not _available(state):
-            return None
-        if self.kind == "number":
-            return _number(state_value(state))
-        attribute = ATTR_CURRENT_TILT_POSITION if self.kind == "tilt" else ATTR_CURRENT_POSITION
-        return _number(state.attributes.get(attribute))
-
-    def is_measured(self, state: HassState | None) -> bool:
-        """The value comes from the device. A number entity repeats the setpoint, an assumed state is a guess."""
-        return self.kind != "number" and self.value(state) is not None and not state.attributes.get(ATTR_ASSUMED_STATE)
-
-    def near(self, state: HassState | None, target: float) -> bool:
-        """The reported tilt is the target."""
-        value = self.value(state)
-        return value is not None and self.same(state, value, target)
-
-    def same(self, state: HassState | None, left: float, right: float) -> bool:
-        """Both are the same tilt."""
-        attributes = {} if state is None else state.attributes
-        low, high = _number(attributes.get("min")), _number(attributes.get("max"))
-        span = high - low if self.kind == "number" and low is not None and high is not None else 100
-        return abs(left - right) <= TILT_TOLERANCE * span / 100
-
-    def command(self, value: float) -> tuple[str, str, dict[str, Any]]:
-        """Service call for a tilt."""
-        data: dict[str, Any] = {ATTR_ENTITY_ID: self.entity_id}
-        if self.kind == "number":
-            return self.entity_id.split(".", 1)[0], "set_value", {**data, "value": value}
-        percent = max(0, min(100, int(js_round(value))))
-        if self.kind == "tilt":
-            return COVER_DOMAIN, SERVICE_SET_COVER_TILT_POSITION, {**data, ATTR_TILT_POSITION: percent}
-        return COVER_DOMAIN, SERVICE_SET_COVER_POSITION, {**data, ATTR_POSITION: percent}
-
-
-def tilt_axis(hass: HomeAssistant, row: ShutterSettings) -> TiltAxis | None:
-    """Return the tilt of an awning, None if it cannot be tilted."""
-    entity_id = row["awningTiltEntity"] or row["name"]
-    state = hass.states.get(entity_id)
-    if entity_id != row["name"]:
-        if not is_cover(entity_id):
-            return TiltAxis(entity_id, "number")
-        # e.g. a second motor, whose position is the tilt
-        return TiltAxis(entity_id, "tilt" if _features(state) & CoverEntityFeature.SET_TILT_POSITION else "position")
-    if is_cover(entity_id) and _features(state) & CoverEntityFeature.SET_TILT_POSITION:
-        return TiltAxis(entity_id, "tilt")
-    return None
 
 
 @dataclass(slots=True)
@@ -191,20 +119,6 @@ class _Run:
         return self.call is not None and self.call.done() and not self.call.result()
 
 
-@dataclass(slots=True)
-class _SentTilt:
-    """The last tilt that was sent to an entity."""
-
-    value: float
-    time: float
-    call: asyncio.Task[bool]
-
-    @property
-    def confirmed(self) -> bool:
-        """The entity accepted the command."""
-        return self.call.done() and self.call.result()
-
-
 class AwningDriver:
     """All sequences of a host."""
 
@@ -215,7 +129,7 @@ class AwningDriver:
         self._runs: dict[str, _Run] = {}
         # the sequence of the last drive, it may be finished
         self._last: dict[str, _Run] = {}
-        self._sent: dict[str, _SentTilt] = {}
+        self._sent: dict[str, SentTilt] = {}
         # entities that report the requested tilt at once
         self._optimistic: set[str] = set()
         self._warned: set[str] = set()
@@ -243,7 +157,7 @@ class AwningDriver:
         if self.travels_to(row["name"], level):
             return True
         state = self.hass.states.get(row["name"])
-        if not _available(state) or is_moving(state) or not is_finite(value := state_value(state)):
+        if not available(state) or is_moving(state) or not is_finite(value := state_value(state)):
             return False
         return abs(value - self._goal(level, state)) <= self._tolerance()
 
@@ -331,11 +245,11 @@ class AwningDriver:
     @callback
     def _warn_without_position(self, row: ShutterSettings) -> None:
         """Without a command for the position of the tilt the middle cannot be set."""
-        features = _features(self.hass.states.get(row["name"]))
+        supported = features(self.hass.states.get(row["name"]))
         if (
             row["name"] in self._warned
             or tilt_axis(self.hass, row) is not None
-            or not features & (CoverEntityFeature.OPEN_TILT | CoverEntityFeature.CLOSE_TILT)
+            or not supported & (CoverEntityFeature.OPEN_TILT | CoverEntityFeature.CLOSE_TILT)
         ):
             return
         self._warned.add(row["name"])
@@ -442,17 +356,17 @@ class AwningDriver:
     async def _until_available(self, run: _Run) -> bool:
         """Wait for the entity. An alarm waits as long as necessary, the awning is still in danger."""
 
-        def check() -> _Outcome:
-            return (0, True, None) if _available(self.hass.states.get(run.entity_id)) else None
+        def check() -> Outcome:
+            return (0, True, None) if available(self.hass.states.get(run.entity_id)) else None
 
-        if await self._until([run.entity_id], check, self._tilt_wait(run)):
+        if await wait_until(self.hass, [run.entity_id], check, self._tilt_wait(run)):
             return True
         if not run.force:
             return False
         self.host.log.warning(
             "%s: %s is not available - the awning is retracted as soon as it is", run.name, run.entity_id
         )
-        return bool(await self._until([run.entity_id], check, None))
+        return bool(await wait_until(self.hass, [run.entity_id], check, None))
 
     def _tilt_wait(self, run: _Run) -> float:
         return max(awning_number(run.row, "awningTiltWait"), 0)
@@ -462,7 +376,7 @@ class AwningDriver:
         middle, wait = tilt_middle(run.row), self._tilt_wait(run)
         if (axis := tilt_axis(self.hass, run.row)) is None:
             state = self.hass.states.get(run.entity_id)
-            reported = None if state is None else _number(state.attributes.get(ATTR_CURRENT_TILT_POSITION))
+            reported = None if state is None else number(state.attributes.get(ATTR_CURRENT_TILT_POSITION))
             # no command for the middle, but the awning tells that it is tilted: somebody has to bring it to the middle
             return reported is None or run.travelling or abs(reported - middle) <= TILT_TOLERANCE
         states = self.hass.states
@@ -481,7 +395,7 @@ class AwningDriver:
         # tilt before the command, None: it was on its way already
         before = axis.value(state) if not axis.near(state, middle) else None
 
-        def check() -> _Outcome:
+        def check() -> Outcome:
             nonlocal moved, stepped, quick
             current = states.get(axis.entity_id)
             value = axis.value(current)
@@ -527,11 +441,11 @@ class AwningDriver:
             else:
                 sent = self._send_tilt(axis, middle)
                 self._commanded(run)
-            if await self._until([axis.entity_id], check, seconds):
+            if await wait_until(self.hass, [axis.entity_id], check, seconds):
                 return True
             # the time is over: without a measured tilt this is all that can be known
             state = states.get(axis.entity_id)
-            if _available(state) and sent.confirmed and (axis.value(state) is None or axis.near(state, middle)):
+            if available(state) and sent.confirmed and (axis.value(state) is None or axis.near(state, middle)):
                 return True
         return False
 
@@ -556,7 +470,7 @@ class AwningDriver:
         if not is_cover(run.entity_id):
             age = (dt_util.utcnow() - state.last_changed).total_seconds()
             return state_value(state) == run.level and age >= self._travel_time(run)
-        if _number(state.attributes.get(ATTR_CURRENT_POSITION)) is None:
+        if number(state.attributes.get(ATTR_CURRENT_POSITION)) is None:
             # "open" can be anywhere
             return state.state == CoverState.CLOSED and self._goal(run.level, state) == 0
         return state_value(state) == self._goal(run.level, state)
@@ -564,7 +478,7 @@ class AwningDriver:
     @staticmethod
     def _goal(level: float, state: HassState) -> float:
         """Position the entity will report."""
-        if is_cover(state.entity_id) and not _features(state) & CoverEntityFeature.SET_POSITION:
+        if is_cover(state.entity_id) and not features(state) & CoverEntityFeature.SET_POSITION:
             return 100 if level >= 50 else 0
         return level
 
@@ -582,9 +496,9 @@ class AwningDriver:
 
         def known(state: HassState | None) -> bool:
             return (
-                _available(state)
+                available(state)
                 and is_cover(run.entity_id)
-                and _number(state.attributes.get(ATTR_CURRENT_POSITION)) is not None
+                and number(state.attributes.get(ATTR_CURRENT_POSITION)) is not None
                 and not state.attributes.get(ATTR_ASSUMED_STATE)
             )
 
@@ -593,10 +507,10 @@ class AwningDriver:
 
         driven = False
 
-        def check() -> _Outcome:
+        def check() -> Outcome:
             nonlocal driven
             state = states.get(run.entity_id)
-            if not _available(state):
+            if not available(state):
                 return None
             if is_moving(state):
                 driven = run.moved = True
@@ -616,11 +530,11 @@ class AwningDriver:
                 return INTERRUPTED, False, value
             return (NO_EFFECT, False, value) if run.force else None
 
-        result = await self._until([run.entity_id], check, self._travel_time(run), run.call)
+        result = await wait_until(self.hass, [run.entity_id], check, self._travel_time(run), run.call)
         if result is not None:
             return bool(result)
         state = states.get(run.entity_id)
-        if not _available(state) or is_moving(state):
+        if not available(state) or is_moving(state):
             return False
         # without a position the time is all that can be known
         return near(state) if known(state) else True
@@ -632,12 +546,12 @@ class AwningDriver:
             return
         states = self.hass.states
 
-        def check() -> _Outcome:
+        def check() -> Outcome:
             state = states.get(run.entity_id)
             return None if state is None or is_moving(state) else (0, True, None)
 
         # moved by somebody else
-        if not await self._until([run.entity_id], check, self._travel_time(run)):
+        if not await wait_until(self.hass, [run.entity_id], check, self._travel_time(run)):
             self.host.log.warning("%s is still moving - it is not tilted", run.name)
             return
         state = states.get(axis.entity_id)
@@ -651,85 +565,7 @@ class AwningDriver:
         self._commanded(run)
 
     @callback
-    def _send_tilt(self, axis: TiltAxis, value: float) -> _SentTilt:
-        """Send a tilt. The call is not cancelled with the sequence, half a command helps nobody."""
-        domain, service, data = axis.command(norm(value))
-        self.host.log.debug("%s: tilt %s", axis.entity_id, value)
-
-        async def call() -> bool:
-            try:
-                await self.hass.services.async_call(domain, service, data, blocking=True)
-            except Exception as err:  # noqa: BLE001 - errors of any integration end up here
-                self.host.log.error("%s cannot be tilted to %s: %s", axis.entity_id, value, err or type(err).__name__)
-                return False
-            return True
-
-        task = self.hass.async_create_task(call(), f"{DOMAIN} tilt {axis.entity_id}")
-        sent = self._sent[axis.entity_id] = _SentTilt(value, self.hass.loop.time(), task)
+    def _send_tilt(self, axis: TiltAxis, value: float) -> SentTilt:
+        """Send a tilt and remember it."""
+        sent = self._sent[axis.entity_id] = send_tilt(self.hass, self.host.log, axis, value)
         return sent
-
-    # ---- waiting ------------------------------------------------------------------------------------
-
-    async def _until(
-        self,
-        entity_ids: Iterable[str],
-        check: Callable[[], _Outcome],
-        seconds: float | None,
-        call: asyncio.Task[bool] | None = None,
-    ) -> Any:
-        """Wait until the check has a result for the time it demands. None: the seconds are over.
-
-        The check is repeated when an entity changes and at the end of the service call.
-        """
-        loop = self.hass.loop
-        wake = asyncio.Event()
-        expired = settled = False
-        pending: _Outcome = None
-        settle: asyncio.TimerHandle | None = None
-
-        def on_expired() -> None:
-            nonlocal expired
-            expired = True
-            wake.set()
-
-        def on_settled() -> None:
-            nonlocal settled
-            settled = True
-            wake.set()
-
-        # every change is checked at once, a short movement must not be missed
-        def on_change(_event: Any = None) -> None:
-            nonlocal pending, settle, settled
-            outcome = check()
-            if outcome == pending:
-                return
-            pending, settled = outcome, False
-            if settle is not None:
-                settle.cancel()
-                settle = None
-            if outcome is not None:
-                if outcome[0]:
-                    settle = loop.call_later(outcome[0], on_settled)
-                else:
-                    on_settled()
-
-        unsub = async_track_state_change_event(self.hass, entity_ids, callback(on_change))
-        deadline = None if seconds is None else loop.call_later(seconds, on_expired)
-        if call is not None:
-            call.add_done_callback(on_change)
-        try:
-            on_change()
-            while True:
-                if settled and pending is not None:
-                    return pending[1]
-                if expired:
-                    return None
-                wake.clear()
-                await wake.wait()
-        finally:
-            unsub()
-            if call is not None:
-                call.remove_done_callback(on_change)
-            for timer in (deadline, settle):
-                if timer is not None:
-                    timer.cancel()

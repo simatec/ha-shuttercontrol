@@ -6,6 +6,7 @@ from typing import Any
 
 from .after_alarm import BUTTON, RETURN, SCHEDULE, is_held, is_moved_by_window, save_position
 from .awning import ALARM_ACTIONS, active_alarm, enabled_awnings, is_awning, retracted_level, start_hold
+from .blind import ventilates
 from .js import device_name, is_enabled, is_finite, js_str, loose_eq, parse_float, to_number, truthy
 from .level import shutter_level
 from .permission import VENTILATION, WINDOW, more_open, why_blocked
@@ -218,6 +219,7 @@ class _ShutterAlarm:
         level = parse_float(row["triggerDriveTildet" if window.released else "triggerDrive"])
         if not is_finite(level):
             return None
+        only_slats = level == target and ventilates(row, target, action)
         # the window had moved the shutter before the alarm and nothing else was decided since then
         moved = (
             row.after_alarm is None and row.before_alarm is not None and is_moved_by_window(row.before_alarm[1])
@@ -227,14 +229,14 @@ class _ShutterAlarm:
         if row["triggerChange"] in ("onlyUp", "upDown") and (
             moved or changed and await why_blocked(self.adapter, row, WINDOW, opening=True) is None
         ):
-            return level if more_open(row, level, target) else None
+            return level if more_open(row, level, target) or only_slats else None
         if moved:
             return level
         if (
             row["useOpenWindowLevel"] is True
             and action in ("down", "middle", "Xmas")
             and (window.released or row["autoDrive"] not in ("onlyUp", "off"))
-            and level != target
+            and (level != target or only_slats)
             and await why_blocked(self.adapter, row, VENTILATION, opening=True) is None
         ):
             return level

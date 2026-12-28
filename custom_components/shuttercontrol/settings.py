@@ -81,6 +81,8 @@ _ROW_NUMBERS = (
     "awningTiltUp",
     "awningTiltDown",
     "awningTiltSun",
+    "blindTiltUp",
+    "blindTiltVent",
     "sunElevationMin",
     "sunElevationMax",
 )
@@ -102,7 +104,13 @@ _ROW_LEVELS = (
     "betweenPositionLevel",
     "awningRetracted",
 )
-_ROW_TILTS = ("awningTiltMiddle", "awningTiltUp", "awningTiltDown", "awningTiltSun")
+# setting with a tilt -> setting with the entity it belongs to
+_ROW_TILTS = {
+    **dict.fromkeys(("awningTiltMiddle", "awningTiltUp", "awningTiltDown", "awningTiltSun"), "awningTiltEntity"),
+    **dict.fromkeys(("blindTiltDown", "blindTiltUp", "blindTiltSun", "blindTiltVent"), "blindTiltEntity"),
+}
+# entity of the tilt -> type of the device it is used for
+_TILT_ENTITIES = {"awningTiltEntity": "awning", "blindTiltEntity": "blind"}
 _ROW_FLAGS = tuple(key for key, value in DEFAULT_SHUTTER.items() if isinstance(value, bool))
 
 
@@ -392,7 +400,7 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
         row[key] = str(row.get(key) or "").strip()
         if row[key] and not valid_entity_id(row[key]):
             errors.append(f"{label}: {key}: '{row[key]}' is no entity id")
-        elif key in ("name", "awningTiltEntity") and row[key] and row[key].split(".", 1)[0] not in LEVEL_DOMAINS:
+        elif key in ("name", *_TILT_ENTITIES) and row[key] and row[key].split(".", 1)[0] not in LEVEL_DOMAINS:
             errors.append(f"{label}: '{row[key]}' cannot be driven, use a cover, number or input_number entity")
     if not row["name"] and is_enabled(row):
         errors.append(f"{label}: the entity is missing")
@@ -400,11 +408,13 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
     # a missing type is a shutter: configurations of older versions
     if (device_type := row.get("deviceType") or "shutter") not in DEVICE_TYPES:
         errors.append(f"{label}: deviceType: one of {', '.join(DEVICE_TYPES)} is expected")
-    if row["awningTiltEntity"] and row["awningTiltEntity"] == row["name"]:
+    for key, tilted_type in _TILT_ENTITIES.items():
+        if not row[key] or row[key] != row["name"]:
+            continue
         if row["name"].startswith("cover."):
-            row["awningTiltEntity"] = ""  # the tilt of the entity itself
-        elif device_type == "awning":
-            errors.append(f"{label}: awningTiltEntity: position and tilt need different entities")
+            row[key] = ""  # the tilt of the entity itself
+        elif device_type == tilted_type:
+            errors.append(f"{label}: {key}: position and tilt need different entities")
 
     for key in CONTACT_STATE_FIELDS:
         if (state := row.get(key)) is not None:
@@ -436,12 +446,12 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
             smallest, largest, text = _ROW_LIMITS[key]
             if not smallest <= number <= largest:
                 errors.append(f"{label}: {key}: {text}")
-        if key in ("awningTiltWait", "awningTravelTime") and number < 1:
+        if key in ("awningTiltWait", "awningTravelTime", "blindTiltWait") and number < 1:
             errors.append(f"{label}: {key}: a time of at least 1 second is expected")
         if key == "awningAlarmHold" and number < 0:
             errors.append(f"{label}: {key}: the time must not be negative")
         # a number entity has a range of its own, also with negative values
-        if key in _ROW_TILTS and not row["awningTiltEntity"].startswith(("number.", "input_number.")):
+        if key in _ROW_TILTS and not row[_ROW_TILTS[key]].startswith(("number.", "input_number.")):
             if not 0 <= number <= 100:
                 errors.append(f"{label}: {key}: a tilt between 0 and 100 is expected")
         if key not in _ROW_LEVELS:

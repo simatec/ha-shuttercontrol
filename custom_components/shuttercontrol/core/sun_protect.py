@@ -19,6 +19,7 @@ from weakref import WeakKeyDictionary
 
 from .after_alarm import decide, may_start_sun_protection, wanted_position
 from .awning import extends_upwards, is_awning, is_held
+from .blind import protects_by_slats
 from .js import (
     device_name,
     is_enabled,
@@ -226,6 +227,10 @@ class _ShutterCheck:
         target = parse_float(self.height_down_sun)
         return level < target if self.convert_shutter else level > target
 
+    def _may_protect(self, level: float) -> bool:
+        """The shutter is above the sun protection height, or it is a blind that only turns its slats."""
+        return self._above_sun_height(level) or protects_by_slats(self.row, level)
+
     def _log_basis(self, raw: Any, suffix: str = "") -> None:
         row = self.row
         height = js_str(round_level(raw, self.v_round))
@@ -309,7 +314,7 @@ class _ShutterCheck:
             self._log_basis(raw)
         at_current_height = level == parse_float(row["currentHeight"])
         if (
-            self._above_sun_height(level)
+            self._may_protect(level)
             and at_current_height
             and (
                 loose_eq(row["currentHeight"], row["heightUp"])
@@ -382,7 +387,7 @@ class _ShutterCheck:
             raw, f" AND triggerAction:{js_str(row['triggerAction'])} != down " if log_trigger_action else ""
         )
         if (
-            self._above_sun_height(level)
+            self._may_protect(level)
             and level == parse_float(row["currentHeight"])
             and loose_eq(row["currentHeight"], row["heightUp"])
             and row["triggerAction"] != "down"

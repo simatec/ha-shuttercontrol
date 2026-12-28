@@ -78,6 +78,14 @@ const awningSettings = {
     awningTravelTime: '120',
     awningAlarmHold: '15',
 };
+const blindSettings = {
+    blindTiltEntity: '',
+    blindTiltDown: '0',
+    blindTiltUp: '',
+    blindTiltSun: '50',
+    blindTiltVent: '',
+    blindTiltWait: '60',
+};
 /** Settings of a shutter that came later */
 const newSettings = {
     triggerIDTilted: '',
@@ -94,7 +102,7 @@ const newSettings = {
     pauseEntity: '',
     sleepEntity: '',
 };
-const newShutter = { ...original.newShutter, ...newSettings, ...awningSettings };
+const newShutter = { ...original.newShutter, ...newSettings, ...awningSettings, ...blindSettings };
 const shutter = (shutterName, name, changes = {}) => ({ ...newShutter, shutterName, name, ...changes });
 const makeConfig = (changes = {}) => ({
     ...structuredClone(defaults),
@@ -1045,8 +1053,8 @@ tests['wizard: every setting of a shutter can be reached'] = async open => {
     for (const value of await page.locator('.choice').evaluateAll(els => els.map(el => el.dataset.value))) {
         seen.add(value);
     }
-    // the settings of an awning have a test of their own
-    assert.deepEqual(Object.keys(await wizardShutter(page)).filter(attr => !seen.has(attr) && !attr.startsWith('awning')), []);
+    // the settings of an awning and of a blind have a test of their own
+    assert.deepEqual(Object.keys(await wizardShutter(page)).filter(attr => !seen.has(attr) && !/^(awning|blind)/.test(attr)), []);
 };
 
 tests['wizard: areas, positions and behavior of a door'] = async open => {
@@ -1667,7 +1675,7 @@ tests['awning: choosing the type changes the settings'] = async open => {
     assert.equal(await cell(page, 'awningTiltMiddle').isVisible(), false);
     assert.equal(await page.locator('.editor .card-title', { hasText: 'Awning and tilt' }).isVisible(), false);
     const type = cell(page, 'deviceType').locator('select');
-    assert.deepEqual(await optionTexts(type), [['shutter', 'Shutter'], ['awning', 'Awning']]);
+    assert.deepEqual(await optionTexts(type), [['shutter', 'Shutter'], ['blind', 'Venetian blind'], ['awning', 'Awning']]);
     await type.selectOption('awning');
     assert.equal(await focused(page, 'attr'), 'deviceType');
     const event = (await draft(page)).events[0];
@@ -1819,7 +1827,7 @@ tests['awning: recognized by its entity'] = async open => {
 
 tests['awning: a configuration of an older version'] = async open => {
     const config = makeConfig();
-    config.events = config.events.map(event => Object.fromEntries(Object.entries(event).filter(([key]) => !(key in awningSettings || key in newSettings))));
+    config.events = config.events.map(event => Object.fromEntries(Object.entries(event).filter(([key]) => !(key in awningSettings || key in newSettings || key in blindSettings))));
     const page = await open({ config });
     await openEditor(page);
     assert.equal(await cell(page, 'deviceType').locator('select').inputValue(), 'shutter');
@@ -1910,6 +1918,262 @@ tests['awning: tilt with an entity of its own, without a tilt and a refused comm
         await page.keyboard.press('Escape');
         await page.locator('dialog').waitFor({ state: 'detached' });
     }
+};
+
+const blind = (changes = {}) => shutter('Jalousie Süd', 'cover.blind', { deviceType: 'blind', typeUp: 'living', heightDownSun: '0', tolerance: '3', ...changes });
+const addBlinds = page => page.evaluate(() => {
+    const attributes = { friendly_name: 'Jalousie Süd', current_position: 0, supported_features: 255 };
+    window.mock.setEntity('cover.blind', 'closed', { ...attributes, device_class: 'blind', current_tilt_position: 50 });
+    window.mock.setEntity('cover.tilting', 'open', { ...attributes, friendly_name: 'Raffstore', current_position: 100, current_tilt_position: 100 });
+    window.mock.setEntity('cover.roller', 'open', { ...attributes, friendly_name: 'Rollo', device_class: 'blind', supported_features: 15 });
+    window.mock.setEntity('number.slats', '-30', { friendly_name: 'Lamellen', min: -90, max: 90, step: 5, unit_of_measurement: '°' });
+});
+
+tests['blind: changing the type back and forth keeps the settings'] = async open => {
+    const page = await open({ language: 'de' });
+    await addBlinds(page);
+    await openEditor(page);
+    const event = async () => (await draft(page)).events[0];
+    const before = await event();
+    const card = page.locator('.editor .card:visible', { has: page.locator('h2:text-is("Lamellen")') });
+    const type = cell(page, 'deviceType').locator('select');
+    assert.equal(await card.count(), 0);
+    await fill(cell(page, 'heightDown').locator('input'), '7');
+    await type.selectOption('blind');
+    assert.equal(await focused(page, 'attr'), 'deviceType');
+    assert.deepEqual(await event(), { ...before, heightDown: '7', deviceType: 'blind', tolerance: '3' });
+    assert.deepEqual(await card.locator('[data-attr] label').allInnerTexts(), [
+        'Entität für die Lamellen', 'Lamellen nach dem Öffnen', 'Lamellen nach dem Schließen', 'Lamellen im Sonnenschutz', 'Lamellen bei offenem oder gekipptem Fenster', 'Längste Wartezeit auf das Ende der Fahrt',
+    ]);
+    // the cover of this one has no slats
+    const help = cell(page, 'blindTiltEntity').locator('.help');
+    assert.match(await help.innerText(), /kann keine Lamellen verstellen/);
+    assert.ok(await help.evaluate(el => el.classList.contains('warn')));
+    await pick(page, cell(page, 'blindTiltEntity'), 'number.slats');
+    assert.doesNotMatch(await help.innerText(), /kann keine Lamellen verstellen/);
+    assert.equal(await cell(page, 'blindTiltSun').locator('.unit').innerText(), '°');
+    await fill(cell(page, 'blindTiltSun').locator('input'), '-20');
+    assert.equal(await cell(page, 'blindTiltSun').locator('input').getAttribute('aria-invalid'), 'false');
+    // the settings of a shutter stay available, with the words for a blind
+    assert.equal(await cell(page, 'name').locator('label').innerText(), 'Entität der Jalousie');
+    await editorTab(page, 'extra');
+    for (const attr of ['neverRaiseOnClose', 'tolerance', 'sleepEntity', 'betweenPosition', 'heatProtection', 'inSummerNotDown']) {
+        assert.equal(await cell(page, attr).isVisible(), true, attr);
+    }
+    for (const tab of ['main', 'sun', 'extra']) {
+        await editorTab(page, tab);
+        assert.doesNotMatch(await page.locator('.editor .column:visible .row:visible label, .editor .column:visible .row:visible .help').allInnerTexts().then(texts => texts.filter(text => !/kann keine Lamellen/.test(text)).join('\n')), /Rollla|Markise/, tab);
+    }
+    await editorTab(page, 'main');
+    await type.selectOption('shutter');
+    assert.deepEqual(await event(), { ...before, heightDown: '7', blindTiltEntity: 'number.slats', blindTiltSun: '-20' });
+    assert.equal(await card.count(), 0);
+    await type.selectOption('blind');
+    // a tolerance of the user is kept
+    await editorTab(page, 'extra');
+    await fill(cell(page, 'tolerance').locator('input'), '5');
+    await editorTab(page, 'main');
+    await type.selectOption('shutter');
+    assert.equal((await event()).tolerance, '5');
+    // an awning needs other positions, the slats are still there afterwards
+    await type.selectOption('blind');
+    await type.selectOption('awning');
+    assert.equal(await card.count(), 0);
+    await type.selectOption('blind');
+    const { heightUp, heightDown, blindTiltSun, blindTiltEntity } = await event();
+    assert.deepEqual([heightUp, heightDown, blindTiltSun, blindTiltEntity], ['100', '0', '-20', 'number.slats']);
+};
+
+tests['blind: limits of the slats'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ events: [blind()] }) });
+    await addBlinds(page);
+    await openEditor(page);
+    assert.doesNotMatch(await helpOf(page, 'blindTiltEntity'), /kann keine Lamellen/);
+    await fill(cell(page, 'blindTiltDown').locator('input'), '120');
+    assert.equal(await helpOf(page, 'blindTiltDown'), 'Erlaubtes Maximum: 100');
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'blindTiltDown');
+    await fill(cell(page, 'blindTiltDown').locator('input'), '');
+    await fill(cell(page, 'blindTiltWait').locator('input'), '0');
+    assert.equal(await helpOf(page, 'blindTiltWait'), 'Erlaubtes Minimum: 1');
+    await fill(cell(page, 'blindTiltWait').locator('input'), '90');
+    // another entity without slats
+    await page.evaluate(() => window.mock.setEntity('cover.blind', 'closed', { supported_features: 15 }));
+    await settled(page);
+    assert.match(await helpOf(page, 'blindTiltEntity'), /kann keine Lamellen/);
+    assert.deepEqual((await save(page)).events[0], blind({ blindTiltDown: '', blindTiltWait: '90' }));
+};
+
+tests['blind: an older configuration without the settings of the slats'] = async open => {
+    const event = Object.fromEntries(Object.entries(blind()).filter(([key]) => !(key in blindSettings)));
+    const page = await open({ config: makeConfig({ events: [event] }) });
+    await addBlinds(page);
+    await openEditor(page);
+    assert.equal(await isDirty(page), false);
+    await fill(cell(page, 'blindTiltUp').locator('input'), '100');
+    assert.deepEqual((await save(page)).events, [{ ...event, blindTiltUp: '100' }]);
+};
+
+tests['blind: recognized by its entity'] = async open => {
+    for (const [id, type] of [['cover.blind', 'blind'], ['cover.tilting', 'blind'], ['cover.roller', 'shutter'], ['cover.kitchen', 'shutter']]) {
+        const page = await open({ config: makeConfig({ events: [] }) });
+        await addBlinds(page);
+        await goto(page, 'shutters');
+        await action(page, 'add-first').click();
+        await action(page, 'wizard-manual').click();
+        await page.locator('dialog input[type="search"]').fill(id);
+        await page.keyboard.press('Enter');
+        const [event] = (await draft(page)).events;
+        assert.deepEqual([event.name, event.deviceType, event.tolerance], [id, type, type === 'blind' ? '3' : '2']);
+    }
+};
+
+tests['wizard: a blind'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ events: [] }) });
+    await addBlinds(page);
+    await goto(page, 'shutters');
+    await action(page, 'add-first').click();
+    await action(page, 'wizard-start').click();
+    const isChecked = type => page.locator(`.choice[data-value="${type}"] input`).isChecked();
+    // the type follows the entity until the user chooses one
+    await choose(page, 'cover.blind');
+    assert.equal(await isChecked('blind'), true);
+    assert.equal(await page.locator('.wizard .title').innerText(), 'Jalousie einrichten');
+    assert.equal(await cell(page, 'blindTiltEntity').isVisible(), true);
+    await choose(page, 'cover.kitchen');
+    assert.equal(await isChecked('shutter'), true);
+    assert.equal(await cell(page, 'blindTiltEntity').isVisible(), false);
+    await choose(page, 'blind');
+    assert.match(await helpOf(page, 'blindTiltEntity'), /kann keine Lamellen/);
+    await choose(page, 'cover.tilting');
+    assert.doesNotMatch(await helpOf(page, 'blindTiltEntity'), /kann keine Lamellen/);
+    assert.equal(await page.locator('.wizard-title').innerText(), 'Welche Jalousie möchtest du einrichten?');
+    const texts = [];
+    const read = async () => texts.push(await page.locator('.wizard').innerText());
+    await next(page);
+    await read();
+    await fill(cell(page, 'blindTiltUp').locator('input'), '100');
+    await next(page);
+    await read();
+    assert.equal(await cell(page, 'blindTiltDown').locator('input').inputValue(), '0');
+    await next(page);
+    assert.equal(await page.locator('.choice').count(), 3);
+    await choose(page, 'door');
+    await pick(page, cell(page, 'triggerID'), 'binary_sensor.kitchen_window');
+    await read();
+    await fill(cell(page, 'blindTiltVent').locator('input'), '80');
+    await next(page);
+    assert.equal(await cell(page, 'blindTiltSun').isVisible(), false);
+    await choose(page, 'only direction');
+    await read();
+    // closed with half open slats
+    assert.deepEqual([await cell(page, 'heightDownSun').locator('input').inputValue(), await cell(page, 'blindTiltSun').locator('input').inputValue()], ['0', '50']);
+    await next(page);
+    await page.locator('.wizard details summary').click();
+    await read();
+    assert.equal(await cell(page, 'blindTiltWait').isVisible(), true);
+    assert.equal(await cell(page, 'awningTiltMiddle').isVisible(), false);
+    await next(page);
+    await read();
+    await next(page);
+    await read();
+    for (const text of texts) {
+        assert.doesNotMatch(text, /Rollla|Markise/);
+    }
+    for (const text of ['Lamellen nach dem Öffnen: 100 %', 'Lamellen nach dem Schließen: 0 %', 'Lamellen im Sonnenschutz: 50 %', 'Lamellen bei offenem oder gekipptem Fenster: 80 %']) {
+        assert.ok(texts.at(-1).includes(text), `${text}\n${texts.at(-1)}`);
+    }
+    assert.ok(!texts.at(-1).includes('Tolerance') && !texts.at(-1).includes('Abweichung'));
+    await action(page, 'wizard-finish').click();
+    await action(page, 'wizard-close').waitFor();
+    const [event] = (await lastCall(page, 'shuttercontrol/config/save')).config.events;
+    assert.deepEqual(
+        ['name', 'deviceType', 'heightUp', 'heightDown', 'heightDownSun', 'blindTiltUp', 'blindTiltDown', 'blindTiltSun', 'blindTiltVent', 'blindTiltWait', 'tolerance', 'autoDrive'].map(attr => event[attr]),
+        ['cover.tilting', 'blind', '100', '0', '0', '100', '0', '50', '80', '60', '3', 'onlyUp'],
+    );
+};
+
+tests['wizard: the position in the sun protection depends on the slats'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ events: [] }) });
+    await addBlinds(page);
+    await goto(page, 'shutters');
+    await action(page, 'add-first').click();
+    await action(page, 'wizard-start').click();
+    const sunLevel = async () => (await wizardShutter(page)).heightDownSun;
+    // the device class alone does not tell that there are slats
+    await choose(page, 'cover.roller');
+    assert.equal(await page.locator('.choice[data-value="shutter"] input').isChecked(), true);
+    assert.equal(await sunLevel(), '30');
+    await choose(page, 'blind');
+    assert.equal(await sunLevel(), '30');
+    // with an entity for the slats
+    await pick(page, cell(page, 'blindTiltEntity'), 'number.slats');
+    assert.equal(await sunLevel(), '0');
+    await cell(page, 'blindTiltEntity').locator('.clear').click();
+    assert.equal(await sunLevel(), '30');
+    // with another cover
+    await choose(page, 'cover.tilting');
+    assert.equal(await sunLevel(), '0');
+    await choose(page, 'shutter');
+    assert.equal(await sunLevel(), '30');
+    await choose(page, 'awning');
+    await choose(page, 'blind');
+    assert.equal(await sunLevel(), '0');
+    // a position of the user is kept
+    await next(page);
+    await next(page);
+    await next(page);
+    await next(page);
+    await choose(page, 'only direction');
+    await fill(cell(page, 'heightDownSun').locator('input'), '15');
+    await page.locator('[data-goto="device"]').click();
+    await choose(page, 'cover.roller');
+    assert.equal(await sunLevel(), '15');
+};
+
+tests['blind: overview'] = async open => {
+    const events = [blind(), blind({ shutterName: 'Eigene', name: 'cover.kitchen', blindTiltEntity: 'number.slats' }), blind({ shutterName: 'Ohne', name: 'cover.bedroom' }), shutter('Raffstore', 'cover.tilting')];
+    const page = await open({ language: 'de', config: makeConfig({ events }) });
+    await addBlinds(page);
+    const box = tile(page, 'Jalousie Süd');
+    const openPart = name => tile(page, name).locator('.window').evaluate(el => Number(el.style.getPropertyValue('--open')));
+    await settled(page);
+    assert.equal(await box.locator('.window.slats').count(), 1);
+    assert.equal(await tile(page, 'Raffstore').locator('.window.slats').count(), 0);
+    assert.deepEqual([await openPart('Jalousie Süd'), Math.round(await openPart('Eigene') * 100), await openPart('Ohne')], [0.5, 33, 0.5]);
+    // the same position with other slats
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Jalousie_Süd', 'sunProtect'));
+    assert.equal(await box.locator('.shutter-state').innerText(), 'Geschlossen · Sonnenschutz');
+    await page.evaluate(() => window.mock.setEntity('cover.blind', 'closed', { current_tilt_position: 0 }));
+    await page.evaluate(() => window.mock.setEntity('number.slats', '90'));
+    await settled(page);
+    assert.deepEqual([await openPart('Jalousie Süd'), await openPart('Eigene')], [0, 1]);
+    // the slats are in the dialog
+    const tilt = page.locator('dialog .tilt');
+    await box.locator('.shutter-main').click();
+    assert.match(await tilt.innerText(), /^Lamellen\n0\s%$/);
+    assert.equal(await tilt.locator('.slider').getAttribute('aria-label'), 'Jalousie Süd: Lamellen');
+    await fill(tilt.locator('.slider'), '70');
+    await page.waitForFunction(() => window.calls.some(c => c.type === 'shuttercontrol/tilt'));
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/tilt'), { type: 'shuttercontrol/tilt', name: 'cover.blind', tilt: 70 });
+    await page.keyboard.press('Escape');
+    await page.locator('dialog').waitFor({ state: 'detached' });
+    for (const [name, visible] of [['Eigene', true], ['Ohne', false], ['Raffstore', false]]) {
+        await tile(page, name).locator('.shutter-main').click();
+        assert.equal((await tilt.count()) > 0 && (await tilt.isVisible()), visible, name);
+        await page.keyboard.press('Escape');
+        await page.locator('dialog').waitFor({ state: 'detached' });
+    }
+    // a stop also ends the sequence of the backend, the slider is the one of a shutter
+    await page.evaluate(() => window.mock.setEntity('cover.blind', 'opening', { current_position: 40 }));
+    await settled(page);
+    await box.locator('.stop').click();
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/stop'), { type: 'shuttercontrol/stop', name: 'cover.blind' });
+    assert.equal(await box.locator('.level .slider').evaluate(el => el.classList.contains('plain')), false);
+    await goto(page, 'shutters');
+    await page.locator('.table li [data-action="row-menu"]').first().click();
+    await page.locator('.menu [data-action="delete"]').click();
+    assert.match(await page.locator('dialog[open]').innerText(), /Jalousie löschen\s+Möchtest du die Jalousie „Jalousie Süd“ wirklich löschen/);
 };
 
 tests['levels: above 100 only a warning, except for covers'] = async open => {
@@ -3210,6 +3474,10 @@ tests['overview: latest opening with the light sensor'] = async open => {
         await check(mode, Number(heightUp), false);
         await check(mode, Number(heightDownSun), false);
     }
+    // a blind is closed at the same position in the sun protection
+    const blinds = await openAt(open, '06:00', { config: { ...config, events: [blind({ name: 'cover.bedroom', typeUp: 'lightsensor', typeDown: 'off' })] } });
+    await blinds.evaluate(() => window.mock.setValue('shutters.autoState.Jalousie_Süd', 'none'));
+    assert.match(await nextDrives(blinds), /Jalousie Süd \(spätestens\)/);
     // the course of the day tells when such a drive is listed
     await action(page, 'sun').click();
     assert.match(await page.locator('dialog').innerText(), /Fahrten nach Helligkeit stehen nur in der Liste, wenn „Spätestens öffnen“ eingestellt ist/);
@@ -3632,6 +3900,65 @@ if (process.env.SCREENSHOTS) {
                 await next(page);
                 await pick(page, cell(page, 'sleepEntity'), 'input_boolean.presence');
                 await shot('wizard-extras');
+                await next(page);
+                await next(page);
+                await shot('wizard-summary');
+            }
+        }
+    };
+}
+
+if (process.env.SCREENSHOTS) {
+    tests['slats: pictures'] = async open => {
+        const dir = process.env.SCREENSHOTS;
+        fs.mkdirSync(dir, { recursive: true });
+        for (const width of [1280, 390]) {
+            for (const dark of [false, true]) {
+                const events = [
+                    blind(),
+                    blind({ shutterName: 'Jalousie West', name: 'cover.tilting' }),
+                    blind({ shutterName: 'Bad', name: 'cover.kitchen' }),
+                    shutter('Küche', 'cover.living_room_left', { typeUp: 'living' }),
+                    awning(),
+                ];
+                const page = await open({ language: 'de', config: makeConfig({ events }), width, height: width > 500 ? 900 : 844, narrow: width < 870, dark });
+                await addBlinds(page);
+                await addAwnings(page);
+                await page.evaluate(() => {
+                    window.mock.setValue('shutters.autoState.Jalousie_Süd', 'sunProtect');
+                    window.mock.setEntity('cover.tilting', 'open', { current_position: 30, current_tilt_position: 0 });
+                });
+                const shot = async (id, target) => {
+                    await page.waitForTimeout(700);
+                    await target?.evaluate(el => el.scrollIntoView({ block: 'start' }));
+                    await page.screenshot({ path: `${dir}/slats-${width}-${dark ? 'dark' : 'light'}-${id}.png` });
+                };
+                await shot('overview', tile(page, 'Jalousie Süd'));
+                await tile(page, 'Jalousie Süd').locator('[data-action="details"]').click();
+                await shot('details');
+                await page.keyboard.press('Escape');
+                await openEditor(page, 0);
+                await shot('editor');
+                await shot('editor-slats', cell(page, 'blindTiltEntity'));
+                await closeEditor(page);
+                await openEditor(page, 2);
+                await shot('editor-no-slats', cell(page, 'blindTiltEntity'));
+                await closeEditor(page);
+                await goto(page, 'shutters');
+                await action(page, 'add').click();
+                await action(page, 'wizard-start').click();
+                await pick(page, cell(page, 'name'), 'cover.blind');
+                await fill(cell(page, 'shutterName').locator('input'), 'Terrasse');
+                await shot('wizard-device');
+                await shot('wizard-type', page.locator('.choice[data-value="blind"]'));
+                await next(page);
+                await next(page);
+                await shot('wizard-close', cell(page, 'heightDown'));
+                await next(page);
+                await next(page);
+                await choose(page, 'only direction');
+                await shot('wizard-sun', cell(page, 'heightDownSun'));
+                await next(page);
                 await next(page);
                 await next(page);
                 await shot('wizard-summary');

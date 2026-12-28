@@ -12,8 +12,10 @@
  *   coverMax               highest allowed value if the shutter is a cover, other entities have their own range
  *   visible(data)          the field is only shown if this returns true
  *   unitOf                 (number) setting with the sensor, the value has the unit of it
- *   awning                 properties that are different if the shutter is an awning, see shownField()
- *   tilt                   (number) tilt of an awning: 0..100 unless a number entity with an own range sets it
+ *   awning, blind          properties that are different for a device of this type, see shownField()
+ *   tilt                   (number) tilt of an awning or of slats: 0..100 unless a number entity (`unitOf`) with an own
+ *                          range sets it
+ *   warning(states, data)  (entity) translation key of a hint about the entity, `watches` are the settings it depends on
  *   optional               (time) may stay empty
  *   notAfter, after        (time) attr of the time this one must not be later than or must be later than
  *   problem(value, data, config)  additional check of a valid value, same result as checkField()
@@ -24,14 +26,22 @@
  */
 import { areaText, areaTypes, checkAreaName, getAreas, getSetting } from './areas.js';
 import { isTrue, toStr } from './dom.js';
-import { contactDefaults, isEntityId, tiltedDefault } from './ha.js';
+import { canTilt, contactDefaults, isEntityId, tiltedDefault } from './ha.js';
 
 const option = (value, label = value) => ({ value, label });
 
 export const isAwning = shutter => shutter?.deviceType === 'awning';
+/** Venetian blind: a shutter with slats */
+export const isBlind = shutter => shutter?.deviceType === 'blind';
 
 /** The field with the texts for the type of the device */
-export const shownField = (field, data) => (field.awning && isAwning(data) ? { ...field, ...field.awning } : field);
+export const shownField = (field, data) => {
+    const own = isAwning(data) ? field.awning : isBlind(data) ? field.blind : null;
+    return own ? { ...field, ...own } : field;
+};
+
+/** Label of the entity of a device */
+export const ENTITY_LABEL = { label: 'Object-ID shutter', awning: { label: 'Entity of the awning' }, blind: { label: 'Entity of the blind' } };
 
 const isEmpty = value => value === undefined || value === null || value === '';
 
@@ -484,6 +494,13 @@ export function getNewShutter(shutterName, config = {}) {
         awningTiltWait: '30',
         awningTravelTime: '120',
         awningAlarmHold: '15',
+        // slats of a venetian blind, empty: they are not tilted
+        blindTiltEntity: '',
+        blindTiltDown: '0',
+        blindTiltUp: '',
+        blindTiltSun: '50',
+        blindTiltVent: '',
+        blindTiltWait: '60',
         // empty: the global value is used
         lightValueDown: toStr(config.lightsensorDown ?? ''),
         lightValueUp: toStr(config.lightsensorUp ?? ''),
@@ -511,13 +528,33 @@ const AWNING_VALUES = {
     enableAlarmFrost: true,
 };
 
-/** Changes of a shutter that gets another type */
-export function deviceTypeChanges(deviceType) {
-    if (deviceType === 'awning') {
-        return { deviceType, ...AWNING_VALUES };
-    }
+/** Tilting changes the reported position of a blind a little */
+const BLIND_TOLERANCE = '3';
+
+/**
+ * Changes of a shutter that gets another type. A shutter and a blind only differ in the slats, so everything else is
+ * kept between these two.
+ *
+ * @param {string} deviceType the new type
+ * @param {object} current the shutter with its old type
+ * @param {string} [tolerance] value to go back to
+ */
+export function deviceTypeChanges(deviceType, current, tolerance) {
     const template = getNewShutter('');
-    return { deviceType, ...Object.fromEntries(Object.keys(AWNING_VALUES).map(key => [key, template[key]])) };
+    const changes = { deviceType };
+    if (deviceType === 'awning') {
+        Object.assign(changes, AWNING_VALUES);
+    } else if (isAwning(current)) {
+        Object.assign(changes, Object.fromEntries(Object.keys(AWNING_VALUES).map(key => [key, template[key]])));
+    }
+    // only the default value follows the type
+    const value = toStr(current.tolerance ?? template.tolerance);
+    if (deviceType === 'blind' && value === template.tolerance) {
+        changes.tolerance = BLIND_TOLERANCE;
+    } else if (deviceType !== 'blind' && isBlind(current) && value === BLIND_TOLERANCE) {
+        changes.tolerance = tolerance ?? template.tolerance;
+    }
+    return changes;
 }
 
 const areaOptions = config => [
@@ -567,10 +604,11 @@ const checkbox = (attr, label, extra) => ({ attr, label, type: 'checkbox', ...ex
 const entity = (attr, label, kind, extra) => ({ attr, label, type: 'entity', kind, ...extra });
 
 const tilt = (attr, label, extra) => number(attr, label, undefined, undefined, { tilt: true, unitOf: 'awningTiltEntity', unit: '%', ...extra });
+const slats = (attr, label, help) => tilt(attr, label, { unitOf: 'blindTiltEntity', help });
 /** Settings that make no sense for an awning, the backend ignores them */
 const isShutter = data => !isAwning(data);
 
-export const DEVICE_TYPES = [option('shutter', 'Shutter'), option('awning', 'Awning')];
+export const DEVICE_TYPES = [option('shutter', 'Shutter'), option('blind', 'Venetian blind'), option('awning', 'Awning')];
 
 const hasContact = data => !isEmpty(data.triggerID);
 /** A contact of its own reports the tilted window */
@@ -635,6 +673,22 @@ export const SHUTTER_TABS = [
                 ].map(field => ({ ...field, visible: isAwning })),
             },
             {
+                title: 'Slats',
+                fields: [
+                    entity('blindTiltEntity', 'Slats entity', 'level', {
+                        help: 'slats entity help',
+                        watches: ['name'],
+                        // a device without this feature drives like a shutter
+                        warning: (states, data) => (isEmpty(data.blindTiltEntity) && states[data.name] && !canTilt(states[data.name]) ? 'no slats' : null),
+                    }),
+                    slats('blindTiltUp', 'Slats after opening', 'slats up help'),
+                    slats('blindTiltDown', 'Slats after closing', 'slats down help'),
+                    slats('blindTiltSun', 'Slats in sun protection', 'Empty: slats stay'),
+                    slats('blindTiltVent', 'Slats with an open window', 'Empty: slats stay'),
+                    number('blindTiltWait', 'Longest wait for the end of the travel', 1, 600, { unit: 's', limits: [1, Infinity], help: 'slats wait help' }),
+                ].map(field => ({ ...field, visible: isBlind })),
+            },
+            {
                 title: 'Window contact / trigger',
                 fields: [
                     entity('triggerID', 'Trigger ID', 'contact', {
@@ -674,6 +728,7 @@ export const SHUTTER_TABS = [
                     },
                     select('triggerChange', 'Drive by Trigger', DRIVE_OPTIONS, {
                         awning: { label: 'Awning moves when the window / door status changes', help: 'awning window help' },
+                        blind: { label: 'Blind moves when the window / door status changes' },
                     }),
                     select('autoDrive', 'Automatic operation when trigger deviation', DRIVE_OPTIONS, {
                         awning: { label: 'Automatic also with an open window or door' },
@@ -774,10 +829,10 @@ export const SHUTTER_TABS = [
             {
                 title: 'Shutter config',
                 fields: [
-                    checkbox('LateDown', 'late_down', { awning: { label: 'late_down_awning' } }),
+                    checkbox('LateDown', 'late_down', { awning: { label: 'late_down_awning' }, blind: { label: 'late_down_blind' } }),
                     checkbox('inSummerNotDown', 'inSummerNotDown', { visible: isShutter }),
                     checkbox('driveAfterClose', 'DriveAfterClose'),
-                    checkbox('neverRaiseOnClose', 'Never move up when closing', { visible: isShutter, help: 'never raise help' }),
+                    checkbox('neverRaiseOnClose', 'Never move up when closing', { visible: isShutter, help: 'never raise help', blind: { help: 'blind never raise help' } }),
                 ],
             },
             {
@@ -790,8 +845,8 @@ export const SHUTTER_TABS = [
             {
                 title: 'sun protection settings',
                 fields: [
-                    checkbox('KeepSunProtect', 'KeepSunProtect', { awning: { label: 'Keep the awning extended until it closes' } }),
-                    checkbox('heatProtection', 'Heat protection (completely close the roller shutter in the heat)', { visible: isShutter }),
+                    checkbox('KeepSunProtect', 'KeepSunProtect', { awning: { label: 'Keep the awning extended until it closes' }, blind: { label: 'Keep the blind in sun protection' } }),
+                    checkbox('heatProtection', 'Heat protection (completely close the roller shutter in the heat)', { visible: isShutter, blind: { label: 'Heat protection (completely close the blind in the heat)' } }),
                     number('sunProtectEndDely', 'sunProtectEndDely', 0, 999, { unit: 'min' }),
                     number(
                         'tempHeatProtection',
@@ -836,7 +891,7 @@ export const SHUTTER_TABS = [
                     }),
                     number('trigDelyUp', 'trigDelyUp', 0, 999, { unit: 's' }),
                     number('trigDelyDown', 'trigDelyDown', 0, 999, { unit: 's' }),
-                    number('tolerance', 'Tolerance of the reported position', 0, 20, { unit: '%', limits: [0, 100], visible: isShutter, help: 'tolerance help' }),
+                    number('tolerance', 'Tolerance of the reported position', 0, 20, { unit: '%', limits: [0, 100], visible: isShutter, help: 'tolerance help', blind: { help: 'blind tolerance help' } }),
                 ],
             },
             {
@@ -865,6 +920,7 @@ export const SHUTTER_ENTITY_FIELDS = [
     'pauseEntity',
     'sleepEntity',
     'awningTiltEntity',
+    'blindTiltEntity',
 ];
 
 /* ------------------------------------------------------------------ checks */
@@ -936,7 +992,7 @@ export function checkField(field, value, data, config = data) {
             if (field.limits && num > field.limits[1]) {
                 return { key: 'Allowed maximum', value: field.limits[1], blocking: true };
             }
-            if (field.tilt && !/^(input_)?number\./.test(toStr(data?.awningTiltEntity)) && (num < 0 || num > 100)) {
+            if (field.tilt && !/^(input_)?number\./.test(toStr(data?.[field.unitOf])) && (num < 0 || num > 100)) {
                 const isLow = num < 0;
                 return { key: isLow ? 'Allowed minimum' : 'Allowed maximum', value: isLow ? 0 : 100, blocking: true };
             }

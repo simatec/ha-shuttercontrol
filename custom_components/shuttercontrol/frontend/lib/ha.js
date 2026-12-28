@@ -5,6 +5,7 @@
 import { h, icon } from './dom.js';
 
 const COVER_SET_POSITION = 4;
+const COVER_SET_TILT = 128;
 
 export const domainOf = entityId => String(entityId).split('.')[0];
 
@@ -162,6 +163,16 @@ export function levelInfo(state) {
         unit: attributes.unit_of_measurement ?? '%',
         writable: !isUnavailable(state) && LEVEL_DOMAINS.includes(domainOf(state.entity_id)),
     };
+}
+
+/** The cover has slats or can be tilted */
+export function canTilt(state) {
+    return !!state && domainOf(state.entity_id) === 'cover' && (Number(state.attributes.supported_features) & COVER_SET_TILT) !== 0;
+}
+
+/** Type of the device an entity probably belongs to. Many roller blinds have the device class `blind`, so only the tilt counts. */
+export function suggestedType(state) {
+    return state?.attributes.device_class === 'awning' ? 'awning' : canTilt(state) ? 'blind' : 'shutter';
 }
 
 /** State of an entity as Home Assistant shows it */

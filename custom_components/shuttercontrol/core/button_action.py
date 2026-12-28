@@ -7,6 +7,7 @@ from typing import Any
 from .after_alarm import BUTTON as BY, decide
 from .areas import own_area_button
 from .awning import is_awning, is_closed_for_the_day
+from .blind import action_at, is_blind
 from .due import person_moved
 from .js import device_name, is_enabled, js_str, loose_eq, parse_float
 from .level import shutter_level
@@ -189,7 +190,7 @@ class _Button:
             if row["alarmTriggerAction"] == "Manu_Mode":
                 row["alarmTriggerAction"] = self._action_of(row["alarmTriggerLevel"]) or "none"
             return
-        action = self._action_of(current)
+        action = self._action_of(current, here=True)
         level = row[{"sunProtect": "heightDownSun", "down": "heightDown"}.get(action or "up", "heightUp")]
         self._remember(level, action or "up")
         marks = row.marks
@@ -197,8 +198,11 @@ class _Button:
         # it only takes over the position: an older button that has not reached the shutter yet still counts
         row.marks = {**row.marks, BUTTON: marks.get(BUTTON, 0)}
 
-    def _action_of(self, level: Any) -> str | None:
+    def _action_of(self, level: Any, *, here: bool = False) -> str | None:
+        """Action that belongs to a position. `here`: it is the current one."""
         row = self.row
+        if is_blind(row):
+            return action_at(row, level, self.adapter.blind_tilt(row) if here else None, keep=here)
         if loose_eq(level, row["heightDownSun"]):
             return "sunProtect"
         if loose_eq(level, row["heightUp"]) and not is_closed_for_the_day(row):

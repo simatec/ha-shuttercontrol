@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .blind import OPEN_ACTIONS, is_blind
 from .host import Host
 from .js import js_str, parse_float
 from .permission import more_open
@@ -55,18 +56,24 @@ def drop_stored_closing(row: ShutterSettings) -> None:
     """The day has begun and the shutter is open: a closing of the evening does not wait for the window any longer."""
     if row.stored_drive != "schedule" or js_str(row["currentAction"]).startswith("triggered"):
         return
-    if more_open(row, parse_float(row["currentHeight"]), parse_float(row["triggerHeight"])):
+    current, stored = parse_float(row["currentHeight"]), parse_float(row["triggerHeight"])
+    # a blind can be open with the position of the closed one
+    turned = is_blind(row) and current == stored and row["currentAction"] in OPEN_ACTIONS
+    if turned or more_open(row, current, stored):
         row["triggerHeight"] = row["currentHeight"]
         row["triggerAction"] = row["currentAction"]
         row.stored_drive = None
 
 
-def skip_opening(row: ShutterSettings, level: float, action: str) -> None:
+def skip_opening(row: ShutterSettings, level: float, action: str, before: object = None) -> None:
     """The opening is not carried out and not made up for.
 
     If the window has moved the shutter, closing it brings the shutter back to the position before. That is the closed
-    one of the night, but the day has begun.
+    one of the night, but the day has begun. `before`: action before the opening, for the window may only have turned the
+    slats.
     """
-    if more_open(row, parse_float(row["currentHeight"]), parse_float(row["triggerHeight"])):
+    current, stored = parse_float(row["currentHeight"]), parse_float(row["triggerHeight"])
+    turned = is_blind(row) and current == stored and js_str(before).startswith("triggered")
+    if turned or more_open(row, current, stored):
         row["triggerHeight"] = level
         row["triggerAction"] = action

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configurer ShutterControl",
-        "description": "ShutterControl pilote vos volets et stores selon l'heure, la position du soleil, la température, la luminosité, les contacts de fenêtre et les alarmes.\n\nLes appareils, les horaires et tous les autres réglages se configurent ensuite dans la barre latérale, sous **Commande des volets**. Les champs ci-dessous sont facultatifs et peuvent être modifiés plus tard.",
+        "description": "ShutterControl pilote vos volets, stores vénitiens et stores bannes selon l'heure, la position du soleil, la température, la luminosité, les contacts de fenêtre et les alarmes.\n\nLes appareils, les horaires et tous les autres réglages se configurent ensuite dans la barre latérale, sous **Commande des volets**. Les champs ci-dessous sont facultatifs et peuvent être modifiés plus tard.",
         "data": {
           "publicHolInstance": "Jours fériés",
           "publicHolInvert": "L'entité est un capteur de jour ouvré"

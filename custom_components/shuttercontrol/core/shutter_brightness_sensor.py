@@ -7,6 +7,7 @@ from typing import Any
 from .after_alarm import decide
 from .areas import is_own_down_action
 from .awning import ALARM_ACTIONS
+from .blind import is_blind, turns
 from .due import is_opening_due, note_due
 from .js import device_name, is_enabled, is_nan, js_str, loose_eq, parse_float, to_number
 from .level import shutter_level
@@ -55,6 +56,9 @@ def is_in_night_position(shutter: Any) -> bool:
     # a shutter that is not open and not at the sun protection height still counts as closed for the night
     if action in NO_ACTIONS and js_str(shutter["lastAutoAction"]) in NO_ACTIONS:
         height = parse_float(shutter["currentHeight"])
+        if is_blind(shutter) and height == parse_float(shutter["heightDown"]):
+            # closed and half open slats can have the same position
+            return True
         return height != parse_float(shutter["heightUp"]) and height != parse_float(shutter["heightDownSun"])
     return False
 
@@ -219,9 +223,16 @@ async def _close(adapter: Any, rows: list[Any], row: ShutterSettings, delay: flo
             text = "Lightsensor #8" if released else "Lightsensor #9"
             await set_shutter_state(adapter, rows, row, level, name_device, text, reason=LIGHT_SENSOR)
             log.debug(f"last automatic Action for {name}: {js_str(row['lastAutoAction'])}")
+        elif is_blind(row) and row["currentAction"] == "triggered" and row["triggerAction"] == action:
+            log.debug(f"Lightsensor down {name}: closed already, the slats are open because of the window")
         elif current == level and (not loose_eq(row["currentHeight"], level) or row["currentAction"] != action):
             row["currentHeight"] = level
             row["currentAction"] = action
+            if is_blind(row):
+                row["lastAutoAction"] = "Down_Brightness"
+                if released:
+                    row["triggerHeight"] = level
+                    row["triggerAction"] = action
             await set_shutter_info(adapter, rows, row, name_device, reason=LIGHT_SENSOR)
             log.debug(f"Lightsensor down {name} already down at: {js_str(level)}% - setting current action: {action}")
         if released:
@@ -229,7 +240,11 @@ async def _close(adapter: Any, rows: list[Any], row: ShutterSettings, delay: flo
             adapter.create_task(
                 drive_window_level(adapter, rows, row, level, action, name_device), "driveWindowLevel"
             )
-    elif loose_eq(row["driveAfterClose"], True) and current is not None and current != level and usual:
+    elif (
+        loose_eq(row["driveAfterClose"], True)
+        and current is not None
+        and ((current != level and usual) or (current == level and turns(row, action)))
+    ):
         store_drive(row, level, action)
         log.info(f"Lightsensor #4 Will close ID: {name} value: {js_str(level)}% after the window has been closed")
     await adapter.delay(delay)
@@ -274,6 +289,8 @@ async def _open(adapter: Any, rows: list[Any], row: ShutterSettings, delay: floa
         current = shutter_level(adapter, row, state.val)
 
     if released or not window.configured:
+        if current == level and turns(row, action):
+            row["lastAutoAction"] = "up_Brightness"
         drives = current != level and row["lastAutoAction"] != "up_Brightness"
         if current is not None and (drives or current == level):
             row["currentAction"] = action
@@ -297,7 +314,7 @@ async def _open(adapter: Any, rows: list[Any], row: ShutterSettings, delay: floa
             )
             log.info(f"Lightsensor {number} Will open ID: {name} value: {js_str(level)}% after {after}")
     else:
-        skip_opening(row, level, action)
+        skip_opening(row, level, action, row["currentAction"])
     await adapter.delay(delay)
 
 

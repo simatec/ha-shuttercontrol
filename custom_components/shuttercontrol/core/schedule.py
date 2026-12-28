@@ -11,6 +11,7 @@ from typing import Any
 
 from .after_alarm import decide, wanted_position
 from .awning import is_awning
+from .blind import is_blind, turns
 from .due import START, forget_due, note_due
 from .host import Host
 from .is_summer_time import check_in_summer_not_down, get_xmas_level
@@ -138,6 +139,7 @@ async def open_row(
         log.debug(f"{name} was moved by a person in the meantime - nothing to do")
         await adapter.delay(plan.delay)
         return
+    before, turned = row["currentAction"], turns(row, action)
     row["currentAction"] = action
     # position to return to after an alarm
     row["alarmTriggerLevel"] = level
@@ -171,11 +173,13 @@ async def open_row(
                 await set_shutter_state(adapter, rows, row, level, device, text, reason=plan.reason)
                 log.debug(f"last automatic Action for {name}: {plan.auto_action}")
             else:
+                if turned:
+                    row["lastAutoAction"] = plan.auto_action
                 await set_shutter_info(adapter, rows, row, device, reason=plan.reason)
                 log.debug(f"{name} already up at: {js_str(level)}% - setting current action: {action}")
         elif window.configured:
             # moved a short time ago (noGoTime), maybe by the window
-            skip_opening(row, level, action)
+            skip_opening(row, level, action, before)
     elif loose_eq(row["driveAfterClose"], True):
         state = await adapter.get_foreign_state(row["name"])
         if state is not None and state.val is not None:
@@ -184,7 +188,7 @@ async def open_row(
             before, after = plan.stored if current != level else plan.stored_there
             log.info(f"{before}Will open ID: {name} value: {js_str(level)}% after {after}")
     else:
-        skip_opening(row, level, action)
+        skip_opening(row, level, action, before)
     await adapter.delay(plan.delay)
 
 
@@ -311,9 +315,10 @@ async def close_row(
         state = await adapter.get_foreign_state(row["name"])
         if state is not None and state.val is not None:
             current = shutter_level(adapter, row, state.val)
+            turned = turns(row, final)
             row["currentHeight"] = level
             row["currentAction"] = final
-            if released and (current != level or plan.reset_there):
+            if released and (current != level or plan.reset_there or is_blind(row)):
                 row["triggerHeight"] = level
                 row["triggerAction"] = final
             if current != level:
@@ -322,6 +327,8 @@ async def close_row(
                 await set_shutter_state(adapter, rows, row, level, device, text, reason=plan.reason)
                 log.debug(f"last automatic Action for {name}: {plan.auto_action}")
             else:
+                if turned:
+                    row["lastAutoAction"] = plan.auto_action
                 await set_shutter_info(adapter, rows, row, device, reason=plan.reason)
                 log.debug(f"{name} already down at: {js_str(level)}% - setting current action: {action}")
         if released:
@@ -334,7 +341,7 @@ async def close_row(
         if (
             state is not None
             and state.val is not None
-            and shutter_level(adapter, row, state.val) != level
+            and (shutter_level(adapter, row, state.val) != level or turns(row, final))
         ):
             store_drive(row, level, "frost" if action == "frost" else plan.stored_action or action)
             log.info(f"{plan.stored} Will close ID: {name} value: {js_str(level)}% after the window has been closed")

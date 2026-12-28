@@ -113,8 +113,33 @@ class Host(ABC):
         state = await self.get_foreign_state(row["name"])
         return state is not None and is_finite(value := parse_float(state.val)) and abs(value - level) <= LEVEL_TOLERANCE
 
+    async def drive_blind(self, row: ShutterSettings, level: Any, tilt: int | float | None) -> None:
+        """Drive a venetian blind and turn its slats afterwards, None: they are not touched.
+
+        Everything that was requested for the slats before is void.
+        """
+        await self.set_foreign_state(row["name"], level, False)
+
+    async def tilt_blind(self, row: ShutterSettings, tilt: int | float | None) -> bool:
+        """Turn the slats of a blind that is at its position or on the way to it, None: they are not touched.
+
+        Returns False if there is nothing to do, e.g. because they have this tilt already.
+        """
+        return False
+
+    async def is_blind_at(self, row: ShutterSettings, level: int | float) -> bool:
+        """The blind is at this level or was sent there, so it needs no command for the position."""
+        state = await self.get_foreign_state(row["name"])
+        return state is not None and parse_float(state.val) == level
+
+    def blind_tilt(self, row: ShutterSettings) -> int | float | None:
+        """Reported tilt of the slats, None: not known."""
+        return None
+
     def on_drive(self, row: ShutterSettings, level: int | float, reason: str) -> None:  # noqa: B027 - optional
         """The core has just sent a drive command: once per command, before level and action are written to the states.
+
+        Also for a blind of which only the slats are turned.
 
         `reason` is one of reasons.REASONS, row["currentAction"] is the action of the drive. A drive of a person in the
         panel does not pass the core, the runtime reports it itself (reasons.PANEL).

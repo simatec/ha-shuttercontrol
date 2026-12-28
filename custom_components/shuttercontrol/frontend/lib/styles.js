@@ -413,6 +413,8 @@ input[type='time'].input { min-width: 0; }
     transition: transform 0.6s;
 }
 .window > .icon { display: none; }
+/* a blind: there are gaps between open slats */
+.window.slats > .window-blind { background: repeating-linear-gradient(to top, color-mix(in srgb, var(--text) 46%, var(--surface)) 0 calc(5px - 3px * var(--open, 0.5)), transparent calc(5px - 3px * var(--open, 0.5)) 6px); }
 .shutter.unavailable .window { display: flex; align-items: center; justify-content: center; color: var(--text-2); background: var(--hover); }
 .shutter.unavailable .window::before, .shutter.unavailable .window-blind { display: none; }
 .shutter.unavailable .window > .icon { display: block; width: 20px; height: 20px; }

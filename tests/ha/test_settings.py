@@ -97,6 +97,12 @@ def test_conversion() -> None:
             "same position 100",
         ),
         ({"events": [shutter(entity="number.a", deviceType="awning", awningTiltEntity="number.a")]}, "different"),
+        ({"events": [shutter(blindTiltEntity="light.tilt")]}, "cannot be driven"),
+        ({"events": [shutter(blindTiltDown="120")]}, "blindTiltDown"),
+        ({"events": [shutter(blindTiltVent="-1")]}, "blindTiltVent"),
+        ({"events": [shutter(blindTiltSun="x")]}, "blindTiltSun"),
+        ({"events": [shutter(blindTiltWait="0")]}, "blindTiltWait"),
+        ({"events": [shutter(entity="number.a", deviceType="blind", blindTiltEntity="number.a")]}, "different"),
         ({"pauseEntity": "nothing"}, "pauseEntity"),
         ({"pauseCatchUp": "x"}, "pauseCatchUp"),
         ({"catchUp": 5}, "catchUp"),
@@ -203,9 +209,21 @@ def test_awning() -> None:
     assert validate_config({"events": [row]})["events"][0]["awningTiltEntity"] == ""
 
 
+def test_blind() -> None:
+    """The same as for awnings: numbers of a number entity have its range, nothing means that the slats stay."""
+    row = shutter(
+        deviceType="blind", blindTiltEntity="input_number.tilt", blindTiltDown=-90, blindTiltUp=" ", blindTiltSun=30.5,
+        blindTiltWait=45,
+    )  # fmt: skip
+    saved = validate_config({"events": [row]})["events"][0]
+    assert [saved[f"blindTilt{key}"] for key in ("Down", "Up", "Sun", "Wait")] == ["-90", "", "30.5", "45"]
+    row = shutter(deviceType="blind", blindTiltEntity="cover.kitchen")
+    assert validate_config({"events": [row]})["events"][0]["blindTiltEntity"] == ""
+
+
 def test_shutter_of_an_older_version() -> None:
     """Rows without the settings of awnings are valid and stay shutters."""
-    old = {key: value for key, value in shutter().items() if key != "deviceType" and not key.startswith("awning")}
+    old = {key: value for key, value in shutter().items() if not key.startswith(("deviceType", "awning", "blind"))}
     saved = validate_config({"events": [old]})["events"][0]
     assert "deviceType" not in saved
     assert {key: saved[key] for key in old} == old

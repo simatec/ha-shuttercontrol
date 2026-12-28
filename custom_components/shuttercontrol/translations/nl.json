@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "ShutterControl instellen",
-        "description": "ShutterControl beweegt je rolluiken en zonneschermen op basis van tijd, zonnestand, temperatuur, helderheid, raamcontacten en alarmen.\n\nApparaten, tijden en alle andere instellingen configureer je daarna in de zijbalk onder **Rolluikbediening**. De onderstaande velden zijn optioneel en kunnen later worden gewijzigd.",
+        "description": "ShutterControl beweegt je rolluiken, jaloezieën en zonneschermen op basis van tijd, zonnestand, temperatuur, helderheid, raamcontacten en alarmen.\n\nApparaten, tijden en alle andere instellingen configureer je daarna in de zijbalk onder **Rolluikbediening**. De onderstaande velden zijn optioneel en kunnen later worden gewijzigd.",
         "data": {
           "publicHolInstance": "Feestdagen",
           "publicHolInvert": "De entiteit is een werkdagsensor"

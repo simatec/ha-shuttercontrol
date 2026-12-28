@@ -75,13 +75,14 @@ function createControl(ctx, field, model) {
             const current = state && `${t('Current value')}: ${describeValue(ctx.hass, state)}`;
             const missing = !state && value() ? t('Entity not found') : '';
             const wrong = state && wrongKind(field.kind, state);
-            const hints = [field.help && t(field.help), current || missing, wrong && t(wrong)];
+            const warning = field.warning?.(ctx.hass?.states || {}, model.get());
+            const hints = [field.help && t(field.help), current || missing, wrong && t(wrong), warning && t(warning)];
             const problem = update(hints.filter(Boolean).join(' · '));
-            help.classList.toggle('warn', !!(missing || wrong) && !problem);
+            help.classList.toggle('warn', !!(missing || wrong || warning) && !problem);
             markInvalid(picker.el.firstChild, problem);
             picker.sync();
         };
-        ctx.watch(picker.el, { ids: () => [toStr(value())], update: sync });
+        ctx.watch(picker.el, { ids: () => [field.attr, ...(field.watches || [])].map(attr => toStr(model.value(attr))), update: sync });
         return { el: picker.el, label, help, sync, open: picker.open };
     }
 

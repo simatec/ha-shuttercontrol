@@ -6,6 +6,7 @@ from typing import Any
 
 from .after_alarm import BUTTON as BUTTON_DRIVE, RETURN
 from .awning import extends_upwards, is_awning
+from .blind import OPEN_ACTIONS, is_blind, slats, turns, ventilates
 from .due import note_missed
 from .js import device_name, is_enabled, js_str, loose_eq, parse_float, parse_int, to_number, truthy
 from .level import shutter_level
@@ -108,6 +109,11 @@ class _TriggerChange:
             or (level > target and converted)
         )
 
+    def _only_slats(self, level: Any, target: float) -> bool:
+        """A blind is where the window needs it, but it ventilates with other slats."""
+        row = self.row
+        return level == target and not row.manual_pending and ventilates(row, level, row["currentAction"])
+
     async def _opened(self, change: Any) -> None:
         adapter, row = self.adapter, self.row
         if await why_blocked(adapter, row, WINDOW, opening=True) is not None:
@@ -119,7 +125,7 @@ class _TriggerChange:
         level = await self._level()
         if level is None:
             return
-        if change == "off" or level == target or not self._rises(level, target):
+        if change == "off" or not (self._only_slats(level, target) or level != target and self._rises(level, target)):
             self._remember(level, row["currentAction"])
             await shutter_state(row["name"], adapter, self.rows, False)
             return
@@ -138,7 +144,7 @@ class _TriggerChange:
         target = parse_float(row["triggerDriveTildet" if window.released else "triggerDrive"])
         if is_void(row, wait):
             level = parse_float(row["currentHeight"])
-            if level == target or not self._rises(level, target):
+            if not (self._only_slats(level, target) or level != target and self._rises(level, target)):
                 self._remember(level, row["currentAction"])
                 return
         self._remember(level, row["currentAction"])
@@ -164,6 +170,9 @@ class _TriggerChange:
         trigger_height = parse_float(row["triggerHeight"])
         opening = level is not None and more_open(row, trigger_height, level)
         moves = level is not None and level != trigger_height
+        if level == trigger_height and self._turns_back():
+            moves = True
+            opening = row.stored_drive == "schedule" and row["triggerAction"] in OPEN_ACTIONS
         # as in the original the way back needs autoDown, but an opening that was blocked needs autoUp
         by_direction = opening and row.stored_drive == "schedule"
         if not by_direction and row["ignoreTriggerAutoState"] is not True:
@@ -184,6 +193,13 @@ class _TriggerChange:
             note_missed(row, blocked, opening=opening)
             row.return_after_pause = blocked == PAUSE and row["dueMissed"] != PAUSE
         return blocked is None
+
+    def _turns_back(self) -> bool:
+        """A blind is at the position of the way back already, but its slats have to be turned."""
+        row = self.row
+        if row.stored_drive is None and not turns(row, row["triggerAction"]):
+            return False
+        return is_blind(row) and slats(row, row["triggerAction"], row["triggerHeight"]) is not None
 
     async def _closed(self) -> None:
         """onlyDown, upDown: return to the position before the window was opened."""
@@ -215,9 +231,11 @@ class _TriggerChange:
 
     async def _already_there(self) -> None:
         row = self.row
+        # slats that the window has not changed stay as they are, also when a person has turned them
+        tilt = self._turns_back()
         row["currentHeight"] = row["triggerHeight"]
         row["currentAction"] = row["triggerAction"]
-        await set_shutter_info(self.adapter, self.rows, row, self.name_device, reason=WINDOW_CLOSED)
+        await set_shutter_info(self.adapter, self.rows, row, self.name_device, reason=WINDOW_CLOSED, tilt=tilt)
         self.adapter.log.debug(
             f"shutter trigger released {self.name} already in place: {js_str(row['triggerHeight'])}%, "
             f"action: {js_str(row['triggerAction'])}"

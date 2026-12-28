@@ -44,14 +44,15 @@ REASONS: dict[str, tuple[str, str]] = {
 }
 
 
-def logbook_message(language: str, reason: str, position: Any, tilt: Any = None) -> str:
+def logbook_message(language: str, reason: str, position: Any, tilt: Any = None, *, slats: bool = False) -> str:
     """Readable text of a movement."""
     german = language.split("-")[0].lower() == "de"
     # an unknown reason is still readable
     text = REASONS[reason][german] if reason in REASONS else reason.replace("_", " ")
     message = f"{'fährt auf' if german else 'moves to'} {js_str(position)} %"
     if tilt is not None:
-        message += f", {'Neigung' if german else 'tilt'} {js_str(tilt)} %"
+        label = ("Lamellen" if german else "slats") if slats else "Neigung" if german else "tilt"
+        message += f", {label} {js_str(tilt)} %"
     return f"{message} ({text})"
 
 
@@ -68,6 +69,7 @@ def async_report_movement(
     reason: str,
     action: Any,
     logbook: bool,
+    slats: bool = False,
 ) -> None:
     """Fire the event of a movement and write the entry in the logbook."""
     data = {"entity_id": entity_id, "name": name, "position": position, "reason": reason, "action": action}
@@ -84,7 +86,7 @@ def async_report_movement(
             EVENT_LOGBOOK_ENTRY,
             {
                 "name": name,
-                "message": logbook_message(hass.config.language, reason, position, tilt),
+                "message": logbook_message(hass.config.language, reason, position, tilt, slats=slats),
                 "domain": DOMAIN,
                 "entity_id": entity_id,
             },

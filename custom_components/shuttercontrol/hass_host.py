@@ -25,11 +25,11 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .awning_driver import AwningDriver, tilt_axis
+from .awning_driver import AwningDriver
+from .blind_driver import TILT_SHIFT, BlindDriver
 from .const import (
     CONF_EVENTS,
     CONTROL_PAUSE,
-    DEFAULT_SHUTTER,
     DOMAIN,
     SHUTTER_PAUSE,
     SIGNAL_HOLDS,
@@ -39,9 +39,11 @@ from .const import (
 )
 from .contacts import ContactCombiner, WindowContact, is_contact
 from .core.awning import is_awning, tilt_target
+from .core.blind import is_blind, slats
 from .core.host import LEVEL_TOLERANCE, Host
 from .core.is_summer_time import to_bool
 from .core.js import device_name, is_finite, parse_float, round_level, strict_eq
+from .core.level import level_tolerance
 from .core.reasons import PANEL
 from .core.types import ShutterSettings, State
 from .foreign import DriveCommand, convert_text, drive_command, is_cover, is_moving, state_value
@@ -50,6 +52,7 @@ from .movement import async_report_movement
 from .scheduler import CronTime
 from .settings import restore_contact_states, runtime_config, shutter_ids, strip_runtime_fields
 from .states import default_states, is_deleted_area_state
+from .tilt import tilt_axis
 
 _LOGGER = logging.getLogger(__package__)
 
@@ -60,6 +63,9 @@ MOVING_TIMEOUT = 180
 STOP_SETTLE = 5
 # ... and some report positions while driving without the state "opening"/"closing" (seconds).
 REPORT_SETTLE = 10
+
+# The position of a blind may change this much (percent) when a person turns its slats, this is no drive
+TURNED_SHIFT = 5
 
 # Delay of the store after a change (seconds). Sensor values are only needed after a restart.
 SAVE_DELAY_OWN = 10
@@ -161,6 +167,7 @@ class HassHost(Host):
         # positions of the devices at the end of the previous run
         self._last_levels: dict[str, int | float] = {}
         self._awnings = AwningDriver(hass, self)
+        self._blinds = BlindDriver(hass, self)
 
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
         self._save_handle: asyncio.TimerHandle | None = None
@@ -192,6 +199,7 @@ class HassHost(Host):
         self.objects = dict(data.get("objects", {}))
         self._foreign = {key: _state_from_dict(value) for key, value in data.get("foreign", {}).items()}
         self._aliases = dict(data.get("aliases", {}))
+        self._blinds.load(data.get("blinds", {}))
         self._last_alive = data.get("alive")
         self._last_levels = {
             row["name"]: state.val
@@ -228,6 +236,7 @@ class HassHost(Host):
             await self._holidays.async_refresh()
         if self._unloading:  # unloaded while waiting for a calendar
             return
+        self._blinds.resume()
         self.adapter = factory(self)
         self.running = True
         async_dispatcher_send(self.hass, SIGNAL_RUNTIME)
@@ -243,6 +252,7 @@ class HassHost(Host):
             self._unloading = True
             # before the core stores its states: a travel that was not sent does not take place
             self._awnings.stop()
+            self._blinds.stop()
             if self.adapter is not None:
                 try:
                     await self.adapter.on_unload()
@@ -287,6 +297,7 @@ class HassHost(Host):
             "objects": dict(self.objects),
             "foreign": {key: _state_to_dict(state) for key, state in self._foreign.items()},
             "aliases": {key: dict(alias) for key, alias in self._aliases.items()},
+            "blinds": self._blinds.pending(),
             "reasons": dict(self.reasons),
             # a core that never started has not missed less than before
             "alive": self._last_alive if self._alive is None else self._alive,
@@ -554,6 +565,32 @@ class HassHost(Host):
         """The awning really is at this level or on its way to it, whatever was requested."""
         return self._awnings.is_at(row, level)
 
+    async def drive_blind(self, row: ShutterSettings, level: Any, tilt: float | None) -> None:
+        """Drive a venetian blind and turn its slats when it has arrived."""
+        self._blinds.drive(row, level, tilt, self._command(row["name"], level, False, self._own_from))
+
+    async def tilt_blind(self, row: ShutterSettings, tilt: float | None) -> bool:
+        """Turn the slats of a blind that is at its position or on the way to it."""
+        cached = self._foreign.get(row["name"])
+        return self._blinds.tilt(row, None if cached is None else cached.val, tilt)
+
+    async def is_blind_at(self, row: ShutterSettings, level: float) -> bool:
+        """The blind is at this level or was sent there."""
+        entity_id = row["name"]
+        cached = self._foreign.get(entity_id)
+        if cached is None or not _same(cached.val, level):
+            return False
+        if (drive := self._drives.get(entity_id)) is None:
+            # not acknowledged: the blind never reported that it has arrived
+            return cached.ack
+        on_its_way = drive.commanded and not drive.timed_out and not self._blinds.is_refused(entity_id)
+        return on_its_way and _same(drive.target, level)
+
+    def blind_tilt(self, row: ShutterSettings) -> float | None:
+        """Reported tilt of the slats."""
+        axis = tilt_axis(self.hass, row)
+        return None if axis is None else axis.value(self.hass.states.get(axis.entity_id))
+
     @callback
     def async_user_drive(self, entity_id: str, level: float, action: str | None = None) -> None:
         """Drive a shutter as the user does it in the overview, the core sees a manual drive.
@@ -603,6 +640,11 @@ class HassHost(Host):
             self._back_to_manual.discard(device)
         position = parse_float(level)
 
+        def tilt() -> Any:
+            if not (is_awning(row) or is_blind(row)) or tilt_axis(self.hass, row) is None:
+                return None
+            return tilt_target(row, action) if is_awning(row) else slats(row, action, level)
+
         def report() -> None:
             async_report_movement(
                 self.hass,
@@ -611,28 +653,41 @@ class HassHost(Host):
                 name=row["shutterName"],
                 device=device,
                 position=position if is_finite(position) else None,
-                tilt=tilt_target(row, action) if is_awning(row) and tilt_axis(self.hass, row) is not None else None,
+                tilt=tilt(),
                 reason=reason,
                 action=action,
                 logbook=self.config["logbook"] is True,
+                slats=is_blind(row),
             )
 
         if is_awning(row):
             self._awnings.report_drive(row["name"], report)
+        elif is_blind(row):
+            self._blinds.report_drive(row["name"], report)
         else:
             report()
 
     @callback
     def async_user_tilt(self, row: ShutterSettings, value: float) -> None:
-        """Tilt an awning as the user does it in the overview."""
+        """Tilt an awning or the slats of a blind as the user does it in the overview."""
+        if is_blind(row):
+            # the position stays, so the automatic goes on: the tilt lasts until its next drive
+            cached = self._foreign.get(row["name"])
+            self._blinds.tilt(row, None if cached is None else cached.val, value)
+            return
         self._person_drives(row["name"])
         self._awnings.tilt(row, value)
 
     @callback
     def async_user_stop(self, entity_id: str) -> None:
-        """Stop an awning and the rest of its sequence."""
-        self._person_drives(entity_id)
-        self._awnings.interrupt(entity_id)
+        """Stop an awning or a blind and the rest of its sequence."""
+        if self.blind(entity_id) is None:
+            self._person_drives(entity_id)
+            self._awnings.interrupt(entity_id)
+        else:
+            if self.is_travelling(entity_id):
+                self._person_drives(entity_id)
+            self._blinds.interrupt(entity_id)
 
         async def stop() -> None:
             try:
@@ -648,15 +703,24 @@ class HassHost(Host):
         """Settings of the awning with this entity, None for a shutter."""
         return next((row for row in self.config[CONF_EVENTS] if row["name"] == entity_id and is_awning(row)), None)
 
+    def blind(self, entity_id: str) -> ShutterSettings | None:
+        """Settings of the blind with this entity, None for other devices."""
+        return next((row for row in self.config[CONF_EVENTS] if row["name"] == entity_id and is_blind(row)), None)
+
     @callback
-    def _command(self, entity_id: str, val: Any, ack: bool, from_: str, action: Any = None) -> None:
+    def _command(
+        self, entity_id: str, val: Any, ack: bool, from_: str, action: Any = None
+    ) -> asyncio.Task[bool] | None:
+        """Send a command. Returns the service call unless it is up to the sequence of an awning."""
         if isinstance(val, str):
             val = convert_text(val)
         self._track(entity_id)
         old = self._foreign.get(entity_id)
         if ack:
             self._write_foreign(entity_id, val, True, from_)
-            return
+            return None
+        # the slats belonged to the last command
+        self._blinds.cancel(entity_id)
         if is_finite(val) and (row := self.awning(entity_id)) is not None:
             # the core expects the requested level as state at once, the command follows when the tilt allows it
             if not self._awnings.travels_to(entity_id, val):
@@ -664,7 +728,7 @@ class HassHost(Host):
                 self._forget_drive(entity_id)
             self._write_foreign(entity_id, val, False, from_)
             self._awnings.drive(row, val, action, None if old is None else old.val)
-            return
+            return None
         state = self.hass.states.get(entity_id)
         command = drive_command(entity_id, val, state, self.log)
 
@@ -677,9 +741,10 @@ class HassHost(Host):
                 previous = old.val
             self._expect(entity_id, val, command, previous)
         self._write_foreign(entity_id, val, False, from_)
-        if command is not None:
-            # not cancelled by an unload: a command that was sent must reach the device
-            self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
+        if command is None:
+            return None
+        # not cancelled by an unload: a command that was sent must reach the device
+        return self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
 
     @callback
     def _forget_drive(self, entity_id: str) -> None:
@@ -732,6 +797,63 @@ class HassHost(Host):
         if self.adapter is not None:
             self.adapter.on_drive_skipped(entity_id, value, pending)
         self._write_foreign(entity_id, value, True, FROM_HASS)
+
+    # ---- called by the sequence of a blind ----------------------------------------------------------
+
+    @callback
+    def is_travelling(self, entity_id: str) -> bool:
+        """The blind is on its way, because of a command or of somebody else."""
+        state = self.hass.states.get(entity_id)
+        return entity_id in self._drives or (
+            state is not None and is_moving(state) and not self._blinds.is_tilting(entity_id)
+        )
+
+    @callback
+    def blind_arrived(self, entity_id: str) -> None:
+        """The travel is over. Changes of the position that follow come from the slats."""
+        drive, value = self._drives.get(entity_id), state_value(self.hass.states.get(entity_id))
+        if drive is not None and drive.commanded and value is not None:
+            self._finish_drive(entity_id, value)
+
+    @callback
+    def blind_turned(self, entity_id: str) -> None:
+        """The slats have their tilt. The position is still the requested one, also if a little more is reported."""
+        state = self.hass.states.get(entity_id)
+        cached = self._foreign.get(entity_id)
+        if state is None or cached is None or (value := state_value(state)) is None:
+            return
+        if (
+            not is_moving(state)
+            and is_finite(value)
+            and is_finite(cached.val)
+            and abs(value - cached.val) <= TILT_SHIFT
+        ):
+            self._forget_drive(entity_id)
+            if value == cached.val:
+                self._aliases.pop(entity_id, None)
+            else:
+                self._aliases[entity_id] = {"reported": value, "val": cached.val, "final": True}
+            if not cached.ack:
+                self._write_foreign(entity_id, cached.val, True, FROM_HASS)
+            self._schedule_save(SAVE_DELAY_OWN)
+            return
+        self._report(state)
+
+    def _is_turned(self, entity_id: str, reported: Any) -> bool:
+        """Somebody else has turned the slats of a blind. The position only has changed a little, this is no drive."""
+        old = self._foreign.get(entity_id)
+        if (
+            old is None
+            or not (is_finite(old.val) and is_finite(reported))
+            or not is_cover(entity_id)
+            or (row := self.blind(entity_id)) is None
+            or tilt_axis(self.hass, row) is None
+        ):
+            return False
+        alias = self._aliases.get(entity_id)
+        # several small changes in the same direction are a drive
+        position = alias["reported"] if alias and alias.get("final") and _same(alias["val"], old.val) else old.val
+        return abs(reported - position) <= max(level_tolerance(row), TURNED_SHIFT)
 
     async def _call_service(self, entity_id: str, val: Any, command: DriveCommand) -> bool:
         try:
@@ -856,9 +978,7 @@ class HassHost(Host):
         row = next((row for row in self.config[CONF_EVENTS] if row["name"] == entity_id), None)
         if row is None or is_awning(row) or not (is_finite(position) and is_finite(target) and is_finite(value)):
             return False
-        tolerance = parse_float(row["tolerance"])
-        if not is_finite(tolerance):
-            tolerance = parse_float(DEFAULT_SHUTTER["tolerance"])
+        tolerance = level_tolerance(row)
         if tolerance > 0 and abs(value - position) <= tolerance:
             return True
         step = self.config["shutterStateRound"]
@@ -879,6 +999,11 @@ class HassHost(Host):
         if self._awnings.holds(entity_id):
             return
         drive = self._drives.get(entity_id)
+        if drive is None and self._blinds.is_tilting(entity_id):
+            if self._blinds.is_shift(entity_id, value):
+                return
+            # a person drives it
+            self._blinds.cancel(entity_id)
 
         if is_moving(state):
             self._report_moving(state, value, drive)
@@ -972,7 +1097,10 @@ class HassHost(Host):
 
     @callback
     def _accept(self, entity_id: str, value: Any) -> None:
-        value = self._unalias(entity_id, value)
+        reported, value = value, self._unalias(entity_id, value)
+        if self._is_turned(entity_id, reported):
+            self._write_foreign(entity_id, self._foreign[entity_id].val, True, FROM_HASS)
+            return
         alias = self._aliases.get(entity_id)
         if alias is not None and not _same(alias["val"], value):
             del self._aliases[entity_id]

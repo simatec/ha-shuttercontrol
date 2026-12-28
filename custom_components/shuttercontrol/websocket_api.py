@@ -12,7 +12,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .awning_driver import tilt_axis
 from .const import (
     CONF_EVENTS,
     CONF_LAST_AREA,
@@ -33,6 +32,7 @@ from .hass_host import HassHost
 from .panel import async_get_version
 from .settings import InvalidConfig, last_area, stored_config, validate_config
 from .states import control_buttons, control_switches
+from .tilt import tilt_axis
 
 ERR_INVALID_CONFIG = "invalid_config"
 ERR_NOT_LOADED = "not_loaded"
@@ -255,18 +255,19 @@ def _alarm_text(alarm: str) -> str:
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_tilt(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Tilt an awning. While it travels, the tilt follows at the end."""
+    """Tilt an awning or the slats of a blind. While it travels, the tilt follows at the end."""
     if (host := _get_host(hass)) is None:
         connection.send_error(msg["id"], ERR_NOT_LOADED, "ShutterControl is not running")
         return
     name, tilt = msg["name"], msg["tilt"]
-    if (row := host.awning(name)) is None or tilt_axis(hass, row) is None:
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is no awning that can be tilted")
+    awning = host.awning(name)
+    if (row := awning or host.blind(name)) is None or tilt_axis(hass, row) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is no device that can be tilted")
         return
     if not is_finite(tilt):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "tilt: a number is expected")
         return
-    if (alarm := await active_alarm(host, row)) is not None:
+    if awning is not None and (alarm := await active_alarm(host, awning)) is not None:
         connection.send_error(msg["id"], ERR_ALARM, _alarm_text(alarm))
         return
     host.async_user_tilt(row, norm(tilt))
@@ -277,13 +278,13 @@ async def ws_tilt(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
 @websocket_api.require_admin
 @callback
 def ws_stop(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Stop an awning, also the rest of its sequence."""
+    """Stop an awning or a blind, also the rest of its sequence."""
     if (host := _get_host(hass)) is None:
         connection.send_error(msg["id"], ERR_NOT_LOADED, "ShutterControl is not running")
         return
     name = msg["name"]
-    if host.awning(name) is None or not is_cover(name):
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is no awning that can be stopped")
+    if (host.awning(name) or host.blind(name)) is None or not is_cover(name):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is no device that can be stopped")
         return
     host.async_user_stop(name)
     connection.send_result(msg["id"], {"success": True})

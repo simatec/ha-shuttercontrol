@@ -14,6 +14,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import CONF_EVENTS, DOCUMENTATION_URL, DOMAIN, MANUFACTURER, NAME, SIGNAL_STATE
 from .core.adapter import Shuttercontrol
 from .core.awning import AWNING
+from .core.blind import BLIND
 from .core.js import device_name
 from .core.types import State
 from .hass_host import HassHost, async_remove_store
@@ -38,6 +39,9 @@ _PLATFORMS: list[Platform] = [
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# device type -> model of the device, a shutter is the default
+_MODELS = {AWNING: "Awning", BLIND: "Venetian blind"}
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -133,10 +137,9 @@ def _update_devices(hass: HomeAssistant, entry: ShuttercontrolConfigEntry, versi
         configuration_url=DOCUMENTATION_URL,
     )
     valid = {main.id}
-    awnings = {
-        device_name(row.get("shutterName") or row.get("name") or "")
+    models = {
+        device_name(row.get("shutterName") or row.get("name") or ""): _MODELS.get(row.get("deviceType"))
         for row in entry.options.get(CONF_EVENTS) or []
-        if row.get("deviceType") == AWNING
     }
     for device_id, name in shutter_ids(entry.options).items():
         device = registry.async_get_or_create(
@@ -144,7 +147,7 @@ def _update_devices(hass: HomeAssistant, entry: ShuttercontrolConfigEntry, versi
             identifiers={(DOMAIN, f"shutter_{device_id}")},
             name=name,
             manufacturer=MANUFACTURER,
-            model="Awning" if device_id in awnings else "Shutter",
+            model=models.get(device_id) or "Shutter",
         )
         registry.async_update_device(device.id, via_device_id=main.id)
         valid.add(device.id)
