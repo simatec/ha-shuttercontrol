@@ -163,7 +163,7 @@ After **Add shutter** you choose how you want to set up the shutter:
 
 | Step | What you define |
 |---|---|
-| **Shutter** | The entity that moves the shutter and its name. Shutters that are not set up yet are suggested directly |
+| **Shutter** | The entity that moves the shutter and its name. Shutters that are not set up yet are suggested directly. For an [awning](#awnings) the device type changes by itself, otherwise you choose it here |
 | **Open** and **Close** | An area, the position of the sun, a light sensor, only manually or not at all, and the position |
 | **Window contact** | Whether there is a contact. **Window** and **Door** set a suitable behavior, which you can change |
 | **Sun protection** | When the shutter protects from the sun. You choose the direction of the window on a compass. Only the sensors that are needed are shown |
@@ -180,6 +180,7 @@ Good to know:
 - **Door** means: the shutter opens with the door, the automatic may only open while the door is open, and the shutter waits 30 seconds after the door was closed
 - On the compass the marked range ends in the north: the sun protection calculates with values from 0° to 360° and not beyond
 - The positions adapt: if you change **Position when open** or **Position when closed**, all other positions follow as long as you have not changed them yourself. So they are also right for devices that work the other way round
+- For an awning the questions adapt: "Open" and "Close" retract it, the sun protection extends it. The tilt is under **More settings**. If the device works the other way round, only change the retracted position, the others follow
 - If you select a light sensor with the unit lux, the assistant suggests 20000 lux as setpoint for the sun protection
 
 ## Settings of a shutter

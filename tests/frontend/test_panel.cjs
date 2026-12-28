@@ -958,7 +958,7 @@ tests['wizard: all steps with the default values'] = async open => {
     // without sun protection as long as the user does not choose one
     const { lightsensorDown, lightsensorUp } = defaults;
     assert.deepEqual(config.events, [
-        { ...original.newShutter, shutterName: 'Küche', name: 'cover.kitchen', type: 'off', lightValueDown: String(lightsensorDown), lightValueUp: String(lightsensorUp) },
+        { ...newShutter, shutterName: 'Küche', name: 'cover.kitchen', type: 'off', lightValueDown: String(lightsensorDown), lightValueUp: String(lightsensorUp) },
     ]);
     await action(page, 'wizard-close').click();
     await page.locator('.wizard').waitFor({ state: 'detached' });
@@ -972,7 +972,7 @@ tests['wizard: every setting of a shutter can be reached'] = async open => {
     await goto(page, 'shutters');
     await action(page, 'add').click();
     await action(page, 'wizard-start').click();
-    const seen = new Set(['typeUp', 'typeDown', 'type']);
+    const seen = new Set(['typeUp', 'typeDown', 'type', 'deviceType']);
     const collect = async () => {
         for (const attr of await page.locator('.wizard [data-attr]').evaluateAll(els => els.filter(el => !el.hidden).map(el => el.dataset.attr))) {
             seen.add(attr);
@@ -1010,7 +1010,8 @@ tests['wizard: every setting of a shutter can be reached'] = async open => {
     for (const value of await page.locator('.choice').evaluateAll(els => els.map(el => el.dataset.value))) {
         seen.add(value);
     }
-    assert.deepEqual(Object.keys(await wizardShutter(page)).filter(attr => !seen.has(attr)), []);
+    // the settings of an awning have a test of their own
+    assert.deepEqual(Object.keys(await wizardShutter(page)).filter(attr => !seen.has(attr) && !attr.startsWith('awning')), []);
 };
 
 tests['wizard: areas, positions and behavior of a door'] = async open => {
@@ -1273,7 +1274,7 @@ tests['wizard: the chosen values are saved, also other changes'] = async open =>
     assert.equal(events[1].enabled, false);
     const { lightsensorDown, lightsensorUp } = defaults;
     assert.deepEqual(events[7], {
-        ...original.newShutter,
+        ...newShutter,
         shutterName: 'New',
         name: 'cover.simple',
         typeUp: 'area1',
@@ -1333,7 +1334,7 @@ tests['wizard: suggestions, units and own values'] = async open => {
     await goto(page, 'shutters');
     await action(page, 'add').click();
     await action(page, 'wizard-start').click();
-    const ids = await page.locator('.choice').evaluateAll(els => els.map(el => el.dataset.value));
+    const ids = await page.locator('.choices').first().locator('.choice').evaluateAll(els => els.map(el => el.dataset.value));
     assert.deepEqual(ids, Array.from({ length: 12 }, (_, i) => `cover.new_${i + 10}`));
     await choose(page, 'cover.new_10');
     for (let i = 0; i < 4; i++) {
@@ -1652,6 +1653,62 @@ tests['awning: choosing the type changes the settings'] = async open => {
     assert.equal(await cell(page, 'heightUp').locator('label').innerText(), 'Position when open');
 };
 
+tests['wizard: an awning'] = async open => {
+    const page = await open({ config: makeConfig({ events: [], alarmWind1: 'input_boolean.presence' }) });
+    await addAwnings(page);
+    await goto(page, 'shutters');
+    await action(page, 'add-first').click();
+    await action(page, 'wizard-start').click();
+    assert.equal(await page.locator('.wizard .title').innerText(), 'Set up shutter');
+    // the type follows the entity until the user chooses one
+    await choose(page, 'cover.awning');
+    assert.equal(await page.locator('.choice[data-value="awning"] input').isChecked(), true);
+    assert.equal(await page.locator('.wizard .title').innerText(), 'Set up awning');
+    await choose(page, 'cover.kitchen');
+    assert.equal(await page.locator('.choice[data-value="shutter"] input').isChecked(), true);
+    await choose(page, 'cover.awning');
+    await next(page);
+    assert.equal(await cell(page, 'heightUp').locator('input').inputValue(), '0');
+    // a device that works the other way round: all positions follow
+    await fill(cell(page, 'heightUp').locator('input'), '100');
+    await next(page);
+    assert.equal(await cell(page, 'heightDown').locator('input').inputValue(), '100');
+    await next(page);
+    assert.deepEqual(await page.locator('.choice').evaluateAll(els => els.map(el => el.dataset.value)), ['none', 'window']);
+    await choose(page, 'window');
+    await pick(page, cell(page, 'triggerID'), 'binary_sensor.window');
+    assert.equal(await cell(page, 'autoDrive').locator('select').inputValue(), 'upDown');
+    assert.equal(await cell(page, 'triggerDrive').locator('input').inputValue(), '100');
+    assert.equal(await cell(page, 'useOpenWindowLevel').count() && (await cell(page, 'useOpenWindowLevel').isVisible()), false);
+    await next(page);
+    await choose(page, 'only direction');
+    assert.equal(await cell(page, 'heightDownSun').locator('input').inputValue(), '0');
+    await next(page);
+    for (const attr of ['inSummerNotDown', 'betweenPosition', 'useXmasLevel']) {
+        assert.equal(await cell(page, attr).isVisible(), false, attr);
+    }
+    await page.locator('.wizard details').evaluate(el => (el.open = true));
+    for (const attr of Object.keys(awningSettings).filter(key => !['deviceType', 'awningRetracted'].includes(key))) {
+        assert.equal(await cell(page, attr).isVisible(), true, attr);
+    }
+    await fill(cell(page, 'awningTiltSun').locator('input'), '80');
+    await next(page);
+    assert.equal(await page.locator('.choice[data-value="enableAlarmWind1"] input').isChecked(), true);
+    assert.equal(await cell(page, 'awningRetracted').isVisible(), true);
+    await next(page);
+    const summary = await page.locator('.wizard-summary').innerText();
+    for (const text of ['Awning', 'Tilt in sun protection: 80', 'Position during an alarm: 100 %', 'Position when retracted (open): 100 %']) {
+        assert.ok(summary.includes(text), text + '\n' + summary);
+    }
+    await action(page, 'wizard-finish').click();
+    await action(page, 'wizard-close').waitFor();
+    const [event] = (await lastCall(page, 'shuttercontrol/config/save')).config.events;
+    assert.deepEqual(
+        [event.deviceType, event.heightUp, event.heightDown, event.heightDownSun, event.triggerDrive, event.triggerDriveTildet, event.awningTiltSun, event.KeepSunProtect, event.enableAlarmRain],
+        ['awning', '100', '100', '0', '100', '100', '80', false, true],
+    );
+};
+
 tests['awning: fields and limits'] = async open => {
     const page = await open({ config: makeConfig({ events: [awning()] }) });
     await addAwnings(page);
@@ -1681,6 +1738,7 @@ tests['awning: recognized by its entity'] = async open => {
     await addAwnings(page);
     await goto(page, 'shutters');
     await action(page, 'add-first').click();
+    await action(page, 'wizard-manual').click();
     await page.locator('dialog input[type="search"]').fill('cover.awning');
     await page.keyboard.press('Enter');
     const [event] = (await draft(page)).events;

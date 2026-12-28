@@ -6,7 +6,21 @@
  * another page of Home Assistant.
  */
 import { areaIcon, areaText, areaTypes, getSetting } from '../lib/areas.js';
-import { checkField, isOnlyTime, labelText, parseNumber, SHUTTER_TABS, TIME_COLUMNS, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
+import {
+    checkField,
+    DEVICE_TYPES,
+    deviceTypeChanges,
+    isAwning,
+    isOnlyTime,
+    labelText,
+    parseNumber,
+    retractedLevel,
+    shownField,
+    SHUTTER_TABS,
+    TIME_COLUMNS,
+    typeDownOptions,
+    typeUpOptions,
+} from '../lib/config-defs.js';
 import { button, h, icon, iconButton, isTrue, setText, toStr, uid } from '../lib/dom.js';
 import { toast } from '../lib/dialogs.js';
 import { createFields, focusField, settingsRow } from '../lib/fields.js';
@@ -18,14 +32,50 @@ const MAX_SUGGESTIONS = 12;
 /** Covers that are not a shutter in front of a window */
 const OTHER_COVERS = ['door', 'garage', 'gate', 'window', 'damper'];
 
+/** The steps, `awning` are the texts that are different for an awning */
 const STEPS = [
     { id: 'device', icon: 'window-shutter', label: 'Shutter', title: 'Which shutter do you want to set up?', help: 'wizard device help' },
-    { id: 'open', icon: 'weather-sunset-up', label: 'Open', title: 'When should the shutter open?', help: 'wizard open help' },
-    { id: 'close', icon: 'weather-sunset-down', label: 'Close', title: 'When should the shutter close?', help: 'wizard close help' },
+    {
+        id: 'open',
+        icon: 'weather-sunset-up',
+        label: 'Open',
+        title: 'When should the shutter open?',
+        help: 'wizard open help',
+        awning: { title: 'When should the awning be opened in the morning?', help: 'wizard awning open help' },
+    },
+    {
+        id: 'close',
+        icon: 'weather-sunset-down',
+        label: 'Close',
+        title: 'When should the shutter close?',
+        help: 'wizard close help',
+        awning: { title: 'When should the awning retract in the evening?', help: 'wizard awning close help' },
+    },
     { id: 'window', icon: 'window-closed-variant', label: 'Window contact / trigger', title: 'Is there a contact at the window?', help: 'wizard window help' },
-    { id: 'sun', icon: 'sun-angle', label: 'Sun protection', title: 'Should the shutter protect from the sun?', help: 'wizard sun help' },
-    { id: 'extras', icon: 'tune', label: 'Extra Settings', title: 'Are there any special cases?', help: 'wizard extras help' },
-    { id: 'alarms', icon: 'bell-alert-outline', label: 'Alarm Settings', title: 'Which alarms should the shutter react to?', help: 'wizard alarms help' },
+    {
+        id: 'sun',
+        icon: 'sun-angle',
+        label: 'Sun protection',
+        title: 'Should the shutter protect from the sun?',
+        help: 'wizard sun help',
+        awning: { title: 'When should the awning extend?', help: 'wizard awning sun help' },
+    },
+    {
+        id: 'extras',
+        icon: 'tune',
+        label: 'Extra Settings',
+        title: 'Are there any special cases?',
+        help: 'wizard extras help',
+        awning: { title: 'Does the awning tilt?', help: 'wizard awning extras help' },
+    },
+    {
+        id: 'alarms',
+        icon: 'bell-alert-outline',
+        label: 'Alarm Settings',
+        title: 'Which alarms should the shutter react to?',
+        help: 'wizard alarms help',
+        awning: { title: 'Which alarms should retract the awning?', help: 'wizard awning alarms help' },
+    },
     { id: 'summary', icon: 'check', label: 'Summary', title: 'Is everything correct?', help: 'wizard summary help' },
 ];
 const stepIndex = id => STEPS.findIndex(step => step.id === id);
@@ -42,7 +92,7 @@ const TYPES = {
 };
 
 const SUN_TYPES = {
-    off: { icon: 'cancel', help: 'The shutter ignores the sun' },
+    off: { icon: 'cancel', help: 'The shutter ignores the sun', awning: { help: 'The awning only extends when you move it' } },
     'only direction': { icon: 'compass-outline', help: 'When the sun shines on the window' },
     'only outside temperature': { icon: 'sun-thermometer', help: 'When it is warm outside' },
     'only inside temperature': { icon: 'home-thermometer', help: 'When it is warm in the room' },
@@ -59,8 +109,8 @@ const SUN_TYPES = {
 };
 
 const CONTACTS = [
-    { value: 'none', icon: 'cancel', label: 'No contact', help: 'The shutter ignores the window' },
-    { value: 'window', icon: 'window-closed-variant', label: 'Window', help: 'wizard contact window help' },
+    { value: 'none', icon: 'cancel', label: 'No contact', help: 'The shutter ignores the window', awning: { help: 'The awning ignores the window' } },
+    { value: 'window', icon: 'window-closed-variant', label: 'Window', help: 'wizard contact window help', awning: { help: 'wizard awning contact help' } },
     { value: 'door', icon: 'door', label: 'Door', help: 'wizard contact door help' },
 ];
 
@@ -73,6 +123,8 @@ const ALARMS = [
 ];
 
 const SUGGESTED_LUX = '20000';
+
+const DEVICE_ICONS = { shutter: 'window-shutter', awning: 'awning' };
 
 const EXTRAS = ['LateDown', 'inSummerNotDown', 'betweenPosition', 'useXmasLevel'];
 
@@ -106,7 +158,9 @@ const VISIBLE = {
 const FIELDS = new Map(
     SHUTTER_TABS.flatMap(tab => tab.sections.flatMap(section => section.fields)).map(field => [
         field.attr,
-        VISIBLE[field.attr] ? { ...field, visible: VISIBLE[field.attr] } : field,
+        VISIBLE[field.attr]
+            ? { ...field, visible: data => VISIBLE[field.attr](data) && (!field.visible || field.visible(data)) }
+            : field,
     ]),
 );
 
@@ -123,7 +177,11 @@ const STEP_FIELDS = {
         main: ['heightDownSun', 'outsideTempSensor', 'tempOutside', 'lightSensor', 'valueLight', 'tempSensor', 'tempInside', 'KeepSunProtect'],
         more: ['heatProtection', 'tempHeatProtection', 'sunProtectEndDely', 'hysteresisOutside', 'hysteresisLight', 'hysteresisInside'],
     },
-    extras: { main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel'] },
+    extras: {
+        main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
+        more: ['awningTiltUp', 'awningTiltDown', 'awningTiltWait', 'awningTravelTime'],
+    },
+    alarms: { main: ['awningRetracted'] },
 };
 
 /** The step with a setting */
@@ -138,8 +196,15 @@ function stepOf(attr) {
 const LEVELS = ['heightUp', 'heightDown', 'heightDownSun', 'triggerDrive', 'triggerDriveTildet', 'betweenPositionLevel', 'XmasLevel'];
 
 /** The other positions of a shutter that is open at `heightUp` and closed at `heightDown`, null if these are no numbers */
-function derivedLevels({ heightUp, heightDown }) {
-    const [up, down] = [parseNumber(heightUp), parseNumber(heightDown)];
+function derivedLevels(shutter, { min, max }) {
+    const [up, down] = [parseNumber(shutter.heightUp), parseNumber(shutter.heightDown)];
+    if (isAwning(shutter)) {
+        // retracted except in the sun protection, which extends it to the other end
+        const retracted = String(up);
+        return Number.isFinite(up)
+            ? { heightDown: retracted, triggerDrive: retracted, triggerDriveTildet: retracted, heightDownSun: String(up - min < max - up ? max : min) }
+            : null;
+    }
     if (!Number.isFinite(up) || !Number.isFinite(down)) {
         return null;
     }
@@ -162,6 +227,8 @@ const once = action => event => {
 
 /** State of the assistant for a new shutter */
 export function newWizardState(ctx) {
+    /** Range of the last selected entity */
+    const range = { min: 0, max: 100 };
     const shutter = {
         ...newShutter(ctx),
         // the default needs two temperature sensors
@@ -172,9 +239,10 @@ export function newWizardState(ctx) {
         shutter,
         initial: shutter,
         contact: 'none',
-        levels: derivedLevels(shutter),
-        /** Range of the last selected entity */
-        range: { min: 0, max: 100 },
+        levels: derivedLevels(shutter, range),
+        range,
+        /** The user has chosen the type of the device, it no longer follows the entity */
+        typeChosen: false,
         /** The setpoint of the brightness is a suggestion of the assistant */
         lightSuggested: false,
         /** The user has seen the summary, every step leads back to it */
@@ -211,6 +279,7 @@ export class WizardView {
         this.resizeObserver = new ResizeObserver(() => this.updateMore());
         this.resizeObserver.observe(this.content);
         this.footer = h('footer', { class: 'wizard-footer' });
+        this.title = h('h1', { class: 'title' });
         this.el = h(
             'div',
             { class: 'screen wizard' },
@@ -221,7 +290,7 @@ export class WizardView {
                     'div',
                     { class: 'toolbar-start' },
                     iconButton('close', t('Cancel'), () => nav.cancel(), { 'data-action': 'wizard-cancel' }),
-                    h('h1', { class: 'title' }, t('Set up shutter')),
+                    this.title,
                 ),
             ),
             this.progress,
@@ -259,7 +328,7 @@ export class WizardView {
         this.attempted = false;
         this.fieldSets = [];
         this.syncers = [];
-        const step = STEPS[index];
+        const step = STEPS[index] && shownField(STEPS[index], state.shutter);
         const body = this[`${id}Step`]();
         this.heading = step
             ? h('h2', { class: 'wizard-title', tabindex: -1 }, this.ctx.t(step.title))
@@ -366,7 +435,7 @@ export class WizardView {
         const { state } = this;
         const next = { ...state.shutter, ...changes };
         if ('heightUp' in changes || 'heightDown' in changes) {
-            const levels = derivedLevels(next);
+            const levels = derivedLevels(next, state.range);
             if (levels) {
                 for (const [attr, level] of Object.entries(levels)) {
                     if (next[attr] === state.levels[attr]) {
@@ -381,6 +450,7 @@ export class WizardView {
     }
 
     sync() {
+        setText(this.title, this.ctx.t(isAwning(this.state.shutter) ? 'Set up awning' : 'Set up shutter'));
         this.syncers.forEach(sync => sync());
         for (const { el, fields } of this.fieldSets) {
             fields.sync();
@@ -462,6 +532,9 @@ export class WizardView {
 
     /** A position with a picture of the window */
     levelRow(field, control) {
+        if (isAwning(this.state.shutter)) {
+            return settingsRow(control);
+        }
         const preview = windowPreview();
         this.syncers.push(() => preview.show(this.closedPart(field.attr)));
         return settingsRow({ ...control, el: h('div', { class: 'level-field' }, preview.el, control.el) });
@@ -558,30 +631,74 @@ export class WizardView {
                         const preview = windowPreview();
                         const position = entity.attributes.current_position;
                         preview.show(typeof position === 'number' ? 1 - position / 100 : entity.state === 'closed' ? 1 : 0);
-                        return { value: id, text: name, icon: isUnavailable(entity) ? 'alert-outline' : preview.el, note: describeValue(ctx.hass, entity) };
+                        return { value: id, text: name, icon: isUnavailable(entity) ? 'alert-outline' : entity.attributes.device_class === 'awning' ? DEVICE_ICONS.awning : preview.el, note: describeValue(ctx.hass, entity) };
                     }),
                     isChecked: id => id === state.shutter.name,
                     onSelect: id => this.selectDevice(id),
                 }),
             ],
             this.stepCards('device'),
+            h('h3', { class: 'wizard-subtitle' }, t('Device type')),
+            this.choice({
+                label: t('Device type'),
+                options: DEVICE_TYPES.map(({ value, label }) => ({ value, text: t(label), icon: DEVICE_ICONS[value] })),
+                isChecked: value => value === state.shutter.deviceType,
+                onSelect: value => {
+                    state.typeChosen = true;
+                    this.setDeviceType(value);
+                },
+            }),
         );
     }
 
     /** The name of the entity becomes the name of the shutter, a number has its own range */
     selectDevice(id) {
         const { ctx, state } = this;
+        const entity = ctx.hass?.states?.[id];
         const changes = { name: id };
         if (id) {
-            changes.shutterName = nameOfEntity(ctx, id, this.index);
-            const { min, max } = levelInfo(ctx.hass?.states?.[id]);
-            if (state.shutter.heightUp === String(state.range.max) && state.shutter.heightDown === String(state.range.min)) {
-                Object.assign(changes, { heightUp: String(max), heightDown: String(min) });
-                state.range = { min, max };
+            const type = entity?.attributes.device_class === 'awning' ? 'awning' : 'shutter';
+            if (!state.typeChosen && type !== state.shutter.deviceType) {
+                this.setDeviceType(type);
             }
+            changes.shutterName = nameOfEntity(ctx, id, this.index);
+            Object.assign(changes, this.selectRange(levelInfo(entity)));
         }
         this.change(changes);
         this.control('shutterName').setValue(state.shutter.shutterName);
+    }
+
+    /** Changes for an entity with another range, positions of the user are kept */
+    selectRange({ min, max }) {
+        const { state } = this;
+        const { heightUp, heightDown } = state.shutter;
+        const [low, high] = [String(state.range.min), String(state.range.max)];
+        if (isAwning(state.shutter)) {
+            if (heightUp !== low && heightUp !== high) {
+                return {};
+            }
+            state.range = { min, max };
+            return { heightUp: String(heightUp === low ? min : max) };
+        }
+        if (heightUp !== high || heightDown !== low) {
+            return {};
+        }
+        state.range = { min, max };
+        return { heightUp: String(max), heightDown: String(min) };
+    }
+
+    /** The positions and the behavior of a shutter are wrong for an awning and the other way round */
+    setDeviceType(type) {
+        const { state } = this;
+        const { min, max } = state.range;
+        const changes = deviceTypeChanges(type);
+        Object.assign(changes, { heightUp: String(type === 'awning' ? min : max), heightDown: String(min) });
+        state.levels = derivedLevels(changes, state.range);
+        Object.assign(changes, state.levels);
+        state.initial = { ...state.initial, ...changes };
+        state.shutter = { ...state.shutter, ...changes };
+        this.selectContact('none');
+        this.sync();
     }
 
     control(attr) {
@@ -678,7 +795,9 @@ export class WizardView {
         };
         const choice = this.choice({
             label: t('Window contact / trigger'),
-            options: CONTACTS.map(({ value, icon: iconName, label, help }) => ({ value, text: t(label), icon: iconName, note: t(help) })),
+            options: CONTACTS.filter(({ value }) => value !== 'door' || !isAwning(state.shutter))
+                .map(contact => shownField(contact, state.shutter))
+                .map(({ value, icon: iconName, label, help }) => ({ value, text: t(label), icon: iconName, note: t(help) })),
             isChecked: value => value === state.contact,
             onSelect: value => {
                 this.attempted = false;
@@ -708,7 +827,7 @@ export class WizardView {
         const { ctx, state } = this;
         const { t } = ctx;
         const options = FIELDS.get('type').options.map(({ value, label }) => {
-            const { icon: iconName, help, recommended } = SUN_TYPES[value];
+            const { icon: iconName, help, recommended } = shownField(SUN_TYPES[value], state.shutter);
             return { value, text: value === 'off' ? t('No sun protection') : t(label), icon: iconName, note: t(help), recommended };
         });
         const order = Object.keys(SUN_TYPES);
@@ -803,6 +922,8 @@ export class WizardView {
         const { ctx, state } = this;
         const { t } = ctx;
         const { draft } = ctx.store;
+        // an awning has one position for all alarms, the card below shows it
+        const alarmPosition = (alarm, level) => (isAwning(state.shutter) ? '' : `${t(level)}: ${draft[`${alarm}Level`]} %`);
         return h(
             'div',
             { class: 'stack wizard-body' },
@@ -815,13 +936,14 @@ export class WizardView {
                         value: attr,
                         text: t(attr),
                         icon: iconName,
-                        note: missing ? t('wizard alarm missing') : `${t(level)}: ${draft[`${alarm}Level`]} %`,
+                        note: missing ? t('wizard alarm missing') : alarmPosition(alarm, level),
                         warn: missing,
                     };
                 }),
                 isChecked: attr => isTrue(state.shutter[attr]),
                 onSelect: (attr, checked) => this.change({ [attr]: checked }),
             }),
+            this.stepCards('alarms'),
         );
     }
 
@@ -854,13 +976,13 @@ export class WizardView {
         const { ctx, state } = this;
         const { t, store } = ctx;
         const { shutter } = state;
-        const position = attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]} %`;
+        const position = attr => `${t(shownField(FIELDS.get(attr), shutter).label)}: ${shutter[attr]} %`;
         const optionText = (options, value) => labelText(t, options.find(option => option.value === value)?.label ?? value, store.draft);
         const list = attrs => attrs.filter(attr => isTrue(shutter[attr])).map(attr => t(FIELDS.get(attr).label));
         const orOff = texts => (texts.length ? texts : [t('off')]);
         switch (id) {
             case 'device':
-                return [shutter.shutterName, shutter.name, !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
+                return [shutter.shutterName, shutter.name, isAwning(shutter) && t('Awning'), !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
             case 'open':
                 return [optionText(typeUpOptions(store.draft), shutter.typeUp), position('heightUp')];
             case 'close':
@@ -880,9 +1002,11 @@ export class WizardView {
                     ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t('direction')}: ${shutter.direction}°`, position('heightDownSun')].filter(Boolean)
                     : [t('No sun protection')];
             case 'extras':
-                return orOff(list(EXTRAS));
+                return isAwning(shutter)
+                    ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}`)]
+                    : orOff(list(EXTRAS));
             default:
-                return orOff(list(ALARMS.map(({ attr }) => attr)));
+                return [...orOff(list(ALARMS.map(({ attr }) => attr))), isAwning(shutter) && `${t('Alarm position')}: ${retractedLevel(shutter)} %`].filter(Boolean);
         }
     }
 

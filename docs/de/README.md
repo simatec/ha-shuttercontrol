@@ -163,7 +163,7 @@ Nach **Rollladen hinzufügen** wählst du, wie du den Rollladen einrichten möch
 
 | Schritt | Das legst du fest |
 |---|---|
-| **Rollladen** | Welche Entität den Rollladen fährt und wie er heißt. Rollläden, die noch nicht eingerichtet sind, werden direkt vorgeschlagen |
+| **Rollladen** | Welche Entität den Rollladen fährt und wie er heißt. Rollläden, die noch nicht eingerichtet sind, werden direkt vorgeschlagen. Bei einer [Markise](#markisen) wechselt der Gerätetyp von selbst, sonst wählst du ihn hier |
 | **Öffnen** und **Schließen** | Einen Bereich, den Sonnenstand, einen Helligkeitssensor, nur manuell oder gar nicht, dazu die Position |
 | **Fensterkontakt** | Ob es einen Kontakt gibt. **Fenster** und **Tür** stellen ein passendes Verhalten ein, das du ändern kannst |
 | **Sonnenschutz** | Wann der Rollladen vor der Sonne schützt. Die Richtung des Fensters wählst du auf einem Kompass. Es erscheinen nur die Sensoren, die nötig sind |
@@ -180,6 +180,7 @@ Gut zu wissen:
 - **Tür** stellt ein: Der Rollladen öffnet mit der Tür, die Automatik darf bei offener Tür nur öffnen, und nach dem Schließen der Tür wartet er 30 Sekunden
 - Auf dem Kompass endet der markierte Bereich im Norden: Der Sonnenschutz rechnet mit Werten von 0° bis 360° und nicht darüber hinaus
 - Die Positionen passen sich an: Änderst du **Position geöffnet** oder **Position geschlossen**, folgen alle anderen Positionen, solange du sie nicht selbst geändert hast. So stimmen sie auch bei Geräten, die andersherum arbeiten
+- Bei einer Markise passen sich die Fragen an: „Öffnen“ und „Schließen“ fahren sie ein, der Sonnenschutz fährt sie aus. Die Neigung findest du bei **Weitere Einstellungen**. Arbeitet das Gerät andersherum, ändere nur die eingefahrene Position, die übrigen folgen
 - Wählst du einen Helligkeitssensor mit der Einheit Lux, schlägt der Assistent 20000 Lux als Schwellwert für den Sonnenschutz vor
 
 ## Einstellungen eines Rollladens
