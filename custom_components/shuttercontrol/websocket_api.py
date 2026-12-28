@@ -209,7 +209,7 @@ async def ws_drive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         return
     name, level = msg["name"], msg["level"]
     if name not in {row["name"] for row in host.config[CONF_EVENTS]}:
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is no shutter of ShutterControl")
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is not controlled by ShutterControl")
         return
     if not is_finite(level):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "level: a number is expected")

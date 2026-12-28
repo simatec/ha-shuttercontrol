@@ -2,7 +2,7 @@
  * Changes of the list of shutters, used by the list and by the settings of a shutter.
  */
 import { toStr } from './dom.js';
-import { getNewShutter } from './config-defs.js';
+import { getNewShutter, isAwning } from './config-defs.js';
 import { confirmDialog } from './dialogs.js';
 import { entityName } from './ha.js';
 import { clone } from './store.js';
@@ -11,14 +11,14 @@ import { clone } from './store.js';
 export function nameOfEntity(ctx, id, index) {
     const state = ctx.hass?.states?.[id];
     const name = state ? entityName(state) : '';
-    return name && name !== id ? name : `${ctx.t('Shutter')}${index + 1}`;
+    return name && name !== id ? name : `${ctx.t('Device')}${index + 1}`;
 }
 
 const toFahrenheit = value => String(Math.round(Number(value) * 1.8 + 32));
 
 /** The default values of a new shutter. The setpoints are °C, sensors report °F if Home Assistant is set to it. */
 export function newShutter({ store, t, hass }) {
-    const shutter = getNewShutter(`${t('Shutter')}${store.shutters.length + 1}`, store.draft);
+    const shutter = getNewShutter(`${t('Device')}${store.shutters.length + 1}`, store.draft);
     if (hass?.config?.unit_system?.temperature === '°F') {
         for (const attr of ['tempInside', 'tempOutside', 'tempHeatProtection']) {
             shutter[attr] = toFahrenheit(shutter[attr]);
@@ -57,9 +57,11 @@ export function moveShutter(ctx, from, to) {
 /** Deletes a shutter after a question. Resolves with false if the user canceled. */
 export async function deleteShutter(ctx, index) {
     const { store, t } = ctx;
+    const shutter = store.shutters[index];
+    const awning = isAwning(shutter);
     const ok = await confirmDialog(ctx, {
-        title: t('Delete shutter'),
-        text: t('Do you really want to delete the shutter "%s"?', toStr(store.shutters[index].shutterName)),
+        title: t(awning ? 'Delete awning' : 'Delete shutter'),
+        text: t(awning ? 'Do you really want to delete the awning "%s"?' : 'Do you really want to delete the shutter "%s"?', toStr(shutter.shutterName)),
         ok: t('Delete'),
         danger: true,
     });

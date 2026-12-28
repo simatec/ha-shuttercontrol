@@ -6,7 +6,7 @@ ShutterControl moves shutters, blinds and awnings automatically: by time, by the
 
 Names in **bold** are the names used in the interface.
 
-![Overview page with a summary, the next moves of today and the areas with their shutters](../img/en/overview.png)
+![Overview page with a summary, the next moves of today and the areas with their devices](../img/en/overview.png)
 
 ## Contents
 
@@ -15,7 +15,7 @@ Names in **bold** are the names used in the interface.
 - [Set-up](#set-up)
 - [Quick start: the first shutter in 5 minutes](#quick-start-the-first-shutter-in-5-minutes)
 - [The page Shutter control](#the-page-shutter-control)
-- [Settings of a shutter](#settings-of-a-shutter)
+- [Settings of a device](#settings-of-a-device)
 - [Areas](#areas)
 - [Settings](#settings)
 - [How the automation decides](#how-the-automation-decides)
@@ -34,7 +34,7 @@ Names in **bold** are the names used in the interface.
 ## Requirements
 
 - Home Assistant 2025.9.0 or newer. The installation through the Marketplace needs Home Assistant 2026.11 or newer
-- Shutters that are available in Home Assistant as an entity of the type `cover`, `number` or `input_number`
+- Shutters or awnings that are available in Home Assistant as an entity of the type `cover`, `number` or `input_number`
 - Administrator rights. Other users do not see the page in the sidebar
 
 Everything else is optional: window contacts, temperature sensors, brightness sensors, a calendar with public holidays, and sensors for wind, rain, frost or fire. They can come from any integration, as long as they are entities in Home Assistant.
@@ -94,7 +94,7 @@ This example opens the kitchen shutter at 07:00 on working days and at 08:30 at 
 1. Open **Shutter control** in the sidebar and select **Areas**
 2. Open the **Living area**. Set **Type of automatic control** to **Sunrise and sunset**
 3. Set both **Open at the earliest** and **Open at the latest** to `07:00` for the working week and to `08:30` for the weekend. Set **Close at the latest** to `22:00`
-4. Select **Save**, then **Shutters** and **Add shutter**. Select **With the assistant**
+4. Select **Save**, then **Devices** and **Add device**. Select **With the assistant**
 5. Select the shutter. The name is taken over and can be changed. Select **Continue**
 6. In each of the next two steps select **Living area** and then **Continue**. In all other steps you can keep the suggestions and just select **Continue**
 7. Check the summary and select **Save**
@@ -104,13 +104,13 @@ The shutter now follows the living area. It closes 30 minutes after sunset, beca
 
 ## The page Shutter control
 
-At the top there are the four pages **Overview**, **Shutters**, **Areas** and **Settings**, and a menu with three dots.
+At the top there are the four pages **Overview**, **Devices**, **Areas** and **Settings**, and a menu with three dots.
 
 ![Menu with export, import and documentation](../img/en/menu.png)
 
 **Saving:** changes only become active when you select **Save**. The button appears in the lower right corner as soon as something has changed. The icon next to it discards the changes. If a value is not allowed, saving is not possible and the page jumps to the field. A hint such as "Recommended maximum" is only a warning.
 
-Saving restarts the control. The state of the shutters is kept.
+Saving restarts the control. The state of the devices is kept.
 
 ### Overview
 
@@ -118,64 +118,64 @@ The card at the top is a summary:
 
 | Part | Meaning |
 |---|---|
-| Large text | How many shutters are open, closed, in sun protection, unavailable or disabled |
+| Large text | How many devices are open, closed, in sun protection, unavailable or disabled |
 | **Next** | The next moves of today, at most two times. When all are done: "All scheduled moves for today are done" |
 | Line of the day | The course of today with sunrise, sunset and the current time. Yellow is the daylight, the circle is the current time. An arrow up is a move for opening, an arrow down one for closing. Point at a part of the line with the mouse to see its description. Select the line to see the whole course of the day as a list and the other values of the sun: golden hour, elevation and azimuth |
-| **Open**, **Close**, **Sun protection**, **Automatic mode** | Actions for all shutters |
+| **Open**, **Close**, **Sun protection**, **Automatic mode** | Actions for all devices |
 | **Holiday**, **School holidays**, **Christmas time** | Switches for the day types, see [Holidays and vacation](#holidays-school-holidays-and-vacation) and [Christmas](#christmas-1) |
 | Red labels | Alarms that are active now |
 
 The line and **Next** only show moves with a fixed time: areas, sunrise, sunset and golden hour. Moves by light sensor or elevation of the sun, sun protection, late closing and the second step of the intermediate position are not shown. An open window, an alarm or the setting **Open only if the last move was this long ago** can still prevent a shown move.
 
-Below, there is one card for each area that at least one shutter uses for opening or closing:
+Below, there is one card for each area that at least one device uses for opening or closing:
 
 - Below the name are the opening and closing time of today
-- The first button switches the automatic of the area on and off. The arrows and the sun open the shutters, move them into the sun protection and close them
-- Select the name of the area to see the times and an explanation. For example, "Shutters: 1 of 3" means that the automatic only switches one of three shutters, see [Area or area (automatic)](#area-or-area-automatic)
-- **Other shutters** contains the shutters that do not belong to an area. Areas that no shutter uses are not shown in the overview, you find them on the page **Areas**
+- The first button switches the automatic of the area on and off. The arrows and the sun open the devices, move them into the sun protection and close them
+- Select the name of the area to see the times and an explanation. For example, "Devices: 1 of 3" means that the automatic only switches one of three devices, see [Area or area (automatic)](#area-or-area-automatic)
+- **Other devices** contains the devices that do not belong to an area. Areas that no device uses are not shown in the overview, you find them on the page **Areas**
 
 ![Dialog of the living area with the times of today and the switch for the automatic](../img/en/area-dialog.png)
 
-Every shutter has its own row with a small picture of the window, its state and a slider. Shutters without positions have two buttons instead. While a shutter moves, a button to stop appears, if the shutter supports it. Moving and stopping here count as [manual drives](#manual-mode). A small clock with a line through it next to the name means that an automatic of this shutter is switched off.
+Every device has its own row with a small picture of the window, its state and a slider. Devices without positions have two buttons instead. While a device moves, a button to stop appears, if the device supports it. Moving and stopping here count as [manual drives](#manual-mode). A small clock with a line through it next to the name means that an automatic of this device is switched off.
 
-Select the name of a shutter to see its details. There you can switch its automatic opening, closing and sun protection on and off:
+Select the name of a device to see its details. There you can switch its automatic opening, closing and sun protection on and off:
 
 ![Dialog of a shutter with the switches for automatic opening, closing and sun protection](../img/en/shutter-dialog.png)
 
-### Shutters
+### Devices
 
-![List of the shutters with the type of control for opening and closing](../img/en/shutters.png)
+![List of the devices with the type of control for opening and closing](../img/en/shutters.png)
 
-- **Add shutter** sets up a new shutter, with the [assistant](#assistant-for-new-shutters) or manually
-- Select the name of a shutter to open its settings
-- The switch in the column **Active** excludes a shutter from the control completely
-- The three-dots menu of a row copies, moves or deletes the shutter. A copy takes over all settings, only the entity and the name have to be changed
-- The order of the list is the order in which the shutters drive. Drag a row by the handle to change it
+- **Add device** sets up a new shutter or awning, with the [assistant](#assistant-for-new-devices) or manually
+- Select the name of a device to open its settings
+- The switch in the column **Active** excludes a device from the control completely
+- The three-dots menu of a row copies, moves or deletes the device. A copy takes over all settings, only the entity and the name have to be changed
+- The order of the list is the order in which the devices drive. Drag a row by the handle to change it
 
-### Assistant for new shutters
+### Assistant for new devices
 
-After **Add shutter** you choose how you want to set up the shutter:
+After **Add device** you choose how you want to set up the device:
 
 - **With the assistant** leads you step by step through all settings
-- **Manually** opens all [settings of a shutter](#settings-of-a-shutter) at once
+- **Manually** opens all [settings of a device](#settings-of-a-device) at once
 
 ![Assistant asking when the shutter should open](../img/en/wizard-open.png)
 
 | Step | What you define |
 |---|---|
-| **Shutter** | The entity that moves the shutter and its name. Shutters that are not set up yet are suggested directly. For an [awning](#awnings) the device type changes by itself, otherwise you choose it here |
+| **Device** | The entity to be controlled and the name of the device. Devices that are not set up yet are suggested directly. For an [awning](#awnings) the device type changes by itself, otherwise you choose it here |
 | **Open** and **Close** | An area, the position of the sun, a light sensor, only manually or not at all, and the position |
 | **Window contact** | Whether there is a contact. **Window** and **Door** set a suitable behavior, which you can change |
-| **Sun protection** | When the shutter protects from the sun. You choose the direction of the window on a compass. Only the sensors that are needed are shown |
+| **Sun protection** | When the device protects from the sun. You choose the direction of the window or the awning on a compass. Only the sensors that are needed are shown |
 | **More settings** | Late closing, summer, intermediate position and Christmas |
-| **Alarms** | The alarms the shutter reacts to |
+| **Alarms** | The alarms the device reacts to |
 | **Summary** | All settings at a glance. Select a line to change it |
 
 ![Selection of the direction on the compass](../img/en/wizard-sun.png)
 
 Good to know:
 
-- The shutter is only added when you select **Save** in the summary. Other unsaved changes are saved too. If you cancel before that, everything stays as it was
+- The device is only added when you select **Save** in the summary. Other unsaved changes are saved too. If you cancel before that, everything stays as it was
 - Without your choice the sun protection stays off. With **Manually** the default is **Inside / outside temperature / light sensor & compass direction** as before
 - **Door** means: the shutter opens with the door, the automatic may only open while the door is open, and the shutter waits 30 seconds after the door was closed
 - On the compass the marked range ends in the north: the sun protection calculates with values from 0° to 360° and not beyond
@@ -183,22 +183,22 @@ Good to know:
 - For an awning the questions adapt: "Open" and "Close" retract it, the sun protection extends it. The tilt is under **More settings**. If the device works the other way round, only change the retracted position, the others follow
 - If you select a light sensor with the unit lux, the assistant suggests 20000 lux as setpoint for the sun protection
 
-## Settings of a shutter
+## Settings of a device
 
-The settings of a shutter have three tabs: **General**, **Sun protection** and **More settings**.
+The settings of a device have three tabs: **General**, **Sun protection** and **More settings**.
 
 ### Tab General
 
 ![Settings of the kitchen shutter, tab General](../img/en/shutter-general.png)
 
-**Shutter**
+**Device**
 
 | Setting | Default | Meaning |
 |---|---|---|
 | **Shutter entity** | – | The `cover`, `number` or `input_number` that moves the shutter |
 | **Name** | name of the entity | Must be unique. The names of the entities are based on it |
 | **Device type** | Shutter | **Shutter** or **Awning**, see [Awnings](#awnings). Changing the type also changes the positions |
-| **Active** | on | Off: the shutter is not controlled at all, not even by alarms |
+| **Active** | on | Off: the device is not controlled at all, not even by alarms |
 
 **Automatic**
 
@@ -221,7 +221,7 @@ If your device works the other way round (0 = open, 100 = closed), swap the two 
 | **Entity of the window / door contact** | – | Contact or handle sensor of the window or door. Empty: windows are ignored |
 | **State when the window is closed** | closed, if clear | Required. Only visible with a contact. See [Set up a contact](#set-up-a-contact) |
 | **State when the window is tilted** | Not used | Only visible if the contact can have more than two states |
-| **Shutters move when the window / door status changes** | Off | Whether the shutter moves when the window is opened or closed |
+| **Shutters move when the window / door status changes**, for awnings **Awning moves when the window / door status changes** | Off | Whether the shutter moves when the window is opened or closed |
 | **Use automatic control even when the window / door is open (lock-out protection)** | Off | What the automatic may do while the window is open: nothing (**Off**), only open, only close, or both |
 | **Position when opening the window or door** | 100 % | Position for the open window |
 | **Position when the window or door is tilted** | 50 % | Position for the tilted window. Only visible if a state for the tilted window is selected |
@@ -255,7 +255,7 @@ The setpoints are compared with the plain number of the sensor. The field shows 
 
 ![Settings of the living room shutter, tab More settings](../img/en/shutter-more.png)
 
-**Shutter settings**
+**Behavior**
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -274,7 +274,7 @@ The setpoints are compared with the plain number of the sensor. The field shows 
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Keep shutter in sun protection** | on | On: the sun protection does **not** end by itself. The shutter stays in this position until it closes in the evening. Off: it opens again when the conditions are no longer met |
+| **Keep shutter in sun protection**, for awnings **Keep the awning extended until it closes** | on, off for awnings | On: the sun protection does **not** end by itself. The shutter stays in this position until it closes in the evening. Off: it opens again when the conditions are no longer met |
 | **Heat protection (completely close the roller shutter in the heat)** | off | Closes completely in great heat instead of using the sun protection position |
 | **End sun protection only after it has been darker for this time** | 0 min | Waiting time before the sun protection ends because of clouds. Only applies to the light sensor |
 | **Outdoor temperature upper limit for activating thermal protection** | 30 °C | Only visible with heat protection. In the unit of the outside sensor |
@@ -301,7 +301,7 @@ The setpoints are compared with the plain number of the sensor. The field shows 
 
 ## Areas
 
-An area is a group of shutters with common times. The living area, the sleeping area and the children's area are built in. A shutter belongs to an area if you select the area under **Open by** or **Close by**. It can use one area for opening and another one for closing.
+An area is a group of devices with common times. The living area, the sleeping area and the children's area are built in. A device belongs to an area if you select the area under **Open by** or **Close by**. It can use one area for opening and another one for closing.
 
 ![Page Areas with the settings of the living area](../img/en/areas.png)
 
@@ -313,7 +313,7 @@ An area is a group of shutters with common times. The living area, the sleeping 
 | **Open at the earliest** | see below | Not with **Fixed times**. If the sun rises earlier, the area waits until this time |
 | **Open at the latest** | see below | The area opens at this time at the latest. With **Fixed times** the field is called **Open** and is the opening time |
 | **Close at the latest** | see below | The area closes at this time at the latest. With **Fixed times** the field is called **Close** and is the closing time |
-| **Pause between the individual shutters** | 10 s | Time between two shutters. 0: practically all at the same time |
+| **Pause between the individual devices** | 10 s | Time between two devices. 0: practically all at the same time |
 | **Use school holidays** | children's area on, others off | The times of the weekend also apply during school holidays |
 | **Entity that turns the automatic on and off (e.g. presence)** | – | An entity with on / off, not a person. Switches the automatic of the area when the entity changes, see [Area or area (automatic)](#area-or-area-automatic) |
 
@@ -334,13 +334,13 @@ There is one column of times for the **Working week** and one for the **Weekend*
 
 ### Own areas
 
-- **Add area** creates an own area, for example "Office". Up to 20 are possible. An own area has the same functions, buttons and entities as a built-in one. Like every area, it appears in the overview once a shutter uses it
+- **Add area** creates an own area, for example "Office". Up to 20 are possible. An own area has the same functions, buttons and entities as a built-in one. Like every area, it appears in the overview once a device uses it
 - The three-dots menu of an own area moves it up or down or deletes it
-- If shutters use the area you delete, you select the area they belong to from now on
+- If devices use the area you delete, you select the area they belong to from now on
 - Built-in areas can be renamed and get their own icon, but not be deleted
 - If you rename an area, the ids of its entities stay the same. If you delete it, its entities are removed
 
-If several areas drive at the same time, they do this one after the other: living area, sleeping area, children's area, then the own areas in their order. Within an area the shutters with the addition **(automatic)** drive last.
+If several areas drive at the same time, they do this one after the other: living area, sleeping area, children's area, then the own areas in their order. Within an area the devices with the addition **(automatic)** drive last.
 
 ### Area or area (automatic)
 
@@ -363,7 +363,7 @@ You can use this for shutters that should only drive when you are away, for exam
 |---|---|---|
 | **Open delay** | 30 min | Added to sunrise or the end of the golden hour. Negative values: earlier. Also applies to areas |
 | **Close delay** | 30 min | Added to sunset or the golden hour. Negative values: earlier. Also applies to areas |
-| **Pause between the individual shutters** | 10 s | Time between two shutters for all drives without an area: sunrise, sunset, golden hour, elevation, light sensor, sun protection and alarms |
+| **Pause between the individual devices** | 10 s | Time between two devices for all drives without an area: sunrise, sunset, golden hour, elevation, light sensor, sun protection and alarms |
 | **End the sun protection with the height of the sun (elevation)** | 10° | Below this height of the sun the sun protection ends. It does not start below it either, also not in the morning |
 
 ### Light sensor
@@ -378,7 +378,7 @@ For shutters with the type of control **Light sensor**. The light sensor for the
 | **Close at the earliest** | 16:00 | No closing before this time. No opening after it |
 | **Entity of the light sensor** | – | Any entity with a number as its state. If you do not select one, shutters with this type do not move |
 
-The button **Apply to all shutters** writes both brightness values into all shutters. Own values of the shutters are overwritten.
+The button **Apply to all devices** writes both brightness values into all devices. Own values of the devices are overwritten.
 
 ### Vacation and public holidays
 
@@ -403,8 +403,8 @@ The button **Apply to all shutters** writes both brightness values into all shut
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Close certain shutters later (the individual shutters must be activated in the shutter settings)** | off | Turns on the [late closing](#late-closing) |
-| **Time at which the shutters configured for this should close late** | 22:15 | Time of the late closing |
+| **Close certain devices later (activate it in the settings of the device)** | off | Turns on the [late closing](#late-closing) |
+| **Time for closing late** | 22:15 | Time of the late closing |
 | **Time to completely close the shutters from the intermediate position** | 22:00 | See [Intermediate position](#intermediate-position) |
 | **Open only if the last move was this long ago** | 0 min | An area does not open a shutter that was moved within this time. Example: with 60 minutes, a shutter you closed again at 06:30 does not open at 07:00. The opening is skipped, not made up for. Only applies to areas |
 | **Saturday is working week** | off | See [Holidays and vacation](#holidays-school-holidays-and-vacation) |
@@ -427,7 +427,7 @@ Both dates are written as day.month., with a dot at the end. The period may go b
 
 ### Alarms
 
-The entity turns the alarm on and off. It must report on or off, see [Which entities can be selected](#which-entities-can-be-selected). The position is the position for all shutters that react to this alarm.
+The entity turns the alarm on and off. It must report on or off, see [Which entities can be selected](#which-entities-can-be-selected). The position is the position for all shutters that react to this alarm. Awnings have their own **Position during an alarm**, see [Awnings](#awnings).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -446,8 +446,8 @@ The entity turns the alarm on and off. It must report on or off, see [Which enti
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Check the current shutter status** | off | Waits before the position is judged after a movement. For shutters that report their position late |
-| **Waiting time before the check** | 60 s | Must be longer than the slowest shutter needs for a complete drive. Only visible while the check is on. [Ventilation](#ventilation) always uses this time |
+| **Check the position after a drive** | off | Waits before the position is judged after a movement. For devices that report their position late |
+| **Waiting time before the check** | 60 s | Must be longer than the slowest device needs for a complete drive. Only visible while the check is on. [Ventilation](#ventilation) always uses this time |
 | **Blocking the Manu mode for known positions** | off | If you move a shutter exactly to its open, closed or sun protection position, it stays in automatic mode |
 | **Rounding up or down the current positions** | Off | Rounds the reported position to 5 or 10. Helps if a shutter stops at 29 instead of 30, for example |
 
@@ -473,7 +473,7 @@ The buttons **Use position of Home Assistant** and **Use position of the browser
 | **End of golden hour** / **Golden hour** | when the sun is higher than about 6° in the morning, + delay | when the sun drops below about 6° in the evening, + delay |
 | **Elevation of the sun** | – | when the sun has dropped to the value of the shutter in the afternoon |
 | **Light sensor** | when it is brighter than the value, from **Open at the earliest** on | when it is darker than the value, from **Close at the earliest** on |
-| **Manual only** | not by schedule, also not with the button "Open" for all shutters or an area | not by schedule, also not with the button "Close" for all shutters or an area |
+| **Manual only** | not by schedule, also not with the button "Open" for all devices or an area | not by schedule, also not with the button "Close" for all devices or an area |
 
 Please note:
 
@@ -502,7 +502,7 @@ From the highest to the lowest priority:
 ### Times during the day
 
 - The times of the day are calculated at the start, every night at 02:30, and when a holiday or vacation changes
-- At 02:30 all shutters are also set back: manual mode ends
+- At 02:30 all devices are also set back: manual mode ends
 - If Home Assistant is not running at the time of a drive, this drive is not made up for
 
 ### Intermediate position
@@ -686,7 +686,7 @@ The shutter should not close while the door is open. If it is closed and somebod
 
 ## Awnings
 
-An awning is set up like a shutter. Choose **Awning** as **Device type** in the tab General of the shutter; if you add an entity with the device class awning, this happens by itself. The type changes the positions and some options at the same time, because the values of a shutter would extend an awning at night or in a storm.
+An awning is set up like a shutter. Choose **Awning** as **Device type** in the tab General; if you add an entity with the device class awning, this happens by itself. The type changes the positions and some options at the same time, because the values of a shutter would extend an awning at night or in a storm.
 
 ### Retracted and extended
 
@@ -748,7 +748,7 @@ During an alarm, with an open window and after a travel with the slider the awni
 - The sun protection of a newly added awning starts after the first opening. Press "Open" once in the overview if it should work immediately
 - After closing in the evening the sun protection does not extend the awning until it is opened again in the morning
 - Heat protection, the position at Christmas time, **Do not close shutters in summer**, the ventilation position and the intermediate position are not available for awnings: they would leave the awning extended or make no sense for it
-- **Keep shutter in sun protection** is off for awnings. If you turn it on, the awning stays extended until it is closed
+- **Keep the awning extended until it closes** is off by default. If you turn it on, the awning stays extended until it is closed
 
 > **Warning:** ShutterControl does not replace a wind sensor on the awning itself. If Home Assistant, the network or the sensor fails, the awning is not retracted.
 
@@ -793,8 +793,8 @@ Turn on the switch **Holiday** on the page Overview. All areas then use the time
 An alarm needs three things:
 
 1. An entity with on / off on the page Settings under **Alarms**
-2. The position for this alarm
-3. The switch for this alarm in every shutter that should react
+2. The position for this alarm. For an awning you set it in its own settings
+3. The switch for this alarm in every device that should react
 
 If your weather station only reports a wind speed, create a helper of the type **Threshold Sensor** under **Settings** > **Devices & services** > **Helpers** and select it here. A wind speed itself is not suitable as an alarm.
 
@@ -833,12 +833,12 @@ Please note:
 
 - If you open a shutter completely by hand in the morning, before the automatic does, it does not go into manual mode. The sun protection remains possible
 - With **Blocking the Manu mode for known positions** a drive to exactly the open, closed or sun protection position does not count as manual
-- The button **Automatic mode** for all shutters ends manual mode. **Attention:** a shutter that is neither open nor closed nor in the sun protection position is opened by it
+- The button **Automatic mode** for all devices ends manual mode. **Attention:** a shutter that is neither open nor closed nor in the sun protection position is opened by it
 - If you want to stop a shutter from being moved by the schedule, turn off its switches **Automatic opening** and **Automatic closing**
 
 ## Entities
 
-ShutterControl creates the device **ShutterControl** and one device for each shutter. The ids are created from the names in the language of Home Assistant. The ids here are from an English system. You find yours under **Settings** > **Devices & services** > **ShutterControl**.
+ShutterControl creates the device **ShutterControl** and one device for each shutter and each awning. The ids are created from the names in the language of Home Assistant. The ids here are from an English system. You find yours under **Settings** > **Devices & services** > **ShutterControl**. Since version 0.7.1 the buttons have shorter names. If ShutterControl was set up before, they keep their old ids, for example `button.shuttercontrol_open_all_shutters`.
 
 ### Device ShutterControl
 
@@ -848,19 +848,19 @@ ShutterControl creates the device **ShutterControl** and one device for each shu
 | School holidays | `switch.shuttercontrol_school_holidays` | School holidays |
 | Christmas mode | `switch.shuttercontrol_christmas_mode` | The switch **Christmas time** of the overview |
 | Automatic mode of an area | `switch.shuttercontrol_automatic_mode_living_area` | The switch **Automatic** of the area |
-| Open / close all shutters | `button.shuttercontrol_open_all_shutters` `button.shuttercontrol_close_all_shutters` | Drives all shutters, except those with **Manual only** |
-| Open / close shutters of an area | `button.shuttercontrol_open_shutters_of_the_living_area` `button.shuttercontrol_close_shutters_of_the_living_area` | Drives the shutters of the area |
-| Sun protection for all / of an area | `button.shuttercontrol_sun_protection_for_all_shutters` `button.shuttercontrol_sun_protection_living_area` | Moves to the sun protection position |
-| Set all shutters to automatic mode | `button.shuttercontrol_set_all_shutters_to_automatic_mode` | Ends manual mode, see [Manual mode](#manual-mode) |
+| Open all / Close all | `button.shuttercontrol_open_all` `button.shuttercontrol_close_all` | Drives all devices, except those with **Manual only** |
+| Open / close an area, for example "Open living area" | `button.shuttercontrol_open_living_area` `button.shuttercontrol_close_living_area` | Drives the devices of the area |
+| Sun protection for all / of an area | `button.shuttercontrol_sun_protection_for_all` `button.shuttercontrol_sun_protection_living_area` | Moves to the sun protection position |
+| Set all to automatic mode | `button.shuttercontrol_set_all_to_automatic_mode` | Ends manual mode, see [Manual mode](#manual-mode) |
 | Up time / down time of an area | `sensor.shuttercontrol_up_time_living_area` `sensor.shuttercontrol_down_time_living_area` | Times of today, for example `06:30` |
 | Sunrise, sunset | `sensor.shuttercontrol_sunrise` `sensor.shuttercontrol_sunset` | Times of today without delay |
 | Golden hour, end of golden hour | `sensor.shuttercontrol_golden_hour` `sensor.shuttercontrol_end_of_golden_hour` | Evening and morning |
 | Current sun elevation / azimuth | `sensor.shuttercontrol_current_sun_elevation` `sensor.shuttercontrol_current_sun_azimuth` | In degrees, every 5 minutes |
 | Christmas period active | `binary_sensor.shuttercontrol_christmas_period_active` | Today is within the configured period |
 
-The ids of an own area contain its name, for example `button.shuttercontrol_open_shutters_office`.
+The ids of an own area contain its name, for example `button.shuttercontrol_open_office`.
 
-### Device of a shutter
+### Device of a shutter or an awning
 
 | Entity | Example of an id | Meaning |
 |---|---|---|
@@ -890,7 +890,7 @@ The ids of an own area contain its name, for example `button.shuttercontrol_open
 
 | Setting | Suitable entities |
 |---|---|
-| Shutter | `cover`, `number`, `input_number`. A `cover` uses positions from 0 (closed) to 100 (open). A `number` may use other values, for example 0 to 255 |
+| Shutter, awning | `cover`, `number`, `input_number`. A `cover` uses positions from 0 (closed) to 100 (open). A `number` may use other values, for example 0 to 255 |
 | Window contact | An entity with fixed states: `binary_sensor`, a handle sensor, `input_select`, `select`, `input_boolean`, `switch`, or a `cover` for a window or door. Numbers are compared as numbers (`0` and `0.0` are the same), texts exactly as they are |
 | Alarms, vacation, automatic of an area | Only entities with the states on / off: `binary_sensor`, `input_boolean`, `switch`, `calendar` or `schedule` |
 | Temperature, brightness | Any entity with a number as its state |
@@ -926,7 +926,7 @@ conditions:
 actions:
   - action: button.press
     target:
-      entity_id: button.shuttercontrol_close_shutters_of_the_living_area
+      entity_id: button.shuttercontrol_close_living_area
 mode: single
 ```
 
@@ -974,7 +974,7 @@ actions:
           entity_id: switch.office_automatic_sun_protection
       - action: button.press
         target:
-          entity_id: button.shuttercontrol_open_shutters_office
+          entity_id: button.shuttercontrol_open_office
     else:
       - action: switch.turn_on
         target:
@@ -1007,23 +1007,23 @@ cards:
   - type: horizontal-stack
     cards:
       - type: button
-        entity: button.shuttercontrol_open_all_shutters
+        entity: button.shuttercontrol_open_all
         name: Open
         icon: mdi:window-shutter-open
         tap_action:
           action: perform-action
           perform_action: button.press
           target:
-            entity_id: button.shuttercontrol_open_all_shutters
+            entity_id: button.shuttercontrol_open_all
       - type: button
-        entity: button.shuttercontrol_close_all_shutters
+        entity: button.shuttercontrol_close_all
         name: Close
         icon: mdi:window-shutter
         tap_action:
           action: perform-action
           perform_action: button.press
           target:
-            entity_id: button.shuttercontrol_close_all_shutters
+            entity_id: button.shuttercontrol_close_all
 ```
 
 ## Export, import and backup
@@ -1074,7 +1074,7 @@ Turn off **Keep shutter in sun protection**. It is on by default.
 The shutter reports a different position than the one ShutterControl requested.
 
 - **It stops next to the target**, for example at 29 instead of 30: set **Rounding up or down the current positions** to 5 or 10. Use positions that can be divided by this number
-- **It reports its position late or in steps:** turn on **Check the current shutter status** and set a waiting time that is longer than a complete drive
+- **It reports its position late or in steps:** turn on **Check the position after a drive** and set a waiting time that is longer than a complete drive
 
 While a `cover` reports `opening` or `closing`, ShutterControl waits until it stops, at most 180 seconds. A shutter that takes longer goes into manual mode. The same happens if a device does not report the movement and stays at the same intermediate position for more than 10 seconds.
 
@@ -1088,7 +1088,7 @@ Set **Position when open** to 0 and **Position when closed** to 100. Adjust the 
 
 ### The shutters do not all drive at the same time
 
-This is intended, because many motors at once are a high load. The time in between is **Pause between the individual shutters**. It exists in every area and on the page Settings. All buttons and the late closing use the value of the living area.
+This is intended, because many motors at once are a high load. The time in between is **Pause between the individual devices**. It exists in every area and on the page Settings. All buttons and the late closing use the value of the living area.
 
 ### The page is missing in the sidebar
 

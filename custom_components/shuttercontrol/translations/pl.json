@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Konfiguracja ShutterControl",
-        "description": "ShutterControl steruje roletami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nRolety, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **Sterowanie roletami**. Poniższe pola są opcjonalne i można je później zmienić.",
+        "description": "ShutterControl steruje roletami i markizami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nUrządzenia, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **Sterowanie roletami**. Poniższe pola są opcjonalne i można je później zmienić.",
         "data": {
           "publicHolInstance": "Dni świąteczne",
           "publicHolInvert": "Encja jest czujnikiem dnia roboczego"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Ustawienia ogólne ShutterControl",
-        "description": "Tutaj zmienia się tylko kilka ustawień ogólnych. Rolety, godziny, ochrona przed słońcem, alarmy i wszystkie pozostałe ustawienia znajdują się na pasku bocznym w **Sterowanie roletami**.",
+        "description": "Tutaj zmienia się tylko kilka ustawień ogólnych. Urządzenia, godziny, ochrona przed słońcem, alarmy i wszystkie pozostałe ustawienia znajdują się na pasku bocznym w **Sterowanie roletami**.",
         "data": {
           "publicHolInstance": "Dni świąteczne",
           "publicHolInvert": "Encja jest czujnikiem dnia roboczego",
@@ -40,8 +40,8 @@
           "publicHolInvert": "Włącz dla czujnika binarnego integracji Workday (włączony = dzień roboczy)",
           "latitude": "Pozostaw puste, aby użyć lokalizacji Home Assistant",
           "longitude": "Pozostaw puste, aby użyć lokalizacji Home Assistant",
-          "currentShutterStateTime": "Musi być dłuższy niż pełny ruch najwolniejszej rolety",
-          "shutterStateRound": "Wyrównuje różnice rolet, które nie zatrzymują się dokładnie w żądanej pozycji"
+          "currentShutterStateTime": "Musi być dłuższy niż pełny ruch najwolniejszego urządzenia",
+          "shutterStateRound": "Wyrównuje różnice urządzeń, które nie zatrzymują się dokładnie w żądanej pozycji"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Zamknij wszystkie rolety"
+        "name": "Zamknij wszystkie"
       },
       "open_all": {
-        "name": "Otwórz wszystkie rolety"
+        "name": "Otwórz wszystkie"
       },
       "close_living": {
-        "name": "Zamknij rolety strefy dziennej"
+        "name": "Zamknij strefę dzienną"
       },
       "open_living": {
-        "name": "Otwórz rolety strefy dziennej"
+        "name": "Otwórz strefę dzienną"
       },
       "close_sleep": {
-        "name": "Zamknij rolety strefy sypialnej"
+        "name": "Zamknij strefę sypialną"
       },
       "open_sleep": {
-        "name": "Otwórz rolety strefy sypialnej"
+        "name": "Otwórz strefę sypialną"
       },
       "close_children": {
-        "name": "Zamknij rolety strefy dziecięcej"
+        "name": "Zamknij strefę dziecięcą"
       },
       "open_children": {
-        "name": "Otwórz rolety strefy dziecięcej"
+        "name": "Otwórz strefę dziecięcą"
       },
       "sun_protect": {
-        "name": "Ochrona przed słońcem dla wszystkich rolet"
+        "name": "Ochrona przed słońcem dla wszystkich"
       },
       "sun_protect_sleep": {
         "name": "Ochrona przed słońcem strefy sypialnej"
@@ -90,13 +90,13 @@
         "name": "Ochrona przed słońcem strefy dziecięcej"
       },
       "auto_all": {
-        "name": "Ustaw wszystkie rolety w tryb automatyczny"
+        "name": "Ustaw wszystkie w tryb automatyczny"
       },
       "open_area": {
-        "name": "Otwórz rolety {area}"
+        "name": "Otwórz {area}"
       },
       "close_area": {
-        "name": "Zamknij rolety {area}"
+        "name": "Zamknij {area}"
       },
       "sun_protect_area": {
         "name": "Ochrona przed słońcem {area}"

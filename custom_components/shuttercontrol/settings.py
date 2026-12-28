@@ -181,7 +181,7 @@ def validate_config(raw: Any) -> dict[str, Any]:
     if rows is None:
         rows = []
     if not isinstance(rows, list) or not all(isinstance(row, Mapping) for row in rows):
-        raise InvalidConfig("events: a list of shutters is expected")
+        raise InvalidConfig("events: a list of devices is expected")
 
     areas = raw.get(CONF_AREAS)
     if areas is not None and not (isinstance(areas, list) and all(isinstance(area, Mapping) for area in areas)):
@@ -245,7 +245,7 @@ def validate_config(raw: Any) -> dict[str, Any]:
         for key, types in (("typeUp", UP_TYPES), ("typeDown", DOWN_TYPES)):
             # an empty value: the core uses its default value
             if row.get(key) and str(row[key]) not in areas.union(types):
-                errors.append(f"Shutter {index} ({row['shutterName']}): {key}: '{row[key]}' does not exist")
+                errors.append(f"Device {index} ({row['shutterName']}): {key}: '{row[key]}' does not exist")
 
     if errors:
         raise InvalidConfig("; ".join(errors))
@@ -318,7 +318,7 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
     """Check one shutter and convert its values in place."""
     name = row.get("shutterName")
     name = name.strip() if isinstance(name, str) else ""
-    label = f"Shutter {index}" + (f" ({name})" if name else "")
+    label = f"Device {index}" + (f" ({name})" if name else "")
     row["shutterName"] = name
     if not name:
         errors.append(f"{label}: the name is missing")
@@ -340,7 +340,7 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
         elif key in ("name", "awningTiltEntity") and row[key] and row[key].split(".", 1)[0] not in LEVEL_DOMAINS:
             errors.append(f"{label}: '{row[key]}' cannot be driven, use a cover, number or input_number entity")
     if not row["name"] and is_enabled(row):
-        errors.append(f"{label}: the entity of the shutter is missing")
+        errors.append(f"{label}: the entity is missing")
 
     # a missing type is a shutter: configurations of older versions
     if (device_type := row.get("deviceType") or "shutter") not in DEVICE_TYPES:

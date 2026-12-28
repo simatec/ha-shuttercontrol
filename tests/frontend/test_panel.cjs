@@ -245,7 +245,7 @@ tests['overview: shows all states of the adapter tab'] = async open => {
     assert.equal(await value('info.upTimeSleep'), '07:15');
     assert.equal(await page.locator('.times-badge', { has: page.locator('[data-state="info.upTimeSleep"]') }).getAttribute('title'), 'öffnet 07:15');
     // the order: areas, other shutters
-    assert.deepEqual(await page.locator('.section-title').allInnerTexts(), ['Wohnbereich', 'Schlafbereich', 'Kinderbereich', 'Weitere Rollläden']);
+    assert.deepEqual(await page.locator('.section-title').allInnerTexts(), ['Wohnbereich', 'Schlafbereich', 'Kinderbereich', 'Weitere Geräte']);
     // every text of the adapter tab is still there, except for the headings of the old layout
     const replaced = {
         'Control and information': 'Overview',
@@ -417,15 +417,15 @@ tests['overview: shutters are shown in the area that opens them'] = async open =
     assert.deepEqual(await shown(area('sleep')), ['Schlafzimmer']);
     // only closed by the area
     assert.deepEqual(await shown(area('children')), ['Jalousie']);
-    assert.deepEqual(await shown(page.locator('.section', { has: page.locator('h2', { hasText: 'Weitere Rollläden' }) })), ['Dach.fenster', 'Einfaches Rollo', 'Defekt']);
+    assert.deepEqual(await shown(page.locator('.section', { has: page.locator('h2', { hasText: 'Weitere Geräte' }) })), ['Dach.fenster', 'Einfaches Rollo', 'Defekt']);
     // opened by another area and closed by this one: mentioned, but not shown twice
     assert.equal(await area('living').locator('.section-note').innerText(), 'Schließt hier auch: Schlafzimmer');
     // the switch of the area only has an effect for the types with "automatic"
-    for (const [id, text] of [['living', 'Rollläden: 2 von 3'], ['sleep', 'Rollläden: 0 von 1']]) {
+    for (const [id, text] of [['living', 'Geräte: 2 von 3'], ['sleep', 'Geräte: 0 von 1']]) {
         await area(id).locator('[data-action="area-details"]').click();
         const dialog = page.locator('dialog');
         assert.equal(await dialog.locator('small').innerText(), text);
-        assert.match(await dialog.innerText(), /Schaltet nur die Rollläden/);
+        assert.match(await dialog.innerText(), /Schaltet nur die Geräte/);
         assert.equal((await dialog.innerText()).includes('Schließt hier auch: Schlafzimmer'), id === 'living');
         await page.keyboard.press('Escape');
     }
@@ -652,7 +652,7 @@ tests['overview: a pending level is sent when the panel is closed'] = async open
 
 tests['overview: no shutters'] = async open => {
     const page = await open({ config: makeConfig({ events: [] }) });
-    assert.match(await page.locator('.overview .empty').innerText(), /No shutters yet/);
+    assert.match(await page.locator('.overview .empty').innerText(), /No devices yet/);
     assert.equal(await page.locator('.sections').isVisible(), false);
     await action(page, 'goto-shutters').click();
     await action(page, 'add-first').waitFor();
@@ -844,9 +844,9 @@ tests['settings: position and brightness for all shutters'] = async open => {
     assert.equal(await cell(page, 'longitude').locator('input').inputValue(), '13.4');
     await fill(cell(page, 'lightsensorDown').locator('input'), '321');
     await action(page, 'brightness-apply').click();
-    assert.match(await page.locator('dialog .dialog-text').innerText(), /all shutters \(7\) are set to 321 lux \(down\) and 500 lux/);
+    assert.match(await page.locator('dialog .dialog-text').innerText(), /all devices \(7\) are set to 321 lux \(down\) and 500 lux/);
     await page.locator('dialog .btn.filled').click();
-    assert.match(await cell(page, '_lightsensorApply').innerText(), /Shutters changed: 7/);
+    assert.match(await cell(page, '_lightsensorApply').innerText(), /Devices changed: 7/);
     const saved = await save(page);
     assert.deepEqual([saved.latitude, saved.longitude], [52.52, 13.4]);
     assert.ok(saved.events.every(e => e.lightValueDown === '321' && e.lightValueUp === '500'));
@@ -856,7 +856,7 @@ tests['settings: position and brightness for all shutters'] = async open => {
 tests['shutters: add, copy, move, delete, enable, names'] = async open => {
     const page = await open({ config: makeConfig({ events: [], lightsensorDown: 333 }) });
     await goto(page, 'shutters');
-    assert.match(await page.locator('.shutters .empty').innerText(), /No shutters yet/);
+    assert.match(await page.locator('.shutters .empty').innerText(), /No devices yet/);
     // add opens the settings with the selection, the name of the entity becomes the name of the shutter
     await addManually(page, 'add-first');
     const ids = await page.locator('dialog .entity-item').evaluateAll(els => els.map(e => e.dataset.entity));
@@ -872,7 +872,7 @@ tests['shutters: add, copy, move, delete, enable, names'] = async open => {
     await addManually(page);
     await page.keyboard.press('Escape');
     events = (await draft(page)).events;
-    assert.deepEqual([events[1].shutterName, events[1].name], ['Shutter2', '']);
+    assert.deepEqual([events[1].shutterName, events[1].name], ['Device2', '']);
     assert.equal(await cell(page, 'name').locator('.help').innerText(), 'Please select an entity');
     // the browser goes back to the list
     await page.goBack();
@@ -884,7 +884,7 @@ tests['shutters: add, copy, move, delete, enable, names'] = async open => {
     assert.equal(await focused(page, 'attr'), 'shutterName');
     await closeEditor(page);
     events = (await draft(page)).events;
-    assert.deepEqual(events.map(e => e.shutterName), ['Küche', 'Küche (copy)', 'Shutter2']);
+    assert.deepEqual(events.map(e => e.shutterName), ['Küche', 'Küche (copy)', 'Device2']);
     assert.equal(events[1].name, 'cover.kitchen');
     assert.equal(await rowAction(page, row(page, 0), 'up'), false);
     assert.equal(await rowAction(page, row(page, 2), 'down'), false);
@@ -892,13 +892,13 @@ tests['shutters: add, copy, move, delete, enable, names'] = async open => {
     assert.equal(await focused(page, 'index'), '1');
     await rowAction(page, row(page, 1), 'up');
     await rowAction(page, row(page, 0), 'down');
-    assert.deepEqual((await draft(page)).events.map(e => e.shutterName), ['Küche', 'Shutter2', 'Küche (copy)']);
+    assert.deepEqual((await draft(page)).events.map(e => e.shutterName), ['Küche', 'Device2', 'Küche (copy)']);
     await row(page, 1).locator('.switch').click();
     assert.equal((await draft(page)).events[1].enabled, false);
     // names: empty, duplicate, same device name
     const nameField = cell(page, 'shutterName');
     await openEditor(page, 2);
-    for (const [text, message] of [['', 'name must not be empty'], ['Küche', 'used more than once'], ['Shutter2', 'used more than once']]) {
+    for (const [text, message] of [['', 'name must not be empty'], ['Küche', 'used more than once'], ['Device2', 'used more than once']]) {
         await nameField.locator('input').fill(text);
         assert.match(await nameField.locator('.help').innerText(), new RegExp(message));
     }
@@ -1468,7 +1468,7 @@ tests['shutters: search and change of the order with the mouse'] = async open =>
     await goto(page, 'shutters');
     const visible = () => page.locator('.table li:visible .name').allInnerTexts();
     const search = page.locator('.table-search input');
-    assert.equal(await search.getAttribute('placeholder'), 'Rollläden durchsuchen (7)');
+    assert.equal(await search.getAttribute('placeholder'), 'Geräte durchsuchen (7)');
     await search.fill('wohnz');
     assert.deepEqual(await visible(), ['Wohnzimmer links']);
     assert.equal(await page.locator('.handle:visible').count(), 0);
@@ -1476,7 +1476,7 @@ tests['shutters: search and change of the order with the mouse'] = async open =>
     await search.fill('cover. helligkeit');
     assert.deepEqual(await visible(), ['Wohnzimmer links']);
     await search.fill('xyz');
-    assert.match(await page.locator('.shutters').innerText(), /Keine passenden Rollläden gefunden/);
+    assert.match(await page.locator('.shutters').innerText(), /Keine passenden Geräte gefunden/);
     await page.locator('.table-search .icon-btn').click();
     assert.equal((await visible()).length, 7);
     await row(page, 0).locator('.handle').dragTo(row(page, 2), { targetPosition: { x: 200, y: 60 } });
@@ -1497,7 +1497,7 @@ tests['editor: has every field of the adapter'] = async open => {
         const shown = await page.locator('.editor .card:visible').evaluateAll(els =>
             els.map(el => ({ title: el.querySelector('h2').textContent, attrs: [...el.querySelectorAll('[data-attr]')].map(c => c.dataset.attr) })),
         );
-        const added = tab === 'main' ? [{ title: 'Shutter', attrs: ['name', 'shutterName', 'deviceType', 'enabled'] }] : [];
+        const added = tab === 'main' ? [{ title: 'Device', attrs: ['name', 'shutterName', 'deviceType', 'enabled'] }] : [];
         assert.deepEqual(shown, [...added, ...sections.map(s => ({ title: texts.en[s.title], attrs: s.fields.map(f => f.attr) }))]);
         for (const field of sections.flatMap(s => s.fields)) {
             const box = cell(page, field.attr);
@@ -1660,14 +1660,17 @@ tests['wizard: an awning'] = async open => {
     await goto(page, 'shutters');
     await action(page, 'add-first').click();
     await action(page, 'wizard-start').click();
-    assert.equal(await page.locator('.wizard .title').innerText(), 'Set up shutter');
+    assert.equal(await page.locator('.wizard .title').innerText(), 'Set up device');
     // the type follows the entity until the user chooses one
     await choose(page, 'cover.awning');
     assert.equal(await page.locator('.choice[data-value="awning"] input').isChecked(), true);
     assert.equal(await page.locator('.wizard .title').innerText(), 'Set up awning');
     await choose(page, 'cover.kitchen');
     assert.equal(await page.locator('.choice[data-value="shutter"] input').isChecked(), true);
-    assert.equal(await page.locator('.wizard-title').innerText(), 'Which shutter do you want to set up?');
+    assert.equal(await page.locator('.wizard-title').innerText(), 'Which device do you want to set up?');
+    await next(page);
+    assert.equal(await page.locator('.wizard .title').innerText(), 'Set up shutter');
+    await page.locator('.wizard [data-step-link="device"], .wizard [data-action="wizard-back"]').first().click();
     await choose(page, 'cover.awning');
     assert.equal(await page.locator('.wizard-title').innerText(), 'Which awning do you want to set up?');
     await next(page);
@@ -1712,6 +1715,28 @@ tests['wizard: an awning'] = async open => {
         [event.deviceType, event.heightUp, event.heightDown, event.heightDownSun, event.triggerDrive, event.triggerDriveTildet, event.awningTiltSun, event.KeepSunProtect, event.enableAlarmRain],
         ['awning', '100', '100', '0', '100', '100', '80', false, true],
     );
+};
+
+tests['awning: own texts'] = async open => {
+    const page = await open({ config: makeConfig({ events: [awning(), shutter('Küche', 'cover.kitchen')] }) });
+    await addAwnings(page);
+    const details = page.locator('.overview [data-action="details"]');
+    const switches = async index => {
+        await details.nth(index).click();
+        const text = await page.locator('dialog[open]').innerText();
+        await page.keyboard.press('Escape');
+        return text;
+    };
+    const texts = [await switches(0), await switches(1)];
+    assert.equal(texts.filter(text => text.includes('Automatic opening (retracting)')).length, 1);
+    assert.equal(texts.filter(text => text.includes('Automatic closing in the evening')).length, 1);
+    await goto(page, 'shutters');
+    for (const [index, title] of [[0, 'Delete awning'], [1, 'Delete shutter']]) {
+        await page.locator('.table li [data-action="row-menu"]').nth(index).click();
+        await page.locator('.menu [data-action="delete"]').click();
+        assert.match(await page.locator('dialog[open]').innerText(), new RegExp(title));
+        await page.keyboard.press('Escape');
+    }
 };
 
 tests['awning: fields and limits'] = async open => {
@@ -2314,7 +2339,7 @@ tests['export and import'] = async open => {
     ];
     await load(JSON.stringify({ native: old }));
     const result = await page.locator('dialog').innerText();
-    assert.match(result, /Importierte Rollläden: 2\./);
+    assert.match(result, /Importierte Geräte: 2\./);
     assert.match(result, /somethingOld, events.foo/);
     assert.match(result, /Entität, die es in Home Assistant nicht gibt: 2/);
     await page.locator('dialog .btn.filled').click();
@@ -2414,7 +2439,7 @@ tests['areas: add, edit, reorder and save'] = async open => {
             assert.equal(await areaCell(page, 'area1', key).isVisible(), mode !== 'Time');
         }
     }
-    assert.equal(await areaCard(page, 'area1').locator('.expansion-head .help').innerText(), 'öffnet 01:15 – 02:15 · schließt 03:15 · Rollläden: 0');
+    assert.equal(await areaCard(page, 'area1').locator('.expansion-head .help').innerText(), 'öffnet 01:15 – 02:15 · schließt 03:15 · Geräte: 0');
     await areaCell(page, 'area1', 'schoolfree').locator('input').click();
     expected.schoolfree = true;
     await pick(page, areaCell(page, 'area1', 'triggerAuto'), 'input_boolean.presence');

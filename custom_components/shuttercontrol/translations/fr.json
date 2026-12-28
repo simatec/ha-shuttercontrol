@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configurer ShutterControl",
-        "description": "ShutterControl pilote vos volets selon l'heure, la position du soleil, la température, la luminosité, les contacts de fenêtre et les alarmes.\n\nLes volets, les horaires et tous les autres réglages se configurent ensuite dans la barre latérale, sous **Commande des volets**. Les champs ci-dessous sont facultatifs et peuvent être modifiés plus tard.",
+        "description": "ShutterControl pilote vos volets et stores selon l'heure, la position du soleil, la température, la luminosité, les contacts de fenêtre et les alarmes.\n\nLes appareils, les horaires et tous les autres réglages se configurent ensuite dans la barre latérale, sous **Commande des volets**. Les champs ci-dessous sont facultatifs et peuvent être modifiés plus tard.",
         "data": {
           "publicHolInstance": "Jours fériés",
           "publicHolInvert": "L'entité est un capteur de jour ouvré"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Réglages généraux de ShutterControl",
-        "description": "Seuls quelques réglages généraux se modifient ici. Les volets, les horaires, la protection solaire, les alarmes et tous les autres réglages se trouvent dans la barre latérale, sous **Commande des volets**.",
+        "description": "Seuls quelques réglages généraux se modifient ici. Les appareils, les horaires, la protection solaire, les alarmes et tous les autres réglages se trouvent dans la barre latérale, sous **Commande des volets**.",
         "data": {
           "publicHolInstance": "Jours fériés",
           "publicHolInvert": "L'entité est un capteur de jour ouvré",
@@ -40,8 +40,8 @@
           "publicHolInvert": "À activer pour le capteur binaire de l'intégration Jour de travail (Workday) (activé = jour ouvré)",
           "latitude": "Laisser vide pour utiliser l'emplacement de Home Assistant",
           "longitude": "Laisser vide pour utiliser l'emplacement de Home Assistant",
-          "currentShutterStateTime": "Doit être plus long que la course complète du volet le plus lent",
-          "shutterStateRound": "Compense les volets qui ne s'arrêtent pas exactement à la position demandée"
+          "currentShutterStateTime": "Doit être plus long que la course complète de l'appareil le plus lent",
+          "shutterStateRound": "Compense les appareils qui ne s'arrêtent pas exactement à la position demandée"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Fermer tous les volets"
+        "name": "Tout fermer"
       },
       "open_all": {
-        "name": "Ouvrir tous les volets"
+        "name": "Tout ouvrir"
       },
       "close_living": {
-        "name": "Fermer les volets de la zone de séjour"
+        "name": "Fermer zone de séjour"
       },
       "open_living": {
-        "name": "Ouvrir les volets de la zone de séjour"
+        "name": "Ouvrir zone de séjour"
       },
       "close_sleep": {
-        "name": "Fermer les volets de la zone nuit"
+        "name": "Fermer zone nuit"
       },
       "open_sleep": {
-        "name": "Ouvrir les volets de la zone nuit"
+        "name": "Ouvrir zone nuit"
       },
       "close_children": {
-        "name": "Fermer les volets de la zone enfants"
+        "name": "Fermer zone enfants"
       },
       "open_children": {
-        "name": "Ouvrir les volets de la zone enfants"
+        "name": "Ouvrir zone enfants"
       },
       "sun_protect": {
-        "name": "Protection solaire pour tous les volets"
+        "name": "Protection solaire pour tous"
       },
       "sun_protect_sleep": {
         "name": "Protection solaire zone nuit"
@@ -90,13 +90,13 @@
         "name": "Protection solaire zone enfants"
       },
       "auto_all": {
-        "name": "Mettre tous les volets en mode automatique"
+        "name": "Tout mettre en mode automatique"
       },
       "open_area": {
-        "name": "Ouvrir les volets {area}"
+        "name": "Ouvrir {area}"
       },
       "close_area": {
-        "name": "Fermer les volets {area}"
+        "name": "Fermer {area}"
       },
       "sun_protect_area": {
         "name": "Protection solaire {area}"

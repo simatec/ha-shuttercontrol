@@ -1,4 +1,9 @@
 ## Changelog
+### 0.7.1 (2026-12-28)
+* (simatec) neutral texts for everything that applies to shutters and awnings, the page "Shutters" is now called "Devices"
+* (simatec) own texts for awnings in the settings, in the assistant and in the overview
+* (simatec) shorter names of the buttons in Home Assistant, the ids of existing entities stay the same
+
 ### 0.7.0 (2026-12-28)
 * (simatec) awnings as device type, existing awnings can be changed in the settings of the shutter
 * (simatec) tilt of awnings, they only travel with the middle tilt

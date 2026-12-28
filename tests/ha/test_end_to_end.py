@@ -107,7 +107,7 @@ async def test_buttons_and_manual_drive(hass: HomeAssistant, freezer: FrozenDate
     await run_for(hass, freezer, 10)
 
     await hass.services.async_call(
-        "button", "press", {"entity_id": "button.shuttercontrol_close_all_shutters"}, blocking=True
+        "button", "press", {"entity_id": "button.shuttercontrol_close_all"}, blocking=True
     )
     await run_for(hass, freezer, 40)
     assert cover.commands == [0]
@@ -173,7 +173,7 @@ async def test_window(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> No
     )
     await run_for(hass, freezer, 10)
     await hass.services.async_call(
-        "button", "press", {"entity_id": "button.shuttercontrol_close_all_shutters"}, blocking=True
+        "button", "press", {"entity_id": "button.shuttercontrol_close_all"}, blocking=True
     )
     await run_for(hass, freezer, 40)
     assert cover.commands == [0]

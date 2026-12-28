@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configurar ShutterControl",
-        "description": "ShutterControl mueve tus persianas según la hora, la posición del sol, la temperatura, la luminosidad, los contactos de ventana y las alarmas.\n\nLas persianas, los horarios y todos los demás ajustes se configuran después en la barra lateral, en **Control de persianas**. Los campos siguientes son opcionales y se pueden cambiar más tarde.",
+        "description": "ShutterControl mueve tus persianas y toldos según la hora, la posición del sol, la temperatura, la luminosidad, los contactos de ventana y las alarmas.\n\nLos dispositivos, los horarios y todos los demás ajustes se configuran después en la barra lateral, en **Control de persianas**. Los campos siguientes son opcionales y se pueden cambiar más tarde.",
         "data": {
           "publicHolInstance": "Días festivos",
           "publicHolInvert": "La entidad es un sensor de día laborable"
@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "Ajustes generales de ShutterControl",
-        "description": "Aquí solo se cambian algunos ajustes generales. Las persianas, los horarios, la protección solar, las alarmas y todos los demás ajustes están en la barra lateral, en **Control de persianas**.",
+        "description": "Aquí solo se cambian algunos ajustes generales. Los dispositivos, los horarios, la protección solar, las alarmas y todos los demás ajustes están en la barra lateral, en **Control de persianas**.",
         "data": {
           "publicHolInstance": "Días festivos",
           "publicHolInvert": "La entidad es un sensor de día laborable",
@@ -40,8 +40,8 @@
           "publicHolInvert": "Actívalo para el sensor binario de la integración Día laborable (Workday) (encendido = día laborable)",
           "latitude": "Dejar vacío para usar la ubicación de Home Assistant",
           "longitude": "Dejar vacío para usar la ubicación de Home Assistant",
-          "currentShutterStateTime": "Debe ser mayor que el tiempo que necesita la persiana más lenta para un recorrido completo",
-          "shutterStateRound": "Compensa las persianas que no se detienen exactamente en la posición solicitada"
+          "currentShutterStateTime": "Debe ser mayor que el tiempo que necesita el dispositivo más lento para un recorrido completo",
+          "shutterStateRound": "Compensa los dispositivos que no se detienen exactamente en la posición solicitada"
         }
       }
     }
@@ -54,31 +54,31 @@
     },
     "button": {
       "close_all": {
-        "name": "Cerrar todas las persianas"
+        "name": "Cerrar todo"
       },
       "open_all": {
-        "name": "Abrir todas las persianas"
+        "name": "Abrir todo"
       },
       "close_living": {
-        "name": "Cerrar persianas de la zona de estar"
+        "name": "Cerrar zona de estar"
       },
       "open_living": {
-        "name": "Abrir persianas de la zona de estar"
+        "name": "Abrir zona de estar"
       },
       "close_sleep": {
-        "name": "Cerrar persianas de la zona de dormir"
+        "name": "Cerrar zona de dormir"
       },
       "open_sleep": {
-        "name": "Abrir persianas de la zona de dormir"
+        "name": "Abrir zona de dormir"
       },
       "close_children": {
-        "name": "Cerrar persianas de la zona infantil"
+        "name": "Cerrar zona infantil"
       },
       "open_children": {
-        "name": "Abrir persianas de la zona infantil"
+        "name": "Abrir zona infantil"
       },
       "sun_protect": {
-        "name": "Protección solar para todas las persianas"
+        "name": "Protección solar para todo"
       },
       "sun_protect_sleep": {
         "name": "Protección solar zona de dormir"
@@ -90,13 +90,13 @@
         "name": "Protección solar zona infantil"
       },
       "auto_all": {
-        "name": "Poner todas las persianas en modo automático"
+        "name": "Poner todo en modo automático"
       },
       "open_area": {
-        "name": "Abrir persianas {area}"
+        "name": "Abrir {area}"
       },
       "close_area": {
-        "name": "Cerrar persianas {area}"
+        "name": "Cerrar {area}"
       },
       "sun_protect_area": {
         "name": "Protección solar {area}"
