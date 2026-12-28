@@ -148,6 +148,11 @@ def enabled_awnings(rows: list[ShutterSettings] | None) -> list[ShutterSettings]
     return [row for row in rows or [] if is_awning(row) and is_enabled(row)]
 
 
+def is_closed_for_the_day(row: ShutterSettings) -> bool:
+    """Open and close retract the awning, the position does not tell which one it was."""
+    return is_awning(row) and row["currentAction"] == "down" and loose_eq(row["heightUp"], row["heightDown"])
+
+
 def start_hold(adapter: Host, row: ShutterSettings) -> None:
     """After an alarm the sun protection waits: the next gust may follow soon."""
     row["awningHoldUntil"] = adapter.now_ms() + max(awning_number(row, "awningAlarmHold"), 0) * 60000

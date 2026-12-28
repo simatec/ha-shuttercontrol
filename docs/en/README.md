@@ -728,7 +728,7 @@ If the entity can only be tilted completely and not to a position, ShutterContro
 
 With an entity number or input_number the values have the range and the unit of this entity, e.g. -45 to 45.
 
-After an alarm, with an open window and after a travel with the slider the awning has the middle tilt. In the overview you can tilt the awning in the dialog of the awning (tap on its name). While it travels, the tilt follows at the end. Tilting does not start the manual mode, and the automatic keeps your tilt until the next travel.
+During an alarm, with an open window and after a travel with the slider the awning has the middle tilt. In the overview you can tilt the awning in the dialog of the awning (tap on its name). While it travels, the tilt follows at the end. Tilting does not start the manual mode, and the automatic keeps your tilt until the next travel.
 
 **If the tilt does not reach the middle position**, ShutterControl tries it a second time. After that:
 
@@ -744,7 +744,8 @@ After an alarm, with an open window and after a travel with the slider the awnin
 - **The awning stays retracted when the alarm ends.** It is extended again by the sun protection, if its conditions are still met after the **Waiting time after an alarm**, or by you at any time. If the **Position during an alarm** is not the retracted position, the sun protection starts again after the next opening. After a fire alarm the automatic pauses like for a shutter, see [Alarms](#alarms-1)
 - **During an alarm nothing extends the awning**, no button and no slider either. If the command to retract gets lost, it is repeated. An alarm that is active when Home Assistant starts retracts the awning, too
 - If the entity is not available during a wind, rain or fire alarm, the awning is retracted as soon as it is available again
-- **Stop** in the overview also ends the rest of the steps. During an alarm the awning is retracted again after five minutes at the latest
+- **Stop** in the overview also ends the rest of the steps. If Home Assistant restarts or you save settings during a travel, the awning keeps the middle tilt until the next travel. During an alarm the awning is retracted again after five minutes at the latest
+- The sun protection of a newly added awning starts after the first opening. Press "Open" once in the overview if it should work immediately
 - After closing in the evening the sun protection does not extend the awning until it is opened again in the morning
 - Heat protection, the position at Christmas time, **Do not close shutters in summer**, the ventilation position and the intermediate position are not available for awnings: they would leave the awning extended or make no sense for it
 - **Keep shutter in sun protection** is off for awnings. If you turn it on, the awning stays extended until it is closed

@@ -74,6 +74,9 @@ ALARM_ATTEMPTS = 3
 COMMAND_LATENCY = 5
 # no motor tilts in this time (seconds): the entity repeats the requested tilt instead of measuring it
 OPTIMISTIC = 0.5
+# except a small one (difference of the tilt): this could be both, it is only given some more time (seconds)
+OPTIMISTIC_TILT = 30
+SMALL_TILT_SETTLE = 5
 
 # result of a check: nothing yet, or how long it has to last, what it means and what restarts the time
 type _Outcome = tuple[float, Any, Any] | None
@@ -443,19 +446,34 @@ class AwningDriver:
             if self._is_measured(axis, state) or (dt_util.utcnow() - changed).total_seconds() >= wait:
                 return True
 
-        moved = False
+        moved = stepped = quick = False
         # tilt before the command, None: it was on its way already
         before = axis.value(state) if not axis.near(state, middle) else None
 
         def check() -> _Outcome:
-            nonlocal moved
+            nonlocal moved, stepped, quick
             current = states.get(axis.entity_id)
+            value = axis.value(current)
+            if (
+                before is not None
+                and value is not None
+                and not uncertain
+                and not axis.near(current, middle)
+                and abs(value - before) > TILT_TOLERANCE
+            ):
+                # a tilt on the way: it is measured
+                stepped = True
+                self._optimistic.discard(axis.entity_id)
             if not self._is_measured(axis, current):
                 return None
             if not axis.near(current, middle):
                 moved = True
                 return None
-            if before is not None and self.hass.loop.time() - sent.time < OPTIMISTIC:
+            if before is not None and not stepped and self.hass.loop.time() - sent.time < OPTIMISTIC:
+                quick = True
+            if quick and abs(before - middle) < OPTIMISTIC_TILT:
+                return (SMALL_TILT_SETTLE, True, None)
+            if quick:
                 self.host.log.debug("%s does not measure its tilt", axis.entity_id)
                 self._optimistic.add(axis.entity_id)
                 return None

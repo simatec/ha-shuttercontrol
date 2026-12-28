@@ -664,7 +664,7 @@ export const SHUTTER_TABS = [
             {
                 title: 'Shutter config',
                 fields: [
-                    checkbox('LateDown', 'late_down'),
+                    checkbox('LateDown', 'late_down', { awning: { label: 'late_down_awning' } }),
                     checkbox('inSummerNotDown', 'inSummerNotDown', { visible: isShutter }),
                     checkbox('driveAfterClose', 'DriveAfterClose'),
                 ],

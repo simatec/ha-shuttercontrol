@@ -1667,7 +1667,9 @@ tests['wizard: an awning'] = async open => {
     assert.equal(await page.locator('.wizard .title').innerText(), 'Set up awning');
     await choose(page, 'cover.kitchen');
     assert.equal(await page.locator('.choice[data-value="shutter"] input').isChecked(), true);
+    assert.equal(await page.locator('.wizard-title').innerText(), 'Which shutter do you want to set up?');
     await choose(page, 'cover.awning');
+    assert.equal(await page.locator('.wizard-title').innerText(), 'Which awning do you want to set up?');
     await next(page);
     assert.equal(await cell(page, 'heightUp').locator('input').inputValue(), '0');
     // a device that works the other way round: all positions follow
@@ -1699,11 +1701,12 @@ tests['wizard: an awning'] = async open => {
     assert.equal(await cell(page, 'awningAlarmHold').isVisible(), true);
     await next(page);
     const summary = await page.locator('.wizard-summary').innerText();
-    for (const text of ['Awning', 'Tilt in sun protection: 80', 'Position during an alarm: 100 %', 'Position when retracted (open): 100 %']) {
+    for (const text of ['Awning', 'Tilt in sun protection: 80 %', 'Close awning late', 'Position during an alarm: 100 %', 'Position when retracted (open): 100 %']) {
         assert.ok(summary.includes(text), text + '\n' + summary);
     }
     await action(page, 'wizard-finish').click();
     await action(page, 'wizard-close').waitFor();
+    assert.match(await page.locator('.wizard-done').innerText(), /The sun protection starts after the next opening/);
     const [event] = (await lastCall(page, 'shuttercontrol/config/save')).config.events;
     assert.deepEqual(
         [event.deviceType, event.heightUp, event.heightDown, event.heightDownSun, event.triggerDrive, event.triggerDriveTildet, event.awningTiltSun, event.KeepSunProtect, event.enableAlarmRain],
@@ -1790,11 +1793,25 @@ tests['awning: overview'] = async open => {
     await fill(box.locator('.slider'), '30');
     await page.waitForFunction(() => window.calls.some(c => c.type === 'shuttercontrol/drive'));
     assert.deepEqual(await lastCall(page, 'shuttercontrol/drive'), { type: 'shuttercontrol/drive', name: 'cover.awning', level: 30 });
+    // it tilts first: the text tells the direction, not the requested position
+    assert.match(await state.innerText(), /^Retracting … · 30%$/);
+    assert.equal(await box.locator('.stop').isVisible(), true);
+    await setCover(0);
     assert.equal((await calls(page, 'call_service')).length, 0);
     // the tilt is in the dialog
     await box.locator('.shutter-main').click();
     const tilt = page.locator('dialog .tilt');
     assert.equal(await tilt.innerText(), 'Tilt\n50%');
+    // the tilt waits until the awning has arrived
+    await setCover(20, 'opening');
+    await fill(tilt.locator('.slider'), '60');
+    await tilt.locator('.slider').blur();
+    await setCover(40, 'opening');
+    assert.equal(await tilt.innerText(), 'Tilt\n60%');
+    await setCover(100);
+    assert.equal(await tilt.innerText(), 'Tilt\n60%');
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Markise', 'up'));
+    assert.match(await page.locator('dialog .info-state').innerText(), /^100%\s+Extended$/);
     await fill(tilt.locator('.slider'), '70');
     await page.waitForFunction(() => window.calls.some(c => c.type === 'shuttercontrol/tilt'));
     assert.deepEqual(await lastCall(page, 'shuttercontrol/tilt'), { type: 'shuttercontrol/tilt', name: 'cover.awning', tilt: 70 });
@@ -1815,7 +1832,7 @@ tests['awning: tilt with an entity of its own, without a tilt and a refused comm
     await page.evaluate(() => (window.mock.fail['shuttercontrol/tilt'] = 'alarm'));
     await fill(tilt.locator('.slider'), '10');
     await page.waitForFunction(() => window.toasts.length > 0);
-    assert.match(await lastToast(page), /alarm/);
+    assert.match(await lastToast(page), /^The awning stays retracted while an alarm is active/);
     assert.equal(await tilt.locator('.slider').inputValue(), '-30');
     await page.keyboard.press('Escape');
     for (const name of ['Starr', 'Küche']) {

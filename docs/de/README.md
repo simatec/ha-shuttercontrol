@@ -728,7 +728,7 @@ Lässt sich die Entität nur ganz und nicht auf eine Position neigen, kann Shutt
 
 Mit einer Entität number oder input_number haben die Werte den Bereich und die Einheit dieser Entität, z. B. -45 bis 45.
 
-Nach einem Alarm, bei offenem Fenster und nach einer Fahrt mit dem Schieberegler hat die Markise die Mittelstellung. In der Übersicht neigst du die Markise in ihrem Dialog (auf den Namen tippen). Während sie fährt, folgt die Neigung am Ende. Das Neigen startet nicht den manuellen Modus, und die Automatik behält deine Neigung bis zur nächsten Fahrt bei.
+Während eines Alarms, bei offenem Fenster und nach einer Fahrt mit dem Schieberegler hat die Markise die Mittelstellung. In der Übersicht neigst du die Markise in ihrem Dialog (auf den Namen tippen). Während sie fährt, folgt die Neigung am Ende. Das Neigen startet nicht den manuellen Modus, und die Automatik behält deine Neigung bis zur nächsten Fahrt bei.
 
 **Erreicht die Neigung die Mittelstellung nicht**, versucht es ShutterControl ein zweites Mal. Danach gilt:
 
@@ -744,7 +744,8 @@ Nach einem Alarm, bei offenem Fenster und nach einer Fahrt mit dem Schieberegler
 - **Nach dem Alarm bleibt die Markise eingefahren.** Ausgefahren wird sie wieder vom Sonnenschutz, wenn nach der **Wartezeit nach einem Alarm** seine Bedingungen noch erfüllt sind, oder jederzeit von dir. Weicht die **Position bei einem Alarm** von der eingefahrenen Position ab, beginnt der Sonnenschutz erst nach dem nächsten Öffnen wieder. Nach einem Feueralarm pausiert die Automatik wie bei einem Rollladen, siehe [Alarme](#alarme-1)
 - **Während eines Alarms fährt nichts die Markise aus**, auch kein Button und kein Schieberegler. Kommt der Befehl zum Einfahren nicht an, wird er wiederholt. Auch ein Alarm, der beim Start von Home Assistant schon aktiv ist, fährt die Markise ein
 - Ist die Entität bei Wind-, Regen- oder Feueralarm nicht verfügbar, fährt die Markise ein, sobald sie wieder da ist
-- **Stopp** in der Übersicht beendet auch die restlichen Schritte. Während eines Alarms fährt die Markise spätestens nach fünf Minuten wieder ein
+- **Stopp** in der Übersicht beendet auch die restlichen Schritte. Startet Home Assistant während einer Fahrt neu oder speicherst du Einstellungen, behält die Markise bis zur nächsten Fahrt die Mittelstellung. Während eines Alarms fährt die Markise spätestens nach fünf Minuten wieder ein
+- Bei einer neu angelegten Markise beginnt der Sonnenschutz nach dem ersten Öffnen. Soll er sofort arbeiten, drücke in der Übersicht einmal auf „Öffnen“
 - Nach dem Schließen am Abend fährt der Sonnenschutz die Markise erst wieder aus, wenn sie am Morgen geöffnet wurde
 - Hitzeschutz, die Position zur Weihnachtszeit, das Offenbleiben im Sommer, die Lüftungsposition und die Zwischenposition gibt es bei Markisen nicht: Die Markise bliebe damit ausgefahren oder sie ergeben bei ihr keinen Sinn
 - **Rollladen im Sonnenschutz halten** ist bei Markisen aus. Schaltest du es ein, bleibt die Markise ausgefahren, bis sie geschlossen wird

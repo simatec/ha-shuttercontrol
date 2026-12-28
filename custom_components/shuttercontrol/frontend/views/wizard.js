@@ -40,7 +40,7 @@ const STEPS = [
         label: 'Shutter',
         title: 'Which shutter do you want to set up?',
         help: 'wizard device help',
-        awning: { label: 'Awning', icon: 'awning' },
+        awning: { label: 'Awning', title: 'Which awning do you want to set up?', icon: 'awning' },
     },
     {
         id: 'open',
@@ -707,7 +707,11 @@ export class WizardView {
         state.initial = { ...state.initial, ...changes };
         state.shutter = { ...state.shutter, ...changes };
         this.selectContact('none');
-        this.renderProgress(stepIndex(state.step));
+        const index = stepIndex(state.step);
+        const step = stepsFor(state.shutter)[index];
+        setText(this.heading, this.ctx.t(step.title));
+        this.content.querySelector('.wizard-symbol').replaceChildren(icon(step.icon));
+        this.renderProgress(index);
         this.sync();
     }
 
@@ -988,7 +992,7 @@ export class WizardView {
         const { shutter } = state;
         const position = attr => `${t(shownField(FIELDS.get(attr), shutter).label)}: ${shutter[attr]} %`;
         const optionText = (options, value) => labelText(t, options.find(option => option.value === value)?.label ?? value, store.draft);
-        const list = attrs => attrs.filter(attr => isTrue(shutter[attr])).map(attr => t(FIELDS.get(attr).label));
+        const list = attrs => attrs.filter(attr => isTrue(shutter[attr])).map(attr => t(shownField(FIELDS.get(attr), shutter).label));
         const orOff = texts => (texts.length ? texts : [t('off')]);
         switch (id) {
             case 'device':
@@ -1011,10 +1015,12 @@ export class WizardView {
                 return hasSun(shutter)
                     ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t('direction')}: ${shutter.direction}°`, position('heightDownSun')].filter(Boolean)
                     : [t('No sun protection')];
-            case 'extras':
+            case 'extras': {
+                const tiltUnit = domainOf(shutter.awningTiltEntity || shutter.name) === 'cover' ? ' %' : '';
                 return isAwning(shutter)
-                    ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}`)]
+                    ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}${tiltUnit}`)]
                     : orOff(list(EXTRAS));
+            }
             default:
                 return [...orOff(list(ALARMS.map(({ attr }) => attr))), isAwning(shutter) && `${t('Alarm position')}: ${retractedLevel(shutter)} %`].filter(Boolean);
         }
@@ -1028,6 +1034,7 @@ export class WizardView {
             icon('check-circle'),
             h('h2', { class: 'wizard-title', tabindex: -1 }, t('"%s" is set up', this.state.shutter.shutterName)),
             h('p', null, t('wizard done help')),
+            isAwning(this.state.shutter) && hasSun(this.state.shutter) && h('p', null, t('awning start help')),
             h(
                 'div',
                 { class: 'wizard-done-actions' },

@@ -709,6 +709,37 @@ async def test_silent_cover(hass: HomeAssistant, site: Terrace, rounding: int) -
     assert site.action == "manu_sunProtect"
 
 
+async def test_small_tilt(hass: HomeAssistant, site: Terrace) -> None:
+    """A few percent are tilted at once: this does not mean that the entity only repeats the requested tilt."""
+    awning = SimulatedAwning(hass, position=100, tilt=41)
+    awning.optimistic_tilt = True
+    await site.start(awning)
+    site.press("closeAll")
+    await site.run(3)
+    assert awning.take() == [("tilt", MIDDLE)]
+    await site.run(5)
+    assert awning.take() == [("drive", 0)]
+    awning.optimistic_tilt = False
+    await site.run(10)
+    site.press("sunProtect")
+    await site.run(20)
+    awning.take()
+    site.press("closeAll")
+    await site.run(5)
+    assert awning.take() == [("tilt", MIDDLE), ("drive", 0)]
+
+
+async def test_automatic_button_after_closing(hass: HomeAssistant, site: Terrace) -> None:
+    """The awning was closed for the day: the button does not make an opened one of it."""
+    hass.states.async_set(WARM, "28")
+    awning = await site.start(SimulatedAwning(hass), **WARM_ONLY)
+    site.press("closeAll")
+    await site.run(20)
+    site.press("autoAll")
+    await site.run(330)
+    assert (awning.position, site.action) == (0, "down")
+
+
 @pytest.mark.parametrize("attribute", ["assumed_state", "optimistic_tilt"])
 async def test_guessed_tilt(hass: HomeAssistant, site: Terrace, attribute: str) -> None:
     """The reported tilt is only the requested one: the whole time has to pass, also for a second command."""

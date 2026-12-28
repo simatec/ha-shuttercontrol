@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .areas import own_area_button
+from .awning import is_closed_for_the_day
 from .js import device_name, js_str, loose_eq, parse_float, round_level, to_number
 from .set_shutter import set_shutter_info, set_shutter_state
 from .shutter_alarm import check_frost_alarm, is_fire_alarm
@@ -260,7 +261,9 @@ async def button_action(adapter: Any, button_state: str, shutter_settings: list[
                                     f"{js_str(shutter_settings[s]['heightDownSun'])}%"
                                 )
 
-                            elif loose_eq(level, shutter_settings[s]["heightUp"]):
+                            elif loose_eq(level, shutter_settings[s]["heightUp"]) and not is_closed_for_the_day(
+                                shutter_settings[s]
+                            ):
                                 shutter_settings[s]["currentHeight"] = shutter_settings[s]["heightUp"]
                                 shutter_settings[s]["triggerHeight"] = shutter_settings[s]["heightUp"]
                                 shutter_settings[s]["alarmTriggerLevel"] = shutter_settings[s]["currentHeight"]
