@@ -3,6 +3,7 @@
 * (simatec) awnings as device type, existing awnings can be changed in the settings of the shutter
 * (simatec) tilt of awnings, they only travel with the middle tilt
 * (simatec) awnings are retracted by all alarms and stay retracted afterwards
+* (simatec) adjustable waiting time of the sun protection after an alarm for awnings
 * (simatec) assistant for the setup of awnings
 
 ### 0.6.0 (2026-12-27)
