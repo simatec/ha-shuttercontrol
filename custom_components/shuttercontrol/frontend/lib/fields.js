@@ -5,7 +5,7 @@
 import { createEntityField } from './entity-field.js';
 import { createIconField } from './icon-field.js';
 import { areaText, MAX_AREA_NAME } from './areas.js';
-import { checkField, labelText, padTime } from './config-defs.js';
+import { checkField, labelText, padTime, shownField } from './config-defs.js';
 import { contactKey, contactStates, describeValue, formatState, isUnavailable, wrongKind } from './ha.js';
 import { h, icon, isTrue, setText, switchInput, toStr, uid } from './dom.js';
 
@@ -36,11 +36,12 @@ function createControl(ctx, field, model) {
     const value = () => model.value(field.attr);
 
     /** Shows the label and the problem of the value or the hint. Returns the problem. */
-    const update = (hint, shownField = field) => {
-        setText(label, labelText(t, field.label, model.globals()));
-        const problem = checkField(shownField, value(), model.get(), model.globals());
+    const update = (hint, checkedField = field) => {
+        const shown = shownField(field, model.get());
+        setText(label, labelText(t, shown.label, model.globals()));
+        const problem = checkField(checkedField, value(), model.get(), model.globals());
         const text = problem && (problem.value === undefined ? t(problem.key) : `${t(problem.key)}: ${problem.value}`);
-        setText(help, text || hint || (field.help ? t(field.help) : ''));
+        setText(help, text || hint || (shown.help ? t(shown.help) : ''));
         help.classList.toggle('error', !!problem?.blocking);
         help.classList.toggle('warn', !!problem && !problem.blocking);
         return problem;
@@ -103,10 +104,10 @@ function createControl(ctx, field, model) {
     if (field.type === 'select') {
         const options = typeof field.options === 'function' ? field.options(model.globals()) : field.options;
         const isNumber = typeof options[0].value === 'number';
-        const current = toStr(value());
+        const current = toStr(value()) || field.fallback || '';
         const known = options.some(opt => String(opt.value) === current);
         const { select, el } = selectInput(
-            { ...base, onchange: () => model.set(field.attr, isNumber ? Number(select.value) : select.value) },
+            { ...base, onchange: () => (field.onSelect ? field.onSelect(select.value) : model.set(field.attr, isNumber ? Number(select.value) : select.value)) },
             options.map(opt => h('option', { value: opt.value }, labelText(t, opt.label, model.globals()))),
             // a value of an older configuration stays selectable
             known ? null : h('option', { value: current }, current),
@@ -131,12 +132,12 @@ function createControl(ctx, field, model) {
     const unit = h('span', { class: 'unit', 'aria-hidden': 'true' }, field.unit);
     const sync = () => {
         let hint = '';
-        const shownField = field.unitOf ? withSensorUnit(ctx, field, model) : field;
+        const checkedField = field.unitOf ? withSensorUnit(ctx, field, model) : field;
         if (field.unitOf) {
-            setText(unit, shownField.unit);
+            setText(unit, checkedField.unit);
             for (const name of ['min', 'max']) {
-                if (shownField[name] !== undefined) {
-                    input[name] = shownField[name];
+                if (checkedField[name] !== undefined) {
+                    input[name] = checkedField[name];
                 }
             }
         }
@@ -152,7 +153,7 @@ function createControl(ctx, field, model) {
         if (field.type === 'coordinate') {
             input.placeholder = String(ctx.hass?.config?.[field.attr] ?? '');
         }
-        markInvalid(input, update(hint, shownField));
+        markInvalid(input, update(hint, checkedField));
     };
     const el = field.unit ? h('div', { class: 'unit-field' }, input, unit) : input;
     if (field.unitOf) {

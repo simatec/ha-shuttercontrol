@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .awning import ALARM_ACTIONS, LEVEL_TOLERANCE, active_alarm, enabled_awnings, is_awning, retracted_level
 from .js import device_name, is_enabled, is_finite, js_str, loose_eq, parse_float, round_level, to_number, truthy
 from .set_shutter import set_shutter_info, set_shutter_state
 from .types import ShutterSettings, State
@@ -332,6 +333,10 @@ async def shutter_alarm(
 
     enable_key = _ENABLE_KEYS[alarm_type]
     result = [row for row in shutter_settings if loose_eq(row[enable_key], True) and is_enabled(row)]
+    # awnings are in danger, so they do not wait for the pauses between the shutters
+    for row in enabled_awnings(result):
+        await _awning_alarm(adapter, shutter_settings, row)
+    result = [row for row in result if not is_awning(row)]
 
     for selected in result:
         for row in shutter_settings:
@@ -350,6 +355,44 @@ async def shutter_alarm(
     return shutter_settings
 
 
+async def _awning_alarm(adapter: Any, rows: list[ShutterSettings], row: ShutterSettings) -> None:
+    """Retract an awning while there is an alarm. Afterwards it stays retracted.
+
+    The position before the alarm may be hours old, so nobody expects the awning to come out again. The sun protection
+    extends it if its conditions are met.
+    """
+    name = js_str(row["shutterName"])
+    device = device_name(name)
+    if await active_alarm(adapter, row) is not None:
+        if row["currentAction"] not in ALARM_ACTIONS:
+            row["alarmTriggerLevel"] = row["currentHeight"]
+            row["alarmTriggerAction"] = row["currentAction"]
+        # also at the position already: a travel to it that only waits for the tilt becomes one of the alarm
+        await set_shutter_state(adapter, rows, row, retracted_level(row), device, "Awning alarm")
+    elif row["currentAction"] == "fire":
+        adapter.log.info(f"Alarm fire ended for {name} - please initialize the awning with a button")
+    elif row["currentAction"] in ALARM_ACTIONS:
+        closed = row["alarmTriggerAction"] in ("down", "middle")
+        row["currentAction"] = row["triggerAction"] = "down" if closed else "up"
+        adapter.log.info(f"Alarm ended for {name} - the awning stays retracted")
+        await set_shutter_info(adapter, rows, row, device)
+
+
+async def check_awning_alarms(adapter: Any, rows: list[ShutterSettings] | None) -> None:
+    """Retract awnings that are extended during an alarm: after a restart or a travel that was not possible."""
+    for row in enabled_awnings(rows):
+        if await active_alarm(adapter, row) is None:
+            continue
+        state = await adapter.get_foreign_state(row["name"])
+        level = None if state is None else parse_float(state.val)
+        if (
+            row["currentAction"] not in ALARM_ACTIONS
+            or not is_finite(level)
+            or abs(level - retracted_level(row)) > LEVEL_TOLERANCE
+        ):
+            await _awning_alarm(adapter, rows or [], row)
+
+
 def _uses_alarms(shutter: ShutterSettings) -> bool:
     return any(loose_eq(shutter[key], True) for key in _ENABLE_KEYS.values())
 
@@ -366,6 +409,8 @@ async def check_pending_alarm(adapter: Any, shutter: ShutterSettings) -> bool:
     pending = (
         any(loose_eq(value, True) and loose_eq(shutter[_ENABLE_KEYS[key]], True) for key, value in status.items())
         or shutter["currentAction"] == "fire"
+        # frost only changes the closed position of a shutter, but an awning must not be extended
+        or (is_awning(shutter) and await active_alarm(adapter, shutter) is not None)
     )
 
     if _uses_alarms(shutter):

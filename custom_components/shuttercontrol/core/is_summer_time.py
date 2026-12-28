@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .awning import is_awning
 from .host import Host
 from .js import is_nan, js_str, parse_float, parse_int, strict_eq, truthy
 from .types import ShutterSettings
@@ -53,6 +54,9 @@ async def check_in_summer_not_down(adapter: Host, shutter: ShutterSettings) -> A
     """Return the inSummerNotDown flag of the shutter during summer time, otherwise False."""
     in_summer_not_down: Any = False
 
+    if is_awning(shutter):  # it would stay extended at night
+        return False
+
     if await is_summer_time(adapter, adapter.config["SummerStart"], adapter.config["SummerEnd"]):
         in_summer_not_down = shutter["inSummerNotDown"]
 
@@ -86,6 +90,9 @@ async def is_xmas_active(adapter: Host) -> bool:
 async def get_xmas_level(adapter: Host, shutter: ShutterSettings) -> int | float:
     """Return the xmas level of the shutter during the xmas period or -1 when it is not to be used."""
     xmas_level: int | float = -1
+
+    if is_awning(shutter):  # nothing to decorate, but it would be extended at night
+        return xmas_level
 
     adapter.log.debug(f"check xmas for {shutter['shutterName']}")
     if to_bool(shutter["useXmasLevel"]) and await is_xmas_active(adapter):

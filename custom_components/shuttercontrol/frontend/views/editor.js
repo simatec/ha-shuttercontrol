@@ -2,7 +2,7 @@
  * All settings of one shutter as a page of its own. The changes are written into the draft immediately.
  */
 import { h, iconButton, isTrue, toStr } from '../lib/dom.js';
-import { SHUTTER_TABS } from '../lib/config-defs.js';
+import { DEVICE_TYPES, deviceTypeChanges, isAwning, SHUTTER_TABS } from '../lib/config-defs.js';
 import { menuButton } from '../lib/dialogs.js';
 import { createFields, focusField } from '../lib/fields.js';
 import { createPage } from '../lib/page.js';
@@ -78,15 +78,34 @@ export class EditorView {
                     check: () => store.checkEntity(this.index),
                     // the name of the selected entity becomes the name of the shutter
                     onSelect: id => {
+                        const isNew = !this.shutter.name;
                         const shutterName = id ? nameOfEntity(this.ctx, id, this.index) : toStr(this.shutter.shutterName);
                         store.updateShutter(this.index, { name: id, shutterName });
                         this.control('shutterName').setValue(shutterName);
+                        if (isNew && !isAwning(this.shutter) && this.ctx.hass?.states?.[id]?.attributes.device_class === 'awning') {
+                            this.setDeviceType('awning', 'name');
+                        }
                     },
                 },
                 { attr: 'shutterName', label: 'Name', type: 'text', check: nameCheck },
+                {
+                    attr: 'deviceType',
+                    label: 'Device type',
+                    type: 'select',
+                    options: DEVICE_TYPES,
+                    // configurations of older versions
+                    fallback: 'shutter',
+                    onSelect: type => this.setDeviceType(type, 'deviceType'),
+                },
                 { attr: 'enabled', label: 'active', type: 'checkbox', help: 'enabled help' },
             ],
         };
+    }
+
+    /** The positions of a shutter are wrong for an awning, so other settings change too and the page is built again */
+    setDeviceType(type, attr) {
+        this.ctx.store.updateShutter(this.index, deviceTypeChanges(type));
+        this.ctx.editShutter(this.index, { attr });
     }
 
     control(attr) {
@@ -114,7 +133,10 @@ export class EditorView {
 
     sync() {
         this.page.setTitle(toStr(this.shutter.shutterName) || this.ctx.t('Shutter'));
-        this.cards.forEach(card => card.fields.sync());
+        for (const { el, fields } of this.cards) {
+            fields.sync();
+            el.hidden = fields.rows.every(row => row.hidden);
+        }
         this.el.classList.toggle('disabled', !isTrue(this.shutter.enabled));
     }
 

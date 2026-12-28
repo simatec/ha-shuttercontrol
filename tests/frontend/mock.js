@@ -128,6 +128,8 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
             return { success: true };
         },
         'shuttercontrol/drive': () => ({ success: true }),
+        'shuttercontrol/tilt': () => ({ success: true }),
+        'shuttercontrol/stop': () => ({ success: true }),
         call_service: () => ({ context: {} }),
     };
     const makeHass = () => ({

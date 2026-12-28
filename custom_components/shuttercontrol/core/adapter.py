@@ -19,6 +19,7 @@ from .acknowledge import (
     set_control_from_trigger,
 )
 from .areas import BASE_AREAS, BASE_TOKENS, own_areas, own_tokens
+from .awning import AWNING_DEFAULTS, enabled_awnings, is_awning, publish_state, restore_after_skip
 from .button_action import button_action
 from .elevation_down import elevation_down
 from .host import Host
@@ -39,7 +40,7 @@ from .js import (
     to_number,
     truthy,
 )
-from .shutter_alarm import is_alarm_state_changed, shutter_alarm
+from .shutter_alarm import check_awning_alarms, is_alarm_state_changed, shutter_alarm
 from .shutter_brightness_sensor import (
     add_brightness_values,
     brightness_state,
@@ -397,7 +398,19 @@ class Shuttercontrol:
     def _on_start_timer(self) -> None:
         """Read the current states and start the calculation of the sun position."""
         self._run_task(self.check_actual_states(), "checkActualStates")
+        self._check_awning_alarms()
         self.host.schedule_job("calcPosTimer", "*/5 * * * *", self.sun_pos)
+
+    def _check_awning_alarms(self) -> None:
+        if enabled_awnings(self.shutter_settings):
+            self._run_task(check_awning_alarms(self.host, self.shutter_settings), "checkAwningAlarms")
+
+    def on_drive_skipped(self, entity_id: str, value: Any) -> None:
+        """An awning could not travel, it is still at the given level. This is no manual drive."""
+        for shutter in self.shutter_settings or []:
+            if shutter["name"] == entity_id and is_awning(shutter):
+                restore_after_skip(shutter, round_level(value, self.config["shutterStateRound"]))
+                self._run_task(publish_state(self.host, shutter), "publishState")
 
     async def _read_brightness_down(self) -> None:
         """Initialize the brightness state on start."""
@@ -733,6 +746,10 @@ class Shuttercontrol:
 
         try:
             for s, shutter in enumerate(self.shutter_settings):
+                if is_awning(shutter):
+                    for key, value in AWNING_DEFAULTS.items():
+                        if not truthy(shutter[key]):
+                            shutter[key] = value
                 for key, default in CONFIG_DEFAULTS:
                     if not truthy(shutter[key]):
                         shutter[key] = shutter["triggerDrive"] if default is None else default
@@ -1228,6 +1245,7 @@ class Shuttercontrol:
 
     def sun_pos(self) -> None:
         """Calculate the sun position and write the states."""
+        self._check_awning_alarms()
         if not self._calc_sun_pos():
             return
 

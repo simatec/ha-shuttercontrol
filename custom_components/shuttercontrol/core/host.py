@@ -16,7 +16,7 @@ from datetime import datetime
 import logging
 from typing import Any
 
-from .types import AdapterConfig, State
+from .types import AdapterConfig, ShutterSettings, State
 
 NAMESPACE = "shuttercontrol.0"
 
@@ -90,6 +90,13 @@ class Host(ABC):
     @abstractmethod
     async def set_foreign_state(self, state_id: str, val: Any, ack: bool = False) -> None:
         """setForeignStateAsync(): drive command for an entity, or an own state by full id."""
+
+    async def drive_awning(self, row: ShutterSettings, level: Any, action: Any) -> None:
+        """Drive an awning. A runtime that can tilt it travels with the middle tilt and tilts for the action then."""
+        await self.set_foreign_state(row["name"], level, False)
+
+    async def tilt_awning(self, row: ShutterSettings, action: Any) -> None:  # noqa: B027 - optional
+        """Tilt an awning that is already at its position for the action."""
 
     @abstractmethod
     def subscribe_states(self, pattern: str) -> None:

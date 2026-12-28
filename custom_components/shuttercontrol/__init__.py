@@ -11,8 +11,10 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOCUMENTATION_URL, DOMAIN, MANUFACTURER, NAME, SIGNAL_STATE
+from .const import CONF_EVENTS, DOCUMENTATION_URL, DOMAIN, MANUFACTURER, NAME, SIGNAL_STATE
 from .core.adapter import Shuttercontrol
+from .core.awning import AWNING
+from .core.js import device_name
 from .core.types import State
 from .hass_host import HassHost, async_remove_store
 from .panel import (
@@ -131,13 +133,18 @@ def _update_devices(hass: HomeAssistant, entry: ShuttercontrolConfigEntry, versi
         configuration_url=DOCUMENTATION_URL,
     )
     valid = {main.id}
+    awnings = {
+        device_name(row.get("shutterName") or row.get("name") or "")
+        for row in entry.options.get(CONF_EVENTS) or []
+        if row.get("deviceType") == AWNING
+    }
     for device_id, name in shutter_ids(entry.options).items():
         device = registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, f"shutter_{device_id}")},
             name=name,
             manufacturer=MANUFACTURER,
-            model="Shutter",
+            model="Awning" if device_id in awnings else "Shutter",
         )
         registry.async_update_device(device.id, via_device_id=main.id)
         valid.add(device.id)

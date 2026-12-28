@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from weakref import WeakKeyDictionary
 
+from .awning import is_awning
 from .js import is_nan, js_str, loose_eq, norm, parse_float, round_level, to_number, truthy
 from .set_shutter import set_shutter_state
 
@@ -50,6 +51,10 @@ def get_window_down_level(
 ) -> WindowDownLevel | None:
     """Level to use when the window or door is open or tilted, None to keep the standard level."""
     if current_shutter_settings is None or current_shutter_settings["useOpenWindowLevel"] is not True:
+        return None
+
+    # an awning does not ventilate
+    if is_awning(current_shutter_settings):
         return None
 
     # an active frost alarm always wins - it is a protective function

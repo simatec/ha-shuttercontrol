@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .awning_driver import tilt_axis
 from .const import (
     CONF_EVENTS,
     CONF_LAST_AREA,
@@ -21,8 +22,10 @@ from .const import (
     SIGNAL_RUNTIME,
     SIGNAL_STATE,
 )
+from .core.awning import active_alarm, retracted_level
 from .core.js import is_finite, is_nan, norm
 from .core.types import State
+from .foreign import is_cover
 from .hass_host import HassHost
 from .panel import async_get_version
 from .settings import InvalidConfig, last_area, stored_config, validate_config
@@ -30,6 +33,7 @@ from .states import control_buttons, control_switches
 
 ERR_INVALID_CONFIG = "invalid_config"
 ERR_NOT_LOADED = "not_loaded"
+ERR_ALARM = "alarm"
 
 
 @callback
@@ -40,6 +44,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_states_subscribe)
     websocket_api.async_register_command(hass, ws_state_set)
     websocket_api.async_register_command(hass, ws_drive)
+    websocket_api.async_register_command(hass, ws_tilt)
+    websocket_api.async_register_command(hass, ws_stop)
 
 
 def _get_host(hass: HomeAssistant) -> HassHost | None:
@@ -194,8 +200,8 @@ def ws_state_set(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     }
 )
 @websocket_api.require_admin
-@callback
-def ws_drive(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def ws_drive(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Drive a shutter directly. For the core this is a manual drive."""
     if (host := _get_host(hass)) is None:
         connection.send_error(msg["id"], ERR_NOT_LOADED, "ShutterControl is not running")
@@ -207,5 +213,58 @@ def ws_drive(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     if not is_finite(level):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "level: a number is expected")
         return
-    host.async_user_drive(name, norm(level))
+    alarm = None
+    if (row := host.awning(name)) is not None and (alarm := await active_alarm(host, row)) is not None:
+        if level != retracted_level(row):
+            connection.send_error(msg["id"], ERR_ALARM, _alarm_text(alarm))
+            return
+    host.async_user_drive(name, norm(level), alarm)
+    connection.send_result(msg["id"], {"success": True})
+
+
+def _alarm_text(alarm: str) -> str:
+    return f"The awning stays retracted, there is an alarm ({alarm})"
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/tilt",
+        vol.Required("name"): cv.entity_id,
+        vol.Required("tilt"): vol.Coerce(float),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_tilt(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tilt an awning. While it travels, the tilt follows at the end."""
+    if (host := _get_host(hass)) is None:
+        connection.send_error(msg["id"], ERR_NOT_LOADED, "ShutterControl is not running")
+        return
+    name, tilt = msg["name"], msg["tilt"]
+    if (row := host.awning(name)) is None or tilt_axis(hass, row) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is no awning that can be tilted")
+        return
+    if not is_finite(tilt):
+        connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "tilt: a number is expected")
+        return
+    if (alarm := await active_alarm(host, row)) is not None:
+        connection.send_error(msg["id"], ERR_ALARM, _alarm_text(alarm))
+        return
+    host.async_user_tilt(row, norm(tilt))
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/stop", vol.Required("name"): cv.entity_id})
+@websocket_api.require_admin
+@callback
+def ws_stop(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Stop an awning, also the rest of its sequence."""
+    if (host := _get_host(hass)) is None:
+        connection.send_error(msg["id"], ERR_NOT_LOADED, "ShutterControl is not running")
+        return
+    name = msg["name"]
+    if host.awning(name) is None or not is_cover(name):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, f"{name} is no awning that can be stopped")
+        return
+    host.async_user_stop(name)
     connection.send_result(msg["id"], {"success": True})

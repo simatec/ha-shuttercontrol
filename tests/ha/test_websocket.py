@@ -21,7 +21,7 @@ async def test_config(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clie
     result = (await client.receive_json())["result"]
     assert result["defaults"] == DEFAULT_CONFIG
     assert result["entry_id"] == loaded.entry_id
-    assert result["version"] == "0.6.0"
+    assert result["version"] == "0.7.0"
     config = result["config"]
     assert config == {**DEFAULT_CONFIG, "events": [shutter()]}
 
@@ -143,6 +143,8 @@ async def test_drive(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clien
         {"type": "shuttercontrol/states/subscribe"},
         {"type": "shuttercontrol/state/set", "state_id": "control.closeAll", "val": True},
         {"type": "shuttercontrol/drive", "name": "cover.kitchen", "level": 1},
+        {"type": "shuttercontrol/tilt", "name": "cover.kitchen", "tilt": 1},
+        {"type": "shuttercontrol/stop", "name": "cover.kitchen"},
     ],
 )
 async def test_admin_only(
@@ -165,6 +167,8 @@ async def test_not_loaded(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_
     for message in (
         {"type": "shuttercontrol/state/set", "state_id": "control.closeAll", "val": True},
         {"type": "shuttercontrol/drive", "name": "cover.kitchen", "level": 1},
+        {"type": "shuttercontrol/tilt", "name": "cover.kitchen", "tilt": 1},
+        {"type": "shuttercontrol/stop", "name": "cover.kitchen"},
     ):
         await client.send_json_auto_id(message)
         assert (await client.receive_json())["error"]["code"] == "not_loaded"

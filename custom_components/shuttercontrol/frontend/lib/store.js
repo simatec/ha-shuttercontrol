@@ -14,6 +14,7 @@ import {
     RUNTIME_FIELDS,
     SETTINGS_SECTIONS,
     settingsFields,
+    shownField,
     SHUTTER_ENTITY_FIELDS,
     SHUTTER_TABS,
 } from './config-defs.js';
@@ -202,7 +203,7 @@ export class ConfigStore {
             if (!field.visible || field.visible(shutter)) {
                 const check = checkField(field, shutter[field.attr], shutter, this.draft);
                 if (check?.blocking && !(field.type === 'contactState' && this.isSavedContact(shutter))) {
-                    add({ attr: field.attr, label: field.label, key: check.key, value: check.value });
+                    add({ attr: field.attr, label: shownField(field, shutter).label, key: check.key, value: check.value });
                 }
             }
         }

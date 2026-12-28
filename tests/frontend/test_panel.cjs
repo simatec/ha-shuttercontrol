@@ -52,7 +52,20 @@ const ownArea = (id, name, changes = {}) => ({
     schoolfree: false,
     ...changes,
 });
-const shutter = (shutterName, name, changes = {}) => ({ ...original.newShutter, shutterName, name, ...changes });
+/** Settings of a shutter that the original does not have */
+const awningSettings = {
+    deviceType: 'shutter',
+    awningRetracted: '',
+    awningTiltEntity: '',
+    awningTiltMiddle: '50',
+    awningTiltUp: '',
+    awningTiltDown: '',
+    awningTiltSun: '',
+    awningTiltWait: '30',
+    awningTravelTime: '120',
+};
+const newShutter = { ...original.newShutter, ...awningSettings };
+const shutter = (shutterName, name, changes = {}) => ({ ...newShutter, shutterName, name, ...changes });
 const makeConfig = (changes = {}) => ({
     ...structuredClone(defaults),
     events: [
@@ -850,7 +863,7 @@ tests['shutters: add, copy, move, delete, enable, names'] = async open => {
     await page.locator('dialog input[type="search"]').fill('küche');
     await page.keyboard.press('Enter');
     let events = (await draft(page)).events;
-    assert.deepEqual(events[0], { ...original.newShutter, shutterName: 'Küche', name: 'cover.kitchen', lightValueDown: '333' });
+    assert.deepEqual(events[0], { ...newShutter, shutterName: 'Küche', name: 'cover.kitchen', lightValueDown: '333' });
     assert.equal(await page.locator('.editor .title').innerText(), 'Küche');
     assert.equal(await cell(page, 'shutterName').locator('input').inputValue(), 'Küche');
     await closeEditor(page);
@@ -1482,7 +1495,7 @@ tests['editor: has every field of the adapter'] = async open => {
         const shown = await page.locator('.editor .card:visible').evaluateAll(els =>
             els.map(el => ({ title: el.querySelector('h2').textContent, attrs: [...el.querySelectorAll('[data-attr]')].map(c => c.dataset.attr) })),
         );
-        const added = tab === 'main' ? [{ title: 'Shutter', attrs: ['name', 'shutterName', 'enabled'] }] : [];
+        const added = tab === 'main' ? [{ title: 'Shutter', attrs: ['name', 'shutterName', 'deviceType', 'enabled'] }] : [];
         assert.deepEqual(shown, [...added, ...sections.map(s => ({ title: texts.en[s.title], attrs: s.fields.map(f => f.attr) }))]);
         for (const field of sections.flatMap(s => s.fields)) {
             const box = cell(page, field.attr);
@@ -1594,6 +1607,160 @@ tests['editor: opening does not change an older configuration'] = async open => 
     assert.equal(await isDirty(page), false);
     await fill(cell(page, 'lightValueUp').locator('input'), '700');
     assert.equal((await save(page)).events[1].lightValueUp, '700');
+};
+
+/** Sun protection at 100 %, 0 % is retracted. Entities for it: see addAwnings() */
+const awning = (changes = {}) => shutter('Markise', 'cover.awning', {
+    deviceType: 'awning', typeUp: 'living', heightUp: '0', heightDown: '0', heightDownSun: '100', autoDrive: 'upDown', ...changes,
+});
+const addAwnings = page => page.evaluate(() => {
+    const attributes = { device_class: 'awning', friendly_name: 'Markise', current_position: 0, supported_features: 255 };
+    window.mock.setEntity('cover.awning', 'closed', { ...attributes, current_tilt_position: 50 });
+    window.mock.setEntity('number.tilt', '-30', { friendly_name: 'Neigung', min: -45, max: 45, step: 1, unit_of_measurement: '°' });
+});
+
+tests['awning: choosing the type changes the settings'] = async open => {
+    const page = await open();
+    await addAwnings(page);
+    await openEditor(page);
+    const before = (await draft(page)).events[0];
+    assert.equal(await cell(page, 'awningTiltMiddle').isVisible(), false);
+    assert.equal(await page.locator('.editor .card-title', { hasText: 'Awning and tilt' }).isVisible(), false);
+    const type = cell(page, 'deviceType').locator('select');
+    assert.deepEqual(await optionTexts(type), [['shutter', 'Shutter'], ['awning', 'Awning']]);
+    await type.selectOption('awning');
+    assert.equal(await focused(page, 'attr'), 'deviceType');
+    const event = (await draft(page)).events[0];
+    assert.deepEqual([event.heightUp, event.heightDown, event.heightDownSun, event.triggerDrive, event.autoDrive], ['0', '0', '100', '0', 'upDown']);
+    assert.deepEqual([event.KeepSunProtect, event.useXmasLevel, event.enableAlarmWind1, event.enableAlarmRain], [false, false, true, true]);
+    assert.equal(await cell(page, 'heightUp').locator('label').innerText(), 'Position when retracted (open)');
+    assert.equal(await cell(page, 'heightUp').locator('input').inputValue(), '0');
+    assert.match(await cell(page, 'heightUp').locator('.help').innerText(), /other way round/);
+    for (const attr of ['awningRetracted', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltUp', 'awningTiltDown', 'awningTiltSun', 'awningTiltWait', 'awningTravelTime']) {
+        assert.equal(await cell(page, attr).isVisible(), true, attr);
+    }
+    await editorTab(page, 'extra');
+    for (const attr of ['useXmasLevel', 'heatProtection', 'betweenPosition', 'inSummerNotDown']) {
+        assert.equal(await cell(page, attr).isVisible(), false, attr);
+    }
+    assert.equal(await page.locator('.editor .card-title', { hasText: 'Christmas' }).isVisible(), false);
+    assert.equal(await cell(page, 'enableAlarmWind1').locator('input').isChecked(), true);
+    // and back
+    await editorTab(page, 'main');
+    await type.selectOption('shutter');
+    assert.deepEqual({ ...(await draft(page)).events[0], enableAlarmFire: before.enableAlarmFire }, before);
+    assert.equal(await cell(page, 'heightUp').locator('label').innerText(), 'Position when open');
+};
+
+tests['awning: fields and limits'] = async open => {
+    const page = await open({ config: makeConfig({ events: [awning()] }) });
+    await addAwnings(page);
+    await openEditor(page);
+    await fill(cell(page, 'awningTiltSun').locator('input'), '80');
+    await fill(cell(page, 'awningTiltMiddle').locator('input'), '120');
+    assert.equal(await cell(page, 'awningTiltMiddle').locator('.help').innerText(), 'Allowed maximum: 100');
+    await fill(cell(page, 'awningTiltMiddle').locator('input'), '-5');
+    assert.equal(await cell(page, 'awningTiltMiddle').locator('.help').innerText(), 'Allowed minimum: 0');
+    // a number has its own range and unit
+    await pick(page, cell(page, 'awningTiltEntity'), 'number.tilt');
+    assert.equal(await cell(page, 'awningTiltMiddle').locator('.help').innerText(), 'The awning only moves with this tilt.');
+    assert.equal(await cell(page, 'awningTiltMiddle').locator('.unit').innerText(), '°');
+    // an alarm must not leave it extended
+    await fill(cell(page, 'awningRetracted').locator('input'), '100');
+    await action(page, 'save').click();
+    assert.equal(await focused(page, 'attr'), 'heightDownSun');
+    assert.match(await lastToast(page), /^Markise – Position when extended for sun protection: Must be different/);
+    await editorTab(page, 'main');
+    await fill(cell(page, 'awningRetracted').locator('input'), '');
+    const [event] = (await save(page)).events;
+    assert.deepEqual(event, awning({ awningTiltSun: '80', awningTiltMiddle: '-5', awningTiltEntity: 'number.tilt' }));
+};
+
+tests['awning: recognized by its entity'] = async open => {
+    const page = await open({ config: makeConfig({ events: [] }) });
+    await addAwnings(page);
+    await goto(page, 'shutters');
+    await action(page, 'add-first').click();
+    await page.locator('dialog input[type="search"]').fill('cover.awning');
+    await page.keyboard.press('Enter');
+    const [event] = (await draft(page)).events;
+    assert.deepEqual([event.name, event.shutterName, event.deviceType, event.heightUp], ['cover.awning', 'Markise', 'awning', '0']);
+    assert.equal(await cell(page, 'deviceType').locator('select').inputValue(), 'awning');
+};
+
+tests['awning: a configuration of an older version'] = async open => {
+    const config = makeConfig();
+    config.events = config.events.map(event => Object.fromEntries(Object.entries(event).filter(([key]) => !(key in awningSettings))));
+    const page = await open({ config });
+    await openEditor(page);
+    assert.equal(await cell(page, 'deviceType').locator('select').inputValue(), 'shutter');
+    assert.equal(await isDirty(page), false);
+    await fill(cell(page, 'heightDown').locator('input'), '5');
+    assert.deepEqual((await save(page)).events[0], { ...config.events[0], heightDown: '5' });
+};
+
+tests['awning: overview'] = async open => {
+    const page = await open({ config: makeConfig({ events: [awning(), awning({ shutterName: 'Umgekehrt', heightUp: '100', heightDownSun: '0' })] }) });
+    await addAwnings(page);
+    const box = tile(page, 'Markise');
+    const state = box.locator('.shutter-state');
+    const setCover = async (position, name = 'open') => {
+        await page.evaluate(args => window.mock.setEntity('cover.awning', args[1], { current_position: args[0] }), [position, name]);
+        await settled(page);
+    };
+    const headline = page.locator('.headline');
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Markise', 'up'));
+    assert.equal(await state.innerText(), 'Retracted');
+    assert.equal(await headline.innerText(), '1 in sun protection, 1 retracted');
+    await setCover(100);
+    assert.equal(await state.innerText(), 'Extended');
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Umgekehrt', 'up'));
+    assert.equal(await tile(page, 'Umgekehrt').locator('.shutter-state').innerText(), 'Retracted');
+    assert.equal(await headline.innerText(), '1 extended, 1 retracted');
+    await page.evaluate(() => window.mock.setValue('shutters.autoState.Markise', 'wind1'));
+    await setCover(60, 'closing');
+    assert.match(await state.innerText(), /^Retracting … · 60%$/);
+    assert.match(await tile(page, 'Umgekehrt').locator('.shutter-state').innerText(), /^Extending/);
+    // slider and stop use the backend, it takes care of the tilt
+    await box.locator('.stop').click();
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/stop'), { type: 'shuttercontrol/stop', name: 'cover.awning' });
+    await fill(box.locator('.slider'), '30');
+    await page.waitForFunction(() => window.calls.some(c => c.type === 'shuttercontrol/drive'));
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/drive'), { type: 'shuttercontrol/drive', name: 'cover.awning', level: 30 });
+    assert.equal((await calls(page, 'call_service')).length, 0);
+    // the tilt is in the dialog
+    await box.locator('.shutter-main').click();
+    const tilt = page.locator('dialog .tilt');
+    assert.equal(await tilt.innerText(), 'Tilt\n50%');
+    await fill(tilt.locator('.slider'), '70');
+    await page.waitForFunction(() => window.calls.some(c => c.type === 'shuttercontrol/tilt'));
+    assert.deepEqual(await lastCall(page, 'shuttercontrol/tilt'), { type: 'shuttercontrol/tilt', name: 'cover.awning', tilt: 70 });
+    await page.evaluate(() => window.mock.setEntity('cover.awning', 'open', { current_tilt_position: 65 }));
+    await tilt.locator('.slider').blur();
+    await page.evaluate(() => window.mock.setEntity('cover.awning', 'open', { current_tilt_position: 70 }));
+    await settled(page);
+    assert.equal(await tilt.innerText(), 'Tilt\n70%');
+};
+
+tests['awning: tilt with an entity of its own, without a tilt and a refused command'] = async open => {
+    const page = await open({ config: makeConfig({ events: [awning({ awningTiltEntity: 'number.tilt' }), awning({ shutterName: 'Starr', name: 'cover.kitchen' }), shutter('Küche', 'cover.simple')] }) });
+    await addAwnings(page);
+    const tilt = page.locator('dialog .tilt');
+    await tile(page, 'Markise').locator('.shutter-main').click();
+    assert.match(await tilt.innerText(), /-30.°/);
+    assert.deepEqual(await tilt.locator('.slider').evaluate(el => [el.min, el.max, el.value]), ['-45', '45', '-30']);
+    await page.evaluate(() => (window.mock.fail['shuttercontrol/tilt'] = 'alarm'));
+    await fill(tilt.locator('.slider'), '10');
+    await page.waitForFunction(() => window.toasts.length > 0);
+    assert.match(await lastToast(page), /alarm/);
+    assert.equal(await tilt.locator('.slider').inputValue(), '-30');
+    await page.keyboard.press('Escape');
+    for (const name of ['Starr', 'Küche']) {
+        await tile(page, name).locator('.shutter-main').click();
+        assert.equal(await tilt.isVisible(), false, name);
+        await page.keyboard.press('Escape');
+        await page.locator('dialog').waitFor({ state: 'detached' });
+    }
 };
 
 tests['levels: above 100 only a warning, except for covers'] = async open => {
@@ -2071,7 +2238,7 @@ tests['export and import'] = async open => {
     const [first, event] = data.events;
     assert.deepEqual(first, makeConfig().events[0]);
     assert.deepEqual([event.enabled, event.heightDown, event.triggerState, event.heightUp, event.LateDown], [true, '0', 'false', '100', false]);
-    assert.deepEqual(Object.keys(event).sort(), Object.keys(original.newShutter).filter(k => !/current|oldH|firstC|triggerHeight|triggerAction|timerid|alarmTr|lastAuto/.test(k)).sort());
+    assert.deepEqual(Object.keys(event).sort(), Object.keys(newShutter).filter(k => !/current|oldH|firstC|triggerHeight|triggerAction|timerid|alarmTr|lastAuto/.test(k)).sort());
     await openEditor(page, 1);
     assert.equal(await cell(page, 'name').locator('.help').innerText(), 'Entität in Home Assistant nicht gefunden');
     assert.equal((await contactState(page, 'triggerState')).value, 'off');

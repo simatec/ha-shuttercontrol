@@ -21,6 +21,7 @@ ShutterControl fährt Rollläden, Jalousien und Markisen automatisch: nach Uhrze
 - [So entscheidet die Automatik](#so-entscheidet-die-automatik)
 - [Sonnenschutz](#sonnenschutz)
 - [Fenster und Türen](#fenster-und-türen)
+- [Markisen](#markisen)
 - [Feiertage, Schulferien und Urlaub](#feiertage-schulferien-und-urlaub)
 - [Alarme](#alarme-1)
 - [Manueller Modus](#manueller-modus)
@@ -195,6 +196,7 @@ Die Einstellungen eines Rollladens haben drei Tabs: **Allgemein**, **Sonnenschut
 |---|---|---|
 | **Entität des Rollladens** | – | Die `cover`-, `number`- oder `input_number`-Entität, die den Rollladen fährt |
 | **Name** | Name der Entität | Muss eindeutig sein. Aus ihm entstehen die Namen der Entitäten |
+| **Gerätetyp** | Rollladen | **Rollladen** oder **Markise**, siehe [Markisen](#markisen). Mit dem Typ ändern sich auch die Positionen |
 | **Aktiv** | an | Aus: Der Rollladen wird gar nicht gesteuert, auch nicht bei Alarmen |
 
 **Automatik**
@@ -680,6 +682,70 @@ Der Rollladen soll nicht schließen, solange die Tür offen ist. Ist er geschlos
 | **Position bei offenem Fenster** | 100 % |
 | **Position nach dem Schließen des Fensters anfahren** | an |
 | **Verzögerung beim Schließen des Fensters** | 30 s |
+
+## Markisen
+
+Eine Markise richtest du ein wie einen Rollladen. Wähle beim Rollladen im Tab Allgemein als **Gerätetyp** die **Markise**; fügst du eine Entität mit der Geräteklasse Markise (awning) hinzu, passiert das von selbst. Mit dem Typ ändern sich auch die Positionen und einige Optionen, denn mit den Werten eines Rollladens würde die Markise nachts oder bei Sturm ausfahren.
+
+### Eingefahren und ausgefahren
+
+Home Assistant kennt nur offen und geschlossen, und die Geräte sind sich nicht einig, was das bei einer Markise heißt. Bei den meisten ist sie bei 0 % (geschlossen) eingefahren und bei 100 % (offen) ausgefahren, bei manchen ist es umgekehrt. Bewege die Markise einmal in Home Assistant, sieh dir ihre Position an und passe die Positionen bei Bedarf an:
+
+| Einstellung | Standard | Bedeutung | Umgekehrtes Gerät |
+|---|---|---|---|
+| **Position eingefahren (geöffnet)** | 0 % | „Öffnen“ fährt die Markise ein: morgens, mit den Buttons, am Ende des Sonnenschutzes | 100 % |
+| **Position beim Schließen am Abend** | 0 % | „Schließen“ am Abend, mit den Buttons und beim späten Schließen. Lass hier die eingefahrene Position stehen, sonst ist die Markise nachts draußen | 100 % |
+| **Position ausgefahren im Sonnenschutz** (Tab Sonnenschutz) | 100 % | Nur der Sonnenschutz und seine Buttons fahren die Markise aus | z. B. 0 % |
+| **Position bei offenem Fenster** und **Position bei gekipptem Fenster** | 0 % | Position bei offenem Fenster, falls sich die Markise mit dem Fenster bewegen soll | 100 % |
+| **Position bei einem Alarm** | leer | Position bei allen Alarmen. Leer: die eingefahrene Position | leer |
+
+„Öffnen“ und „Schließen“ fahren die Markise also beide ein. Damit die Markise genutzt wird, richte den [Sonnenschutz](#sonnenschutz) ein.
+
+### Neigung
+
+Lässt sich die Markise neigen, fährt sie nur mit der **Mittelstellung**. Jede Fahrt, die ShutterControl startet – Zeitplan, Sonnenschutz, Fenster, Alarm, Buttons, Schieberegler in der Übersicht – hat dieselben Schritte:
+
+1. In die Mittelstellung neigen. Ist sie schon gemeldet, fährt die Markise sofort los
+2. Warten, bis das Gerät die Mittelstellung meldet
+3. Zur Position fahren und warten, bis die Markise dort steht
+4. Auf den Wert für die Situation neigen
+
+Ist nur die Neigung anders, fährt die Markise nicht. Ein neuer Befehl ersetzt den alten sofort: Bei einem Windalarm fährt die Markise nicht erst noch aus.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| **Entität für die Neigung** | leer | Nur wenn die Neigung eine eigene Entität hat (cover, number oder input_number). Leer: die Neigung der Markisen-Entität, falls sie eine hat |
+| **Mittelstellung der Neigung** | 50 % | Die einzige Neigung, mit der die Markise fährt |
+| **Neigung eingefahren (nach dem Öffnen)** | leer | Leer: Mittelstellung |
+| **Neigung nach dem Schließen am Abend** | leer | Leer: Mittelstellung |
+| **Neigung im Sonnenschutz** | leer | Leer: Mittelstellung. Werte auf beiden Seiten der Mitte sind möglich |
+| **Längste Zeit für das Neigen** | 30 s | So lange wird höchstens auf die Mittelstellung gewartet. Meldet das Gerät seine Neigung nicht, vergeht diese Zeit vor jeder Fahrt. Das gilt auch bei number und input_number, denn sie zeigen nur den gewünschten Wert |
+| **Längste Zeit für eine ganze Fahrt** | 120 s | Meldet das Gerät keine Position, vergeht diese Zeit, bevor die Markise geneigt wird. Ist sie nach dieser Zeit nicht angekommen, bleibt die Mittelstellung |
+
+Mit einer Entität number oder input_number haben die Werte den Bereich und die Einheit dieser Entität, z. B. -45 bis 45.
+
+Nach einem Alarm, bei offenem Fenster und nach einer Fahrt mit dem Schieberegler hat die Markise die Mittelstellung. In der Übersicht neigst du die Markise in ihrem Dialog (auf den Namen tippen). Während sie fährt, folgt die Neigung am Ende. Das Neigen startet nicht den manuellen Modus, und die Automatik behält deine Neigung bis zur nächsten Fahrt bei.
+
+**Erreicht die Neigung die Mittelstellung nicht**, versucht es ShutterControl ein zweites Mal. Danach gilt:
+
+- **Normale Fahrten entfallen**, im Protokoll steht eine Warnung. Die Markise bleibt, wo sie ist, die Automatik versucht es bei der nächsten Gelegenheit erneut
+- **Wind-, Regen- und Feueralarm fahren die Markise trotzdem ein**, mit einer Warnung im Protokoll. Eine ausgefahrene Markise im Sturm ist die größere Gefahr. Das dauert bis zu zweimal die **längste Zeit für das Neigen**, stell sie also nicht länger ein als nötig
+- **Der Frostalarm erzwingt nichts**, denn die Markise kann festgefroren sein
+
+> **Wichtig:** ShutterControl kann nur bei seinen eigenen Fahrten für die Mittelstellung sorgen. Bewegst du die Markise mit einer Fernbedienung, der App des Herstellers, dem Dialog der Entität in Home Assistant oder einer eigenen Automation, fährt das Gerät so, wie es gerade steht. Nimm stattdessen den Schieberegler in der Übersicht.
+
+### Alarme und andere Unterschiede
+
+- **Alle Alarme fahren die Markise ein**, auf ihre **Position bei einem Alarm**. Die Alarmpositionen auf der Seite Einstellungen gelten nur für Rollläden. Die Alarme für Wind, Regen und Frost werden mit der Wahl des Typs eingeschaltet, ihre Entitäten musst du aber noch auf der Seite [Einstellungen](#alarme) auswählen
+- **Nach dem Alarm bleibt die Markise eingefahren.** Ausgefahren wird sie wieder vom Sonnenschutz, wenn seine Bedingungen noch erfüllt sind, oder von dir. Weicht die **Position bei einem Alarm** von der eingefahrenen Position ab, beginnt der Sonnenschutz erst nach dem nächsten Öffnen wieder. Nach einem Feueralarm pausiert die Automatik wie bei einem Rollladen, siehe [Alarme](#alarme-1)
+- **Während eines Alarms fährt nichts die Markise aus**, auch kein Button und kein Schieberegler. Ist sie ausgefahren, fährt jeder Button sie ein. Auch ein Alarm, der beim Start von Home Assistant schon aktiv ist, fährt die Markise ein
+- Ist die Entität bei Wind-, Regen- oder Feueralarm nicht verfügbar, fährt die Markise ein, sobald sie wieder da ist
+- **Stopp** in der Übersicht beendet auch die restlichen Schritte. Während eines Alarms fährt die Markise spätestens nach fünf Minuten wieder ein
+- Nach dem Schließen am Abend fährt der Sonnenschutz die Markise erst wieder aus, wenn sie am Morgen geöffnet wurde
+- Hitzeschutz, die Position zur Weihnachtszeit, das Offenbleiben im Sommer, die Lüftungsposition und die Zwischenposition gibt es bei Markisen nicht: Die Markise bliebe damit ausgefahren oder sie ergeben bei ihr keinen Sinn
+- **Rollladen im Sonnenschutz halten** ist bei Markisen aus. Schaltest du es ein, bleibt die Markise ausgefahren, bis sie geschlossen wird
+
+> **Warnung:** ShutterControl ersetzt keinen Windsensor an der Markise selbst. Fallen Home Assistant, das Netzwerk oder der Sensor aus, fährt die Markise nicht ein.
 
 ## Feiertage, Schulferien und Urlaub
 
