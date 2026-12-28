@@ -128,6 +128,8 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
             return { success: true };
         },
         'shuttercontrol/drive': () => ({ success: true }),
+        'shuttercontrol/tilt': () => ({ success: true }),
+        'shuttercontrol/stop': () => ({ success: true }),
         call_service: () => ({ context: {} }),
     };
     const makeHass = () => ({
@@ -149,7 +151,7 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
             window.calls.push(structuredClone(message));
             await new Promise(resolve => setTimeout(resolve, 10));
             if (mock.fail[message.type]) {
-                throw { code: 'invalid_config', message: mock.fail[message.type] };
+                throw { code: mock.fail[message.type] === 'alarm' ? 'alarm' : 'invalid_config', message: mock.fail[message.type] };
             }
             return handlers[message.type](message);
         },

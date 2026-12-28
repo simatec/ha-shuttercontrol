@@ -6,7 +6,7 @@ import { openDialog, toast } from '../lib/dialogs.js';
 import { convertValue, domainOf, entityValue, formatLevel, formatNumber, isUnavailable, levelInfo } from '../lib/ha.js';
 import { areaIcon, areaOfShutter, areaText, getAreas, getSetting } from '../lib/areas.js';
 import { splitColumns } from '../lib/columns.js';
-import { deviceName, labelText, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
+import { deviceName, extendedLevel, isAwning, labelText, retractedLevel, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { countText } from '../lib/plural.js';
 import { getDrives, getNow, toMinutes, toTime } from '../lib/schedule.js';
 
@@ -83,6 +83,7 @@ const PLAIN_MODES = ['none', 'up', 'down'];
 
 /** Bit of `supported_features` of a cover */
 const COVER_STOP = 8;
+const COVER_SET_TILT = 128;
 
 /** Smallest width (px) of the page for two and three columns */
 const COLUMN_WIDTHS = [680, 1360];
@@ -96,6 +97,23 @@ const driveKey = drive => `${drive.minutes}-${drive.direction}`;
 const LEVEL_WRITE_DELAY = 400;
 
 const isEmpty = value => value === undefined || value === null || value === '';
+
+/** Range and value of the tilt of an awning or null if it cannot be tilted. `isOwn`: the entity also drives the awning. */
+function tiltInfo(state, isOwn) {
+    if (!state) {
+        return null;
+    }
+    if (domainOf(state.entity_id) !== 'cover') {
+        return isOwn ? null : { ...levelInfo(state), value: entityValue(state) };
+    }
+    const canTilt = (Number(state.attributes.supported_features) & COVER_SET_TILT) !== 0;
+    if (!canTilt && isOwn) {
+        return null;
+    }
+    const value = state.attributes[canTilt ? 'current_tilt_position' : 'current_position'];
+    return { min: 0, max: 100, step: 1, unit: '%', writable: !isUnavailable(state), value: value ?? undefined };
+}
+
 export class OverviewView {
     /**
      * @param {object} ctx context of the panel
@@ -149,6 +167,7 @@ export class OverviewView {
                           enabled: isTrue(event.enabled),
                           typeUp: event.typeUp,
                           typeDown: event.typeDown,
+                          awning: isAwning(event) ? { retracted: retractedLevel(event), extended: extendedLevel(event), tiltEntity: event.awningTiltEntity || event.name || '', wait: 2 * (Number(event.awningTiltWait) || 0) + 10 } : null,
                           inSummerNotDown: isTrue(event.inSummerNotDown),
                           area: areaOfShutter(config, event)?.id,
                       },
@@ -217,7 +236,7 @@ export class OverviewView {
             await this.ctx.hass.callWS(message);
             return true;
         } catch (e) {
-            toast(this.ctx, `${this.ctx.t('Error')}: ${e?.message || e?.code || e}`, true);
+            toast(this.ctx, e?.code === 'alarm' ? this.ctx.t('awning alarm error') : `${this.ctx.t('Error')}: ${e?.message || e?.code || e}`, true);
             return false;
         }
     }
@@ -335,12 +354,12 @@ export class OverviewView {
             return;
         }
         const count = kind => this.rows.filter(row => row.kind === kind).length;
-        const counts = ['open', 'sun', 'closed', 'unavailable', 'disabled'].map(count);
+        const counts = ['open', 'sun', 'closed', 'extended', 'retracted', 'unavailable', 'disabled'].map(count);
         this.refresh('headline', counts, () => {
-            const [open, sun, closed, unavailable, disabled] = counts;
-            const total = open + sun + closed + unavailable;
+            const [open, sun, closed, extended, retracted, unavailable, disabled] = counts;
+            const total = open + sun + closed + extended + retracted + unavailable;
             const part = (key, number, className) => (number ? h('span', { class: className }, countText(ctx, key, number)) : null);
-            let parts = [part('count open', open), part('count sun', sun), part('count closed', closed)];
+            let parts = [part('count open', open), part('count sun', sun), part('count closed', closed), part('count extended', extended), part('count retracted', retracted)];
             if (total > 1 && (open === total || closed === total)) {
                 parts = [h('span', null, t(open ? 'All open' : 'All closed'))];
             }
@@ -655,26 +674,35 @@ export class OverviewView {
         const { t } = this.ctx;
         const device = deviceName(shutter.name);
         const row = { entityId: shutter.entityId, updaters: [], kind: null, level: null, levelText: '' };
-        const symbol = h('span', { class: 'window' }, h('span', { class: 'window-blind' }), icon('alert-circle-outline'));
+        const symbol = shutter.awning
+            ? h('span', { class: 'awning' }, icon('awning-outline'), icon('awning'), icon('alert-circle-outline'))
+            : h('span', { class: 'window' }, h('span', { class: 'window-blind' }), icon('alert-circle-outline'));
         const state = h('span', { class: 'shutter-state', 'data-state': `shutters.autoState.${device}` });
         const off = h('span', { class: 'off', title: t('An automatic is switched off') }, icon('timer-off-outline'));
         const stop = iconButton('stop', `${shutter.name}: ${t('Stop')}`, () => {
             row.cancel();
-            void this.send({ type: 'call_service', domain: 'cover', service: 'stop_cover', target: { entity_id: shutter.entityId } });
+            void this.send(
+                shutter.awning
+                    ? { type: 'shuttercontrol/stop', name: shutter.entityId }
+                    : { type: 'call_service', domain: 'cover', service: 'stop_cover', target: { entity_id: shutter.entityId } },
+            );
         }, { class: 'stop', hidden: true });
 
         row.showState = () => {
             const entity = this.ctx.hass?.states?.[shutter.entityId];
-            const { text, alarm, sun, closed } = this.describe(shutter, row, entity);
+            const { text, alarm, sun, closed, kind } = shutter.awning ? this.describeAwning(shutter, row, entity) : this.describe(shutter, row, entity);
+            symbol.classList.toggle('extended', kind === 'extended');
             setText(state, text);
             state.classList.toggle('alarm', alarm);
             state.classList.toggle('sun', sun && shutter.enabled);
-            row.kind = !shutter.enabled ? 'disabled' : row.level === null ? 'unavailable' : sun ? 'sun' : closed ? 'closed' : 'open';
+            row.kind = !shutter.enabled ? 'disabled' : row.level === null ? 'unavailable' : sun ? 'sun' : (kind ?? (closed ? 'closed' : 'open'));
             row.el?.classList.toggle('unavailable', row.level === null);
             symbol.style.setProperty('--closed', row.level === null ? 0 : 1 - row.level);
             const moving = ['opening', 'closing'].includes(entity?.state) && domainOf(shutter.entityId) === 'cover';
             const focused = this.ctx.isFocused(stop);
-            stop.hidden = !moving || !(Number(entity.attributes.supported_features) & COVER_STOP);
+            // an awning tilts before it travels
+            const stoppable = moving || (row.waits && domainOf(shutter.entityId) === 'cover');
+            stop.hidden = !stoppable || !(Number(entity?.attributes.supported_features) & COVER_STOP);
             if (focused && stop.hidden) {
                 main.focus();
             }
@@ -719,6 +747,37 @@ export class OverviewView {
         return { text: parts.filter(Boolean).join(' · '), alarm: alarm && shutter.enabled, sun: sun && row.level < 1, closed };
     }
 
+    /** The same for an awning: it is retracted or extended, whichever number its device uses for that */
+    describeAwning(shutter, row, entity) {
+        const { t } = this.ctx;
+        if (row.level === null) {
+            return this.describe(shutter, row, entity);
+        }
+        const { retracted, extended } = shutter.awning;
+        const { raw, text, alarm, sun } = this.statusOf(deviceName(shutter.name));
+        // tilting changes the position of some awnings a little
+        const real = Number(row.sent ? entityValue(entity) : row.value);
+        // the slider shows the requested level, the awning tilts before it travels
+        row.waits = Math.abs(real - row.value) > 3;
+        const isAt = level => Math.abs(real - level) <= 3;
+        const kind = isAt(retracted) ? 'retracted' : 'extended';
+        const position = kind === 'retracted' ? t('status_retracted') : isAt(extended) ? t('status_extended') : row.levelText;
+        let parts;
+        if (entity?.state === 'opening' || entity?.state === 'closing') {
+            parts = [t((entity.state === 'opening') === extended > retracted ? 'extending' : 'retracting'), row.levelText];
+        } else if (row.waits) {
+            parts = [t(row.value > real === extended > retracted ? 'extending' : 'retracting'), row.levelText];
+        } else if (!shutter.enabled) {
+            parts = [t('Disabled'), position];
+        } else {
+            const mode = PLAIN_MODES.includes(raw) ? '' : text;
+            parts = alarm ? [mode, position] : [position, mode];
+        }
+        // the mode for the dialog, it shows the level itself
+        const mode = parts.filter(part => part && part !== row.levelText).join(' · ');
+        return { text: parts.filter(Boolean).join(' · '), mode, alarm: alarm && shutter.enabled, sun: sun && kind === 'extended', kind };
+    }
+
     /** Text of the mode of a shutter */
     statusOf(device) {
         const raw = this.live.values[`shutters.autoState.${device}`]?.val;
@@ -738,15 +797,17 @@ export class OverviewView {
         const text = h('div');
         const mode = h('div', { class: 'help' });
         updaters.push(() => {
-            const { text: status } = this.statusOf(device);
+            const status = shutter.awning && row.level !== null ? this.describeAwning(shutter, row, ctx.hass.states[shutter.entityId]).mode : this.statusOf(device).text;
             setText(text, row.levelText || status || '--');
             setText(mode, row.levelText ? status : '');
         });
         const known = !!ctx.hass.states[shutter.entityId];
+        const tilt = shutter.awning ? this.createTilt(shutter, updaters) : null;
         const close = this.openInfo({
             title: shutter.name,
             content: [
                 h('div', { class: 'info-state' }, text, mode),
+                tilt,
                 SWITCHES.map(sw => {
                     const input = this.stateSwitch(`shutters.${sw.channel}.${device}`, `${shutter.name}: ${t(sw.title)}`, updaters);
                     // e.g. "Sunrise" or the name of the area
@@ -770,6 +831,62 @@ export class OverviewView {
                 }, 'tonal', { 'data-action': 'edit-shutter' }),
             ],
         }, updaters);
+    }
+
+    /** Slider for the tilt of an awning, hidden if it has none. The backend waits until the awning has stopped. */
+    createTilt(shutter, updaters) {
+        const { t } = this.ctx;
+        const { tiltEntity } = shutter.awning;
+        let pending = null;
+        let before;
+        const value = h('small');
+        const slider = h('input', {
+            type: 'range',
+            class: 'slider plain',
+            'aria-label': `${shutter.name}: ${t('Tilt')}`,
+            'data-action': 'tilt',
+            oninput: () => {
+                pending = Number(slider.value);
+                show();
+            },
+            onchange: async () => {
+                pending = Number(slider.value);
+                if (!(await this.send({ type: 'shuttercontrol/tilt', name: shutter.entityId, tilt: pending }))) {
+                    pending = null;
+                    show();
+                }
+            },
+        });
+        const el = h('div', { class: 'list-row tilt' }, icon('awning'), h('span', null, t('Tilt'), value), slider);
+        const show = () => {
+            const state = this.ctx.hass?.states?.[tiltEntity];
+            const info = tiltInfo(state, tiltEntity === shutter.entityId);
+            // while the awning travels its tilt has to wait
+            const travels = ['opening', 'closing'].includes(this.ctx.hass?.states?.[shutter.entityId]?.state);
+            if (info?.value !== before) {
+                before = info?.value;
+                if (!travels && !slider.matches(':active')) {
+                    pending = null;
+                }
+            }
+            el.hidden = !info;
+            if (!info) {
+                return;
+            }
+            const current = pending ?? info.value;
+            for (const attr of ['min', 'max', 'step']) {
+                slider[attr] = String(info[attr]);
+            }
+            slider.disabled = !info.writable;
+            // an entity without feedback: the middle of the slider
+            slider.value = String(current ?? (info.min + info.max) / 2);
+            slider.style.setProperty('--closed', (Number(slider.value) - info.min) / (info.max - info.min || 1));
+            const shown = current === undefined ? '--' : formatLevel(this.ctx.hass, current, info.unit);
+            setText(value, shown);
+            slider.setAttribute('aria-valuetext', shown);
+        };
+        updaters.push(show);
+        return el;
     }
 
     /** The overview shows the saved shutters, the order of the changed ones can be different */
@@ -796,10 +913,13 @@ export class OverviewView {
         let moving = false;
         // the command was sent and the shutter did not answer yet
         let writing = false;
+        let waiting = null;
         let seen;
+        // the slider moves to the right to close a shutter and to extend an awning
+        const rising = !!shutter.awning && shutter.awning.extended > shutter.awning.retracted;
         const slider = h('input', {
             type: 'range',
-            class: 'slider',
+            class: rising ? 'slider plain' : 'slider',
             'aria-label': `${shutter.name}: ${t('Shutter level')}`,
             oninput: () => {
                 moving = true;
@@ -812,8 +932,8 @@ export class OverviewView {
             onblur: () => release(),
         });
         const buttons = [
-            ['arrow-up', 'Open', 'max'],
-            ['arrow-down', 'Close', 'min'],
+            ['arrow-up', shutter.awning ? 'Retract' : 'Open', rising ? 'min' : 'max'],
+            ['arrow-down', shutter.awning ? 'Extend' : 'Close', rising ? 'max' : 'min'],
         ].map(([iconName, label, limit]) =>
             h(
                 'button',
@@ -833,6 +953,16 @@ export class OverviewView {
             timer = null;
             writing = true;
             const level = pending;
+            if (shutter.awning) {
+                // nothing happened, e.g. the tilt did not reach the middle
+                clearTimeout(waiting);
+                waiting = setTimeout(() => {
+                    if (writing) {
+                        writing = false;
+                        release();
+                    }
+                }, shutter.awning.wait * 1000);
+            }
             const ok = await this.send({ type: 'shuttercontrol/drive', name: shutter.entityId, level });
             if (!ok && timer === null) {
                 writing = false;
@@ -843,9 +973,9 @@ export class OverviewView {
         const commit = (level = Number(slider.value)) => {
             moving = false;
             pending = level;
-            show();
             clearTimeout(timer);
             timer = setTimeout(() => void write(), LEVEL_WRITE_DELAY);
+            show();
         };
         const show = () => {
             const state = this.ctx.hass?.states?.[shutter.entityId];
@@ -864,7 +994,9 @@ export class OverviewView {
             }
             const range = info.max - info.min || 1;
             row.level = known ? (level - info.min) / range : null;
-            slider.style.setProperty('--closed', known ? 1 - row.level : 0);
+            row.value = known ? Math.round(level) : null;
+            row.sent = pending !== null && !moving && (writing || timer !== null);
+            slider.style.setProperty('--closed', known ? (rising ? row.level : 1 - row.level) : 0);
             row.levelText = known ? formatLevel(this.ctx.hass, Math.round(level), info.unit) : '';
             slider.setAttribute('aria-valuetext', row.levelText || '--');
             for (const el of buttons) {
@@ -878,8 +1010,10 @@ export class OverviewView {
         };
         row.updateLevel = () => {
             const state = this.ctx.hass?.states?.[shutter.entityId];
-            if (state !== seen) {
-                seen = state;
+            // the tilt of an awning changes first, this does not answer the request
+            const current = shutter.awning ? `${state?.state} ${entityValue(state)}` : state;
+            if (current !== seen) {
+                seen = current;
                 // a change of the shutter wins, except while the user moves the slider or a value waits for sending
                 if (timer === null && !moving) {
                     writing = false;
@@ -893,6 +1027,8 @@ export class OverviewView {
             clearTimeout(timer);
             timer = null;
             pending = null;
+            writing = false;
+            show();
         };
         row.flush = () => {
             if (timer !== null) {

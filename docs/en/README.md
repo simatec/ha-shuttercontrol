@@ -21,6 +21,7 @@ Names in **bold** are the names used in the interface.
 - [How the automation decides](#how-the-automation-decides)
 - [Sun protection](#sun-protection)
 - [Windows and doors](#windows-and-doors)
+- [Awnings](#awnings)
 - [Holidays, school holidays and vacation](#holidays-school-holidays-and-vacation)
 - [Alarms](#alarms-1)
 - [Manual mode](#manual-mode)
@@ -162,7 +163,7 @@ After **Add shutter** you choose how you want to set up the shutter:
 
 | Step | What you define |
 |---|---|
-| **Shutter** | The entity that moves the shutter and its name. Shutters that are not set up yet are suggested directly |
+| **Shutter** | The entity that moves the shutter and its name. Shutters that are not set up yet are suggested directly. For an [awning](#awnings) the device type changes by itself, otherwise you choose it here |
 | **Open** and **Close** | An area, the position of the sun, a light sensor, only manually or not at all, and the position |
 | **Window contact** | Whether there is a contact. **Window** and **Door** set a suitable behavior, which you can change |
 | **Sun protection** | When the shutter protects from the sun. You choose the direction of the window on a compass. Only the sensors that are needed are shown |
@@ -179,6 +180,7 @@ Good to know:
 - **Door** means: the shutter opens with the door, the automatic may only open while the door is open, and the shutter waits 30 seconds after the door was closed
 - On the compass the marked range ends in the north: the sun protection calculates with values from 0° to 360° and not beyond
 - The positions adapt: if you change **Position when open** or **Position when closed**, all other positions follow as long as you have not changed them yourself. So they are also right for devices that work the other way round
+- For an awning the questions adapt: "Open" and "Close" retract it, the sun protection extends it. The tilt is under **More settings**. If the device works the other way round, only change the retracted position, the others follow
 - If you select a light sensor with the unit lux, the assistant suggests 20000 lux as setpoint for the sun protection
 
 ## Settings of a shutter
@@ -195,6 +197,7 @@ The settings of a shutter have three tabs: **General**, **Sun protection** and *
 |---|---|---|
 | **Shutter entity** | – | The `cover`, `number` or `input_number` that moves the shutter |
 | **Name** | name of the entity | Must be unique. The names of the entities are based on it |
+| **Device type** | Shutter | **Shutter** or **Awning**, see [Awnings](#awnings). Changing the type also changes the positions |
 | **Active** | on | Off: the shutter is not controlled at all, not even by alarms |
 
 **Automatic**
@@ -680,6 +683,74 @@ The shutter should not close while the door is open. If it is closed and somebod
 | **Position when opening the window or door** | 100 % |
 | **Drive to the position after the window has been closed** | on |
 | **Delay when the window is closed** | 30 s |
+
+## Awnings
+
+An awning is set up like a shutter. Choose **Awning** as **Device type** in the tab General of the shutter; if you add an entity with the device class awning, this happens by itself. The type changes the positions and some options at the same time, because the values of a shutter would extend an awning at night or in a storm.
+
+### Retracted and extended
+
+Home Assistant only knows open and closed, and the devices do not agree on what that means for an awning. For most of them 0 % (closed) is retracted and 100 % (open) is extended, for some it is the other way round. Move the awning once in Home Assistant and look at its position, then adjust the positions if necessary:
+
+| Setting | Default | Meaning | Reversed device |
+|---|---|---|---|
+| **Position when retracted (open)** | 0 % | "Open" retracts the awning: in the morning, with the buttons, at the end of the sun protection | 100 % |
+| **Position when closing in the evening** | 0 % | "Close" in the evening, with the buttons and when closing late. Leave the retracted position here, otherwise the awning is outside at night | 100 % |
+| **Position when extended for sun protection** (tab Sun protection) | 100 % | Only the sun protection and its buttons extend the awning | e.g. 0 % |
+| **Position when opening the window or door** and **Position when the window or door is tilted** | 0 % | Position with an open window, if the awning is to move with the window | 100 % |
+| **Position during an alarm** | empty | Position for all alarms. Empty: the retracted position | empty |
+| **Waiting time after an alarm** | 15 min | For this time the sun protection does not extend the awning again after an alarm. This spares it in gusty wind | 15 min |
+
+"Open" and "Close" both retract the awning by default. To use an awning, set up the [sun protection](#sun-protection).
+
+### Tilt
+
+If the awning can be tilted, it only travels with the **middle tilt**. Every travel that ShutterControl starts – schedule, sun protection, window, alarm, buttons, slider in the overview – has the same steps:
+
+1. Tilt into the middle position. If it is reported already, the awning starts at once
+2. Wait until the device reports the middle position
+3. Travel to the position and wait until the awning has stopped there
+4. Tilt to the value for the situation
+
+If only the tilt is different, the awning does not travel. A new command replaces the old one immediately: during a wind alarm the awning does not extend first.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Entity for the tilt** | empty | Only if the tilt has an entity of its own (cover, number or input_number). Empty: the tilt of the awning entity, if it has one |
+| **Middle tilt** | 50 % | The only tilt the awning travels with |
+| **Tilt when retracted (after opening)** | empty | Empty: middle tilt |
+| **Tilt after closing in the evening** | empty | Empty: middle tilt |
+| **Tilt in sun protection** | empty | Empty: middle tilt. Values on both sides of the middle are possible |
+| **Maximum time for tilting** | 30 s | Longest time to wait for the middle position. If the device does not report its tilt, this time passes before each travel. The same applies to number and input_number, because they only show the requested value |
+| **Maximum time for a complete travel** | 120 s | If the device does not report its position, this time passes before the awning is tilted. If it has not arrived after this time, the tilt stays in the middle |
+
+If the entity can only be tilted completely and not to a position, ShutterControl cannot set the middle. The awning then only travels if its tilt is in the middle already; only wind, rain and fire retract it in any case. If such an entity does not report its tilt at all, ShutterControl cannot check the middle.
+
+With an entity number or input_number the values have the range and the unit of this entity, e.g. -45 to 45.
+
+During an alarm, with an open window and after a travel with the slider the awning has the middle tilt. In the overview you can tilt the awning in the dialog of the awning (tap on its name). While it travels, the tilt follows at the end. Tilting does not start the manual mode, and the automatic keeps your tilt until the next travel.
+
+**If the tilt does not reach the middle position**, ShutterControl tries it a second time. After that:
+
+- **Normal travels are skipped** and there is a warning in the log. The awning stays where it is, the automatic tries it again on the next occasion
+- **Wind, rain and fire alarms retract the awning nevertheless**, with a warning in the log. An extended awning in a storm is the greater danger. This takes up to two times the **maximum time for tilting**, so do not set it longer than necessary
+- **The frost alarm does not force anything**, because the awning can be frozen
+
+> **Important:** ShutterControl can only take care of the middle tilt for its own travels. If you move the awning with a remote control, with the app of the manufacturer, with the more-info dialog of Home Assistant or with an automation of your own, the device moves as it is. Use the slider in the overview instead.
+
+### Alarms and other differences
+
+- **All alarms retract the awning** to its **Position during an alarm**. The alarm positions on the page Settings only apply to shutters. The alarms for wind, rain and frost are turned on when you choose the type, but you still have to select their entities on the page [Settings](#alarms)
+- **The awning stays retracted when the alarm ends.** It is extended again by the sun protection, if its conditions are still met after the **Waiting time after an alarm**, or by you at any time. If the **Position during an alarm** is not the retracted position, the sun protection starts again after the next opening. After a fire alarm the automatic pauses like for a shutter, see [Alarms](#alarms-1)
+- **During an alarm nothing extends the awning**, no button and no slider either. If the command to retract gets lost, it is repeated. An alarm that is active when Home Assistant starts retracts the awning, too
+- If the entity is not available during a wind, rain or fire alarm, the awning is retracted as soon as it is available again
+- **Stop** in the overview also ends the rest of the steps. If Home Assistant restarts or you save settings during a travel, the awning keeps the middle tilt until the next travel. During an alarm the awning is retracted again after five minutes at the latest
+- The sun protection of a newly added awning starts after the first opening. Press "Open" once in the overview if it should work immediately
+- After closing in the evening the sun protection does not extend the awning until it is opened again in the morning
+- Heat protection, the position at Christmas time, **Do not close shutters in summer**, the ventilation position and the intermediate position are not available for awnings: they would leave the awning extended or make no sense for it
+- **Keep shutter in sun protection** is off for awnings. If you turn it on, the awning stays extended until it is closed
+
+> **Warning:** ShutterControl does not replace a wind sensor on the awning itself. If Home Assistant, the network or the sensor fails, the awning is not retracted.
 
 ## Holidays, school holidays and vacation
 

@@ -12,6 +12,8 @@
  *   coverMax               highest allowed value if the shutter is a cover, other entities have their own range
  *   visible(data)          the field is only shown if this returns true
  *   unitOf                 (number) setting with the sensor, the value has the unit of it
+ *   awning                 properties that are different if the shutter is an awning, see shownField()
+ *   tilt                   (number) tilt of an awning: 0..100 unless a number entity with an own range sets it
  *   strict                 (select) only the values of the options are allowed
  *   globalDefault          empty value = value of this global setting (shown as hint)
  *   check()                own check instead of checkField()
@@ -22,6 +24,11 @@ import { isTrue, toStr } from './dom.js';
 import { contactDefaults, isEntityId } from './ha.js';
 
 const option = (value, label = value) => ({ value, label });
+
+export const isAwning = shutter => shutter?.deviceType === 'awning';
+
+/** The field with the texts for the type of the device */
+export const shownField = (field, data) => (field.awning && isAwning(data) ? { ...field, ...field.awning } : field);
 
 const isEmpty = value => value === undefined || value === null || value === '';
 
@@ -409,10 +416,50 @@ export function getNewShutter(shutterName, config = {}) {
         enableAlarmFrost: false,
         enableAlarmFire: false,
         ignoreTriggerAutoState: false,
+        deviceType: 'shutter',
+        awningRetracted: '',
+        awningTiltEntity: '',
+        awningTiltMiddle: '50',
+        awningTiltUp: '',
+        awningTiltDown: '',
+        awningTiltSun: '',
+        awningTiltWait: '30',
+        awningTravelTime: '120',
+        awningAlarmHold: '15',
         // empty: the global value is used
         lightValueDown: toStr(config.lightsensorDown ?? ''),
         lightValueUp: toStr(config.lightsensorUp ?? ''),
     };
+}
+
+/** Values of an awning, the ones of a shutter would extend it at night or in a storm */
+const AWNING_VALUES = {
+    heightUp: '0',
+    heightDown: '0',
+    heightDownSun: '100',
+    triggerDrive: '0',
+    triggerDriveTildet: '0',
+    // an open terrace door must not prevent the retraction
+    autoDrive: 'upDown',
+    KeepSunProtect: false,
+    heatProtection: false,
+    useXmasLevel: false,
+    inSummerNotDown: false,
+    betweenPosition: false,
+    useOpenWindowLevel: false,
+    enableAlarmWind1: true,
+    enableAlarmWind2: true,
+    enableAlarmRain: true,
+    enableAlarmFrost: true,
+};
+
+/** Changes of a shutter that gets another type */
+export function deviceTypeChanges(deviceType) {
+    if (deviceType === 'awning') {
+        return { deviceType, ...AWNING_VALUES };
+    }
+    const template = getNewShutter('');
+    return { deviceType, ...Object.fromEntries(Object.keys(AWNING_VALUES).map(key => [key, template[key]])) };
 }
 
 const areaOptions = config => [
@@ -461,6 +508,12 @@ const level = (attr, label, extra) => percent(attr, label, { limits: [0, Infinit
 const checkbox = (attr, label, extra) => ({ attr, label, type: 'checkbox', ...extra });
 const entity = (attr, label, kind, extra) => ({ attr, label, type: 'entity', kind, ...extra });
 
+const tilt = (attr, label, extra) => number(attr, label, undefined, undefined, { tilt: true, unitOf: 'awningTiltEntity', unit: '%', ...extra });
+/** Settings that make no sense for an awning, the backend ignores them */
+const isShutter = data => !isAwning(data);
+
+export const DEVICE_TYPES = [option('shutter', 'Shutter'), option('awning', 'Awning')];
+
 const hasContact = data => !isEmpty(data.triggerID);
 
 export const SHUTTER_TABS = [
@@ -486,10 +539,29 @@ export const SHUTTER_TABS = [
                         visible: data => data.typeDown === 'lightsensor',
                         globalDefault: 'lightsensorDown',
                     }),
-                    level('heightUp', 'height up', { help: 'position help' }),
-                    level('heightDown', 'height down'),
+                    level('heightUp', 'height up', {
+                        help: 'position help',
+                        awning: { label: 'Retracted position', help: 'awning position help' },
+                    }),
+                    level('heightDown', 'height down', {
+                        awning: { label: 'Position when closing in the evening', help: 'awning closing help' },
+                    }),
                     number('elevation', 'Elevation', -50, 100, { step: 0.1, unit: '°' }),
                 ],
+            },
+            {
+                title: 'Awning and tilt',
+                fields: [
+                    level('awningRetracted', 'Alarm position', { help: 'awning alarm help' }),
+                    number('awningAlarmHold', 'Waiting time after an alarm', 0, 999, { unit: 'min', limits: [0, Infinity], help: 'alarm hold help' }),
+                    entity('awningTiltEntity', 'Tilt entity', 'level', { help: 'tilt entity help' }),
+                    tilt('awningTiltMiddle', 'Middle tilt', { help: 'middle tilt help' }),
+                    tilt('awningTiltUp', 'Tilt after opening', { help: 'Empty: middle tilt' }),
+                    tilt('awningTiltDown', 'Tilt after closing', { help: 'Empty: middle tilt' }),
+                    tilt('awningTiltSun', 'Tilt in sun protection', { help: 'Empty: middle tilt' }),
+                    number('awningTiltWait', 'Maximum time for tilting', 1, 600, { unit: 's', limits: [1, Infinity], help: 'tilt time help' }),
+                    number('awningTravelTime', 'Maximum time for a complete travel', 1, 600, { unit: 's', limits: [1, Infinity], help: 'travel time help' }),
+                ].map(field => ({ ...field, visible: isAwning })),
             },
             {
                 title: 'Window contact / trigger',
@@ -524,6 +596,7 @@ export const SHUTTER_TABS = [
                     checkbox(
                         'useOpenWindowLevel',
                         'Also use these heights when an automatic closes with an open or tilted window',
+                        { visible: isShutter },
                     ),
                 ],
             },
@@ -538,7 +611,9 @@ export const SHUTTER_TABS = [
                 title: 'sun protection settings',
                 fields: [
                     select('type', 'Type of control', SUN_TYPE_OPTIONS),
-                    level('heightDownSun', 'shutter height for sun protection (percent)'),
+                    level('heightDownSun', 'shutter height for sun protection (percent)', {
+                        awning: { label: 'Extended position for sun protection', help: 'awning sun help' },
+                    }),
                     number('direction', 'direction', 0, 400, { unit: '°' }),
                     number('directionRange', '+/- range direction', 0, 400, { unit: '°' }),
                 ],
@@ -589,23 +664,23 @@ export const SHUTTER_TABS = [
             {
                 title: 'Shutter config',
                 fields: [
-                    checkbox('LateDown', 'late_down'),
-                    checkbox('inSummerNotDown', 'inSummerNotDown'),
+                    checkbox('LateDown', 'late_down', { awning: { label: 'late_down_awning' } }),
+                    checkbox('inSummerNotDown', 'inSummerNotDown', { visible: isShutter }),
                     checkbox('driveAfterClose', 'DriveAfterClose'),
                 ],
             },
             {
                 title: 'xmas settings',
                 fields: [
-                    checkbox('useXmasLevel', 'useXmasLevel'),
-                    level('XmasLevel', 'XmasLevel', { visible: data => isTrue(data.useXmasLevel) }),
+                    checkbox('useXmasLevel', 'useXmasLevel', { visible: isShutter }),
+                    level('XmasLevel', 'XmasLevel', { visible: data => isShutter(data) && isTrue(data.useXmasLevel) }),
                 ],
             },
             {
                 title: 'sun protection settings',
                 fields: [
                     checkbox('KeepSunProtect', 'KeepSunProtect'),
-                    checkbox('heatProtection', 'Heat protection (completely close the roller shutter in the heat)'),
+                    checkbox('heatProtection', 'Heat protection (completely close the roller shutter in the heat)', { visible: isShutter }),
                     number('sunProtectEndDely', 'sunProtectEndDely', 0, 999, { unit: 'min' }),
                     number(
                         'tempHeatProtection',
@@ -616,7 +691,7 @@ export const SHUTTER_TABS = [
                             step: 0.1,
                             unitOf: 'outsideTempSensor',
                             unit: '°C',
-                            visible: data => isTrue(data.heatProtection),
+                            visible: data => isShutter(data) && isTrue(data.heatProtection),
                         },
                     ),
                 ],
@@ -628,9 +703,9 @@ export const SHUTTER_TABS = [
                         'ignoreTriggerAutoState',
                         'Ignore the status of autoUp and autoDown when opening the window',
                     ),
-                    checkbox('betweenPosition', 'First move to an intermediate position and close later'),
+                    checkbox('betweenPosition', 'First move to an intermediate position and close later', { visible: isShutter }),
                     level('betweenPositionLevel', 'shutter height in the intermediate position', {
-                        visible: data => isTrue(data.betweenPosition),
+                        visible: data => isShutter(data) && isTrue(data.betweenPosition),
                     }),
                     number('trigDelyUp', 'trigDelyUp', 0, 999, { unit: 's' }),
                     number('trigDelyDown', 'trigDelyDown', 0, 999, { unit: 's' }),
@@ -651,7 +726,7 @@ export const SHUTTER_TABS = [
 ];
 
 /** Fields of a shutter that hold an entity ID */
-export const SHUTTER_ENTITY_FIELDS = ['name', 'triggerID', 'outsideTempSensor', 'lightSensor', 'tempSensor'];
+export const SHUTTER_ENTITY_FIELDS = ['name', 'triggerID', 'outsideTempSensor', 'lightSensor', 'tempSensor', 'awningTiltEntity'];
 
 /* ------------------------------------------------------------------ checks */
 
@@ -670,6 +745,11 @@ export function padTime(value) {
 export function parseNumber(value) {
     return typeof value === 'number' ? value : parseFloat(toStr(value).trim().replace(',', '.'));
 }
+
+/** Position of an awning during an alarm, `NaN` for an invalid value */
+export const retractedLevel = shutter => parseNumber(toStr(shutter.awningRetracted) || toStr(shutter.heightUp) || '0');
+export const extendedLevel = shutter => parseNumber(toStr(shutter.heightDownSun) || '100');
+const isSamePosition = shutter => [retractedLevel(shutter), parseNumber(toStr(shutter.heightUp) || '0')].includes(extendedLevel(shutter));
 
 /**
  * Checks the value of a field.
@@ -695,6 +775,12 @@ export function checkField(field, value, data, config = data) {
             return valid ? null : { key: 'Please select a value', blocking: true };
         }
         case 'number': {
+            if (field.attr === 'heightDownSun' && isAwning(data) && isSamePosition(data)) {
+                return { key: 'Retracted and extended must be different positions', blocking: true };
+            }
+            if (field.attr === 'heightDown' && isAwning(data) && parseNumber(toStr(value) || '0') === extendedLevel(data) && !isSamePosition(data)) {
+                return { key: 'The awning stays extended at night', blocking: false };
+            }
             if (isEmpty(value)) {
                 // the numbers of a shutter may be empty, the global ones not
                 return field.asString ? null : { key: 'Invalid number', blocking: true };
@@ -708,6 +794,10 @@ export function checkField(field, value, data, config = data) {
             }
             if (field.limits && num > field.limits[1]) {
                 return { key: 'Allowed maximum', value: field.limits[1], blocking: true };
+            }
+            if (field.tilt && !/^(input_)?number\./.test(toStr(data?.awningTiltEntity)) && (num < 0 || num > 100)) {
+                const isLow = num < 0;
+                return { key: isLow ? 'Allowed minimum' : 'Allowed maximum', value: isLow ? 0 : 100, blocking: true };
             }
             if (field.coverMax !== undefined && num > field.coverMax && toStr(data?.name).startsWith('cover.')) {
                 return { key: 'Allowed maximum', value: field.coverMax, blocking: true };

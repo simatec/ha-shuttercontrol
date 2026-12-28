@@ -25,6 +25,7 @@ After the installation there is a new entry **Shutter control** in the sidebar o
 - ☀️ Sun protection by direction, inside and outside temperature and light sensor, with hysteresis and heat protection
 - 💡 Opening and closing with a brightness sensor, with separate values per shutter
 - 🪟 Window and door contacts: lock-out protection, ventilation position for tilted windows, delayed drive after closing
+- ⛱️ Awnings with tilt: they only travel with the middle tilt and are retracted by every alarm
 - 🚨 Alarms for wind (2x), rain, frost and fire
 - 🎄 Christmas position, intermediate position, "not down in summer" and a late drive for all shutters
 - 📅 Public holidays, school holidays and vacation use the times of the weekend

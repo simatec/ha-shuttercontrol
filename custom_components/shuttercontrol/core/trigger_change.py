@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .awning import extends_upwards, is_awning
 from .js import device_name, js_str, loose_eq, parse_float, parse_int, round_level, to_number, truthy
 from .set_shutter import set_shutter_info, set_shutter_state
 from .shutter_state import shutter_state
@@ -37,6 +38,8 @@ async def trigger_change(res_trigger_change: str, adapter: Any, shutter_settings
                                 parse_int(shutter_settings[s]["heightDown"])
                                 < parse_int(shutter_settings[s]["heightUp"])
                             )
+                            if is_awning(shutter_settings[s]):
+                                convert_shutter = extends_upwards(shutter_settings[s])
                             adapter.log.debug(
                                 f"{js_str(shutter_settings[s]['shutterName'])} - shutter conversion is: "
                                 f"{js_str(convert_shutter)}"

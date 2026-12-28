@@ -81,6 +81,21 @@ def test_conversion() -> None:
         ({"events": [shutter(heightUp="120")]}, "heightUp"),
         ({"events": [shutter(entity="number.a", heightUp="-1")]}, "heightUp"),
         ({"events": [shutter(LateDown="x")]}, "LateDown"),
+        ({"events": [shutter(deviceType="roof")]}, "deviceType"),
+        ({"events": [shutter(awningTiltEntity="light.tilt")]}, "cannot be driven"),
+        ({"events": [shutter(awningTiltMiddle="120")]}, "awningTiltMiddle"),
+        ({"events": [shutter(awningTiltSun="x")]}, "awningTiltSun"),
+        ({"events": [shutter(awningTiltWait="0")]}, "awningTiltWait"),
+        ({"events": [shutter(awningTravelTime="0")]}, "awningTravelTime"),
+        ({"events": [shutter(awningAlarmHold="-1")]}, "awningAlarmHold"),
+        ({"events": [shutter(awningRetracted="101")]}, "awningRetracted"),
+        ({"events": [shutter(deviceType="awning", heightUp="100", heightDownSun="100")]}, "same position 100"),
+        ({"events": [shutter(deviceType="awning", awningRetracted="30")]}, "same position 30"),
+        (
+            {"events": [shutter(deviceType="awning", awningRetracted="0", heightUp="100", heightDownSun="100")]},
+            "same position 100",
+        ),
+        ({"events": [shutter(entity="number.a", deviceType="awning", awningTiltEntity="number.a")]}, "different"),
     ],
 )
 def test_invalid(changes: dict[str, Any], message: str) -> None:
@@ -121,3 +136,23 @@ def test_runtime_fields_and_copies() -> None:
     # a missing setting reads as undefined, a missing entity as not configured
     assert runtime_config({"events": [{"shutterName": "a"}]})["events"][0]["triggerID"] == ""
     assert runtime_config({"events": [{"shutterName": "a"}]})["events"][0]["heightUp"] is None
+
+
+def test_awning() -> None:
+    """Numbers are strings, empty targets stay empty, a missing type stays missing."""
+    row = shutter(
+        deviceType="awning", awningTiltEntity="number.tilt", awningTiltMiddle=0, awningTiltUp=-45.5, awningTiltSun=" "
+    )
+    saved = validate_config({"events": [row]})["events"][0]
+    assert (saved["awningTiltMiddle"], saved["awningTiltUp"], saved["awningTiltSun"]) == ("0", "-45.5", "")
+    # the tilt of the cover itself
+    row = shutter(deviceType="awning", awningTiltEntity="cover.kitchen")
+    assert validate_config({"events": [row]})["events"][0]["awningTiltEntity"] == ""
+
+
+def test_shutter_of_an_older_version() -> None:
+    """Rows without the settings of awnings are valid and stay shutters."""
+    old = {key: value for key, value in shutter().items() if key != "deviceType" and not key.startswith("awning")}
+    saved = validate_config({"events": [old]})["events"][0]
+    assert "deviceType" not in saved
+    assert {key: saved[key] for key in old} == old

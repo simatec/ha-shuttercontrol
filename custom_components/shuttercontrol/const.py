@@ -235,10 +235,35 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
     "enableAlarmFrost": False,
     "enableAlarmFire": False,
     "ignoreTriggerAutoState": False,
+    # "shutter" or "awning"; the following settings are only used for an awning
+    "deviceType": "shutter",
+    # position during all alarms, empty: "heightUp", the retracted awning
+    "awningRetracted": "",
+    # empty: the tilt of the entity of the awning
+    "awningTiltEntity": "",
+    "awningTiltMiddle": "50",
+    # tilt after the travel, empty: middle position
+    "awningTiltUp": "",
+    "awningTiltDown": "",
+    "awningTiltSun": "",
+    # longest time for tilting and for a complete travel in seconds
+    "awningTiltWait": "30",
+    "awningTravelTime": "120",
+    # minutes after an alarm in which the sun protection does not extend the awning (gusts)
+    "awningAlarmHold": "15",
 }
 
+DEVICE_TYPES: Final = ("shutter", "awning")
+
 # Entity ids of a shutter row; a missing one reads as "not configured"
-SHUTTER_ENTITY_FIELDS: Final = ("name", "triggerID", "tempSensor", "outsideTempSensor", "lightSensor")
+SHUTTER_ENTITY_FIELDS: Final = (
+    "name",
+    "triggerID",
+    "tempSensor",
+    "outsideTempSensor",
+    "lightSensor",
+    "awningTiltEntity",
+)
 
 # States of the window contact that mean "closed" and "tilted", as Home Assistant states ("none": not configured)
 CONTACT_STATE_FIELDS: Final = ("triggerState", "triggerStateTilted")
@@ -256,5 +281,7 @@ RUNTIME_FIELDS: Final = frozenset(
         "alarmTriggerAction",
         "alarmTriggerLevel",
         "lastAutoAction",
+        "awningHoldUntil",
+        "awningPending",
     }
 )
