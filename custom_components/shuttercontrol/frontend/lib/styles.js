@@ -567,6 +567,7 @@ label.list-row { cursor: pointer; }
 
 .screen.wizard .toolbar, .screen.wizard .toolbar-start { display: flex; }
 .wizard .content { padding-bottom: 24px; }
+.wizard-more { position: absolute; bottom: 100%; inset-inline: 0; display: flex; justify-content: center; align-items: flex-end; height: 56px; padding-bottom: 6px; color: var(--accent); background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
 .wizard-title { font-size: 24px; line-height: 32px; font-weight: 500; overflow-wrap: anywhere; outline: none; }
 .wizard-subtitle { padding: 8px 4px 0; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .wizard-head { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
@@ -589,9 +590,9 @@ label.list-row { cursor: pointer; }
 .done .wizard-dot { color: var(--accent); background: var(--tint); }
 .current .wizard-dot { color: var(--on-accent); background: var(--accent); }
 .wizard-label { max-width: 100%; font-size: 12px; line-height: 16px; color: var(--text-2); overflow-wrap: break-word; hyphens: auto; }
-.current .wizard-label { font-weight: 500; color: var(--text); }
+.current .wizard-label { color: var(--text); }
 
-.wizard-footer { flex: none; padding: 12px 16px calc(12px + var(--safe-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+.wizard-footer { position: relative; flex: none; padding: 12px 16px calc(12px + var(--safe-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
 .wizard-buttons { display: flex; justify-content: space-between; gap: 12px; max-width: 728px; margin: 0 auto; }
 .wizard-buttons .btn { min-height: 44px; border-radius: 22px; }
 .wizard-buttons .filled { min-width: 144px; }
@@ -632,7 +633,7 @@ label.list-row { cursor: pointer; }
 .compass-point { font-size: 12px; font-weight: 500; transform: rotate(var(--angle)) translateY(-88px) rotate(calc(-1 * var(--angle))); }
 .compass-point:hover { background: var(--hover); }
 .compass-point[aria-pressed='true'] { color: var(--on-accent); background: var(--accent); }
-.compass-sun { width: 20px; height: 20px; top: calc(50% - 10px); left: calc(50% - 10px); color: color-mix(in srgb, var(--warning) 80%, var(--text)); pointer-events: none; transform: rotate(var(--angle)) translateY(-60px); }
+.compass-sun { width: 24px; height: 24px; top: calc(50% - 12px); left: calc(50% - 12px); color: color-mix(in srgb, var(--warning) 80%, var(--text)); background: var(--surface); pointer-events: none; transform: rotate(var(--angle)) translateY(-60px); }
 .compass-sun .icon { width: 20px; height: 20px; }
 
 .wizard-summary { overflow: hidden; }

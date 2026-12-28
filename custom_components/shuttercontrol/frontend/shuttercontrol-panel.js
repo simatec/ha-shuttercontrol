@@ -709,6 +709,8 @@ class ShuttercontrolPanel extends HTMLElement {
         if (this.page === 'shutters') {
             this.views.shutters.el.querySelector('[data-action="add-first"]')?.focus({ focusVisible: false });
             this.views.shutters.fab?.focus({ focusVisible: false });
+        } else {
+            this.menuButton.focus({ focusVisible: false });
         }
     }
 
@@ -720,6 +722,7 @@ class ShuttercontrolPanel extends HTMLElement {
                 title: t('Cancel setup'),
                 text: t('Do you really want to cancel the setup? Your entries are lost.'),
                 ok: t('Discard'),
+                cancel: 'Continue setup',
                 danger: true,
             }));
         if (ok) {
@@ -729,6 +732,7 @@ class ShuttercontrolPanel extends HTMLElement {
 
     /** Adds the shutter and saves the configuration. If this is not possible, the shutter stays as unsaved change. */
     async finishWizard(shutter) {
+        const { t } = this.ctx;
         this.store.setShutters([...this.store.shutters, shutter]);
         const problem = this.store.validate()[0];
         if (!problem && (await this.save())) {
@@ -742,7 +746,8 @@ class ShuttercontrolPanel extends HTMLElement {
         await this.leaveWizard();
         this.showPage('shutters');
         if (problem) {
-            this.showProblem(problem);
+            // the problem is in another shutter or in the settings
+            this.showProblem(problem, t('"%s" was added but is not saved yet.', shutter.shutterName));
         }
     }
 
@@ -790,12 +795,12 @@ class ShuttercontrolPanel extends HTMLElement {
     }
 
     /** Leads the user to the first problem that prevents saving */
-    showProblem(problem) {
+    showProblem(problem, note = '') {
         const { t } = this.ctx;
         const { draft } = this.store;
         const name = problem.name || (problem.area && areaText(t, draft, problem.area, 'name'));
         const text = t(problem.key) + (problem.value === undefined ? '' : ` ${problem.value}`);
-        toast(this.ctx, `${name ? `${name} – ` : ''}${labelText(t, problem.label, draft)}: ${text}`, true);
+        toast(this.ctx, `${note && `${note} `}${name ? `${name} – ` : ''}${labelText(t, problem.label, draft)}: ${text}`, true);
         if (problem.page === 'shutters') {
             this.openEditor(problem.index, { attr: problem.attr });
             return;

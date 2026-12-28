@@ -205,7 +205,11 @@ export class WizardView {
             globals: () => ctx.store.draft,
         };
         this.progress = h('nav', { class: 'wizard-progress', 'aria-label': t('Progress') });
-        this.content = h('main', { class: 'content', onkeydown: e => this.onKeyDown(e) });
+        this.content = h('main', { class: 'content', onkeydown: e => this.onKeyDown(e), onscroll: () => this.updateMore() });
+        /** Shows that there is more below the visible part */
+        this.more = h('div', { class: 'wizard-more', 'aria-hidden': 'true', hidden: true }, icon('chevron-down'));
+        this.resizeObserver = new ResizeObserver(() => this.updateMore());
+        this.resizeObserver.observe(this.content);
         this.footer = h('footer', { class: 'wizard-footer' });
         this.el = h(
             'div',
@@ -271,6 +275,8 @@ export class WizardView {
                 : body,
         );
         this.content.scrollTop = 0;
+        this.resizeObserver.disconnect();
+        [this.content, this.content.firstElementChild].forEach(el => this.resizeObserver.observe(el));
         this.renderProgress(index);
         this.renderFooter();
         this.sync();
@@ -314,6 +320,26 @@ export class WizardView {
         );
     }
 
+    updateMore() {
+        const { scrollHeight, scrollTop, clientHeight } = this.content;
+        this.more.hidden = scrollHeight - scrollTop - clientHeight < 32;
+    }
+
+    /** Scrolls to the settings that appeared with a choice, the choice itself stays visible */
+    reveal(choice, before) {
+        const card = [...this.content.querySelectorAll('.card')].find(el => el.offsetParent && !before.has(el));
+        if (!card) {
+            return;
+        }
+        const visible = this.content.getBoundingClientRect();
+        const hiddenPart = card.getBoundingClientRect().bottom - visible.bottom + 16;
+        const free = choice.getBoundingClientRect().top - visible.top - 16;
+        const top = Math.min(hiddenPart, free);
+        if (top > 0) {
+            this.content.scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }
+    }
+
     renderFooter() {
         const { t } = this.ctx;
         const { step, reviewing } = this.state;
@@ -323,6 +349,7 @@ export class WizardView {
             ? button(t('Save'), 'content-save', once(() => void this.finish()), 'filled', { 'data-action': 'wizard-finish' })
             : button(t(reviewing ? 'To the summary' : 'Continue'), null, once(() => this.next()), 'filled', { 'data-action': 'wizard-next' });
         this.footer.replaceChildren(
+            this.more,
             h(
                 'div',
                 { class: 'wizard-buttons' },
@@ -399,6 +426,10 @@ export class WizardView {
             case 'outsideTempSensor':
             case 'tempSensor':
                 return { ...FIELDS.get(attr), ...required(attr) };
+            case 'LateDown':
+                return { ...FIELDS.get(attr), help: isTrue(store.draft.LateAllDown) ? this.ctx.t('At %s, see "Settings"', store.draft.LateAllDownTime) : 'Switched off on the page "Settings"' };
+            case 'inSummerNotDown':
+                return { ...FIELDS.get(attr), help: this.ctx.t('From %s to %s, see "Settings"', store.draft.SummerStart, store.draft.SummerEnd) };
             case 'lightSensor':
                 return { ...FIELDS.get(attr), help: 'wizard light help', onSelect: id => this.selectLight(id) };
             default:
@@ -454,7 +485,11 @@ export class WizardView {
     choice({ label, multiple = false, options, isChecked, onSelect }) {
         const name = uid('choice');
         const inputs = options.map(option =>
-            h('input', { type: multiple ? 'checkbox' : 'radio', name, value: option.value, class: 'visually-hidden', onchange: e => onSelect(option.value, e.target.checked) }),
+            h('input', { type: multiple ? 'checkbox' : 'radio', name, value: option.value, class: 'visually-hidden', onchange: e => {
+                const before = new Set([...this.content.querySelectorAll('.card')].filter(el => el.offsetParent));
+                onSelect(option.value, e.target.checked);
+                this.reveal(e.target.closest('.choice'), before);
+            } }),
         );
         this.syncers.push(() => inputs.forEach(input => (input.checked = isChecked(input.value))));
         return h(

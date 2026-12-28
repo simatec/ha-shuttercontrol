@@ -1193,6 +1193,31 @@ tests['wizard: another shutter prevents saving'] = async open => {
     assert.equal((await draft(page)).events.length, 8);
     await closeEditor(page);
     assert.equal(await selectedTab(page), 'shutters');
+    // the user knows that the new shutter is not lost
+    assert.match(await page.evaluate(() => window.toasts.at(-1).message), /^"New" was added but is not saved yet\. #1 – Name: /);
+};
+
+tests['wizard: settings that appear with a choice are shown'] = async open => {
+    const page = await open({ width: 390, height: 700, narrow: true });
+    await openWizard(page);
+    for (let i = 0; i < 4; i++) {
+        await next(page);
+    }
+    const more = page.locator('.wizard-more');
+    await more.waitFor();
+    await choose(page, 'outside temperature and direction');
+    const visible = selector =>
+        page.evaluate(sel => {
+            const root = window.mock.panel.shadowRoot;
+            const area = root.querySelector('.wizard .content').getBoundingClientRect();
+            const { top, bottom } = root.querySelector(sel).getBoundingClientRect();
+            return top >= area.top && top < area.bottom - 40 && bottom > area.top;
+        }, selector);
+    await page.waitForTimeout(700);
+    assert.equal(await visible('.wizard .compass'), true);
+    assert.equal(await visible('.choice[data-value="outside temperature and direction"]'), true);
+    await page.locator('.wizard .content').evaluate(el => (el.scrollTop = el.scrollHeight));
+    await more.waitFor({ state: 'hidden' });
 };
 
 /** Opens the assistant with a selected entity */
