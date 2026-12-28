@@ -9,6 +9,7 @@ import { areaText } from './lib/areas.js';
 import { labelText, SETTINGS_SECTIONS } from './lib/config-defs.js';
 import { ask, confirmDialog, menuButton, toast } from './lib/dialogs.js';
 import { ConfigStore } from './lib/store.js';
+import { focusField } from './lib/fields.js';
 import { loadTranslator, resolveLanguage } from './lib/i18n.js';
 import { createPage } from './lib/page.js';
 import { addShutter } from './lib/shutter-actions.js';
@@ -508,7 +509,11 @@ class ShuttercontrolPanel extends HTMLElement {
             }
         }
         if (this.wizard) {
+            const attr = this.shadowRoot.activeElement?.closest('[data-attr]')?.dataset.attr;
             this.showWizard(this.wizard.state);
+            if (attr) {
+                focusField(this.wizard.el, attr);
+            }
         }
         this.updateSaveBar();
     }
@@ -616,12 +621,13 @@ class ShuttercontrolPanel extends HTMLElement {
             },
             cancel: () => void this.cancelWizard(),
             manual: () => {
+                const shutter = this.wizard.touched ? this.wizard.state.shutter : undefined;
                 this.hideWizard();
                 // the settings take the place of the assistant
                 if (wizardEntry()) {
                     history.replaceState(EDITOR_STATE, '');
                 }
-                addShutter(this.ctx);
+                addShutter(this.ctx, shutter);
             },
             finish: shutter => this.finishWizard(shutter),
             another: async () => {
@@ -633,6 +639,8 @@ class ShuttercontrolPanel extends HTMLElement {
                 this.showPage('overview');
             },
         });
+        // an open list would still belong to the old one
+        this.ctx.layer.replaceChildren();
         this.editorSlot.replaceChildren(this.wizard.el);
         this.editorSlot.hidden = false;
         this.pageView.el.hidden = true;
@@ -651,6 +659,8 @@ class ShuttercontrolPanel extends HTMLElement {
         const { step } = this.wizard.state;
         if (this.leaving) {
             this.leaving();
+        } else if (this.wizard.saving) {
+            history.pushState({ shuttercontrol: WIZARD, step, depth: entry?.shuttercontrol === WIZARD ? entry.depth + 1 : 1 }, '');
         } else if (step === 'done') {
             void this.leaveWizard();
         } else if (entry?.shuttercontrol === WIZARD) {
@@ -660,6 +670,9 @@ class ShuttercontrolPanel extends HTMLElement {
             const { previous } = this.wizard;
             history.pushState({ shuttercontrol: WIZARD, step: previous, depth: 1 }, '');
             this.showStep(previous);
+        } else if (this.wizard.touched) {
+            history.pushState({ shuttercontrol: WIZARD, step, depth: 1 }, '');
+            void this.cancelWizard();
         } else {
             this.hideWizard();
         }
@@ -667,6 +680,9 @@ class ShuttercontrolPanel extends HTMLElement {
 
     /** Removes the entries of the assistant from the history and closes it */
     async leaveWizard() {
+        if (this.leaving) {
+            return;
+        }
         const depth = wizardEntry()?.depth;
         if (depth) {
             await new Promise(resolve => {

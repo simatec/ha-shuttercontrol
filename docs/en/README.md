@@ -94,10 +94,10 @@ This example opens the kitchen shutter at 07:00 on working days and at 08:30 at 
 2. Open the **Living area**. Set **Type of automatic control** to **Sunrise and sunset**
 3. Set both **Open at the earliest** and **Open at the latest** to `07:00` for the working week and to `08:30` for the weekend. Set **Close at the latest** to `22:00`
 4. Select **Save**, then **Shutters** and **Add shutter**. Select **With the assistant**
-5. Select the shutter. The name is taken over and can be changed
-6. Select **Living area** in each of the next two steps. In all other steps you can keep the suggestions and select **Continue**
+5. Select the shutter. The name is taken over and can be changed. Select **Continue**
+6. In each of the next two steps select **Living area** and then **Continue**. In all other steps you can keep the suggestions and just select **Continue**
 7. Check the summary and select **Save**
-8. Go to **Overview**. The living area shows the times of today, for example ↑ 07:00 ↓ 21:15. Move the shutter once with **Open**, so that ShutterControl knows its position
+8. Select **Go to the overview**. The living area shows the times of today, for example ↑ 07:00 ↓ 21:15. Move the shutter once with **Open**, so that ShutterControl knows its position
 
 The shutter now follows the living area. It closes 30 minutes after sunset, because the default of **Close delay** is 30 minutes.
 
@@ -163,7 +163,7 @@ After **Add shutter** you choose how you want to set up the shutter:
 | Step | What you define |
 |---|---|
 | **Shutter** | The entity that moves the shutter and its name. Shutters that are not set up yet are suggested directly |
-| **Open** and **Close** | An area, the position of the sun, a brightness sensor or only manually, and the position |
+| **Open** and **Close** | An area, the position of the sun, a light sensor, only manually or not at all, and the position |
 | **Window contact** | Whether there is a contact. **Window** and **Door** set a suitable behavior, which you can change |
 | **Sun protection** | When the shutter protects from the sun. You choose the direction of the window on a compass. Only the sensors that are needed are shown |
 | **More settings** | Late closing, summer, intermediate position and Christmas |
@@ -177,8 +177,9 @@ Good to know:
 - The shutter is only added when you select **Save** in the summary. Other unsaved changes are saved too. If you cancel before that, everything stays as it was
 - Without your choice the sun protection stays off. With **Manually** the default is **Inside / outside temperature / light sensor & compass direction** as before
 - **Door** means: the shutter opens with the door, the automatic may only open while the door is open, and the shutter waits 30 seconds after the door was closed
-- The positions adapt: if you change the open or the closed position, all other positions follow as long as you have not changed them yourself. So they are also right for devices that work the other way round
-- If you select a brightness sensor with the unit lux, the assistant suggests 20000 lux as setpoint for the sun protection
+- On the compass the marked range ends in the north: the sun protection calculates with values from 0° to 360° and not beyond
+- The positions adapt: if you change **Position when open** or **Position when closed**, all other positions follow as long as you have not changed them yourself. So they are also right for devices that work the other way round
+- If you select a light sensor with the unit lux, the assistant suggests 20000 lux as setpoint for the sun protection
 
 ## Settings of a shutter
 
@@ -233,7 +234,7 @@ The setpoints are compared with the plain number of the sensor. The field shows 
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Type of sun protection control** | Inside / outside temperature / light sensor & compass direction | Which conditions have to be met, see [Types of sun protection](#types-of-sun-protection) |
+| **Type of sun protection control** | Inside / outside temperature / light sensor & compass direction (with the assistant: Off) | Which conditions have to be met, see [Types of sun protection](#types-of-sun-protection) |
 | **Position for sun protection** | 30 % | Position during the sun protection |
 | **Compass direction of the window** | 120° | Direction the window faces: 90 = east, 180 = south, 270 = west |
 | **Range around the direction (+/-)** | 50° | The sun protection is possible while the sun is within this range to both sides |

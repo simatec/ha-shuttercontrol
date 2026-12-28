@@ -94,10 +94,10 @@ In diesem Beispiel öffnet der Rollladen in der Küche an Arbeitstagen um 07:00 
 2. Öffne den **Wohnbereich**. Stelle **Art der Automatik** auf **Sonnenauf- und -untergang**
 3. Stelle **Frühestens öffnen** und **Spätestens öffnen** für die Arbeitswoche beide auf `07:00` und für das Wochenende beide auf `08:30`. Stelle **Spätestens schließen** auf `22:00`
 4. Wähle **Speichern**, dann **Rollläden** und **Rollladen hinzufügen**. Wähle **Mit dem Assistenten**
-5. Wähle den Rollladen aus. Der Name wird übernommen, du kannst ihn ändern
-6. Wähle in den nächsten beiden Schritten jeweils **Wohnbereich**. In allen weiteren Schritten kannst du die Vorschläge lassen und **Weiter** wählen
+5. Wähle den Rollladen aus. Der Name wird übernommen, du kannst ihn ändern. Wähle **Weiter**
+6. Wähle in den nächsten beiden Schritten jeweils **Wohnbereich** und dann **Weiter**. In allen weiteren Schritten kannst du die Vorschläge lassen und nur **Weiter** wählen
 7. Prüfe die Zusammenfassung und wähle **Speichern**
-8. Öffne die **Übersicht**. Beim Wohnbereich stehen die Zeiten von heute, zum Beispiel ↑ 07:00 ↓ 21:15. Fahre den Rollladen einmal mit **Öffnen**, damit ShutterControl seine Position kennt
+8. Wähle **Zur Übersicht**. Beim Wohnbereich stehen die Zeiten von heute, zum Beispiel ↑ 07:00 ↓ 21:15. Fahre den Rollladen einmal mit **Öffnen**, damit ShutterControl seine Position kennt
 
 Der Rollladen folgt jetzt dem Wohnbereich. Er schließt 30 Minuten nach Sonnenuntergang, weil die **Verzögerung beim Schließen** standardmäßig 30 Minuten beträgt.
 
@@ -163,7 +163,7 @@ Nach **Rollladen hinzufügen** wählst du, wie du den Rollladen einrichten möch
 | Schritt | Das legst du fest |
 |---|---|
 | **Rollladen** | Welche Entität den Rollladen fährt und wie er heißt. Rollläden, die noch nicht eingerichtet sind, werden direkt vorgeschlagen |
-| **Öffnen** und **Schließen** | Einen Bereich, den Sonnenstand, einen Helligkeitssensor oder nur manuell, dazu die Position |
+| **Öffnen** und **Schließen** | Einen Bereich, den Sonnenstand, einen Helligkeitssensor, nur manuell oder gar nicht, dazu die Position |
 | **Fensterkontakt** | Ob es einen Kontakt gibt. **Fenster** und **Tür** stellen ein passendes Verhalten ein, das du ändern kannst |
 | **Sonnenschutz** | Wann der Rollladen vor der Sonne schützt. Die Richtung des Fensters wählst du auf einem Kompass. Es erscheinen nur die Sensoren, die nötig sind |
 | **Weitere Einstellungen** | Spätes Schließen, Sommer, Zwischenposition und Weihnachten |
@@ -177,6 +177,7 @@ Gut zu wissen:
 - Erst **Speichern** in der Zusammenfassung legt den Rollladen an. Andere noch nicht gespeicherte Änderungen werden dabei mitgespeichert. Brichst du vorher ab, bleibt alles, wie es war
 - Ohne deine Auswahl bleibt der Sonnenschutz aus. Beim manuellen Anlegen ist er wie bisher auf **Innen- und Außentemperatur/Helligkeit und Himmelsrichtung** voreingestellt
 - **Tür** stellt ein: Der Rollladen öffnet mit der Tür, die Automatik darf bei offener Tür nur öffnen, und nach dem Schließen der Tür wartet er 30 Sekunden
+- Auf dem Kompass endet der markierte Bereich im Norden: Der Sonnenschutz rechnet mit Werten von 0° bis 360° und nicht darüber hinaus
 - Die Positionen passen sich an: Änderst du **Position geöffnet** oder **Position geschlossen**, folgen alle anderen Positionen, solange du sie nicht selbst geändert hast. So stimmen sie auch bei Geräten, die andersherum arbeiten
 - Wählst du einen Helligkeitssensor mit der Einheit Lux, schlägt der Assistent 20000 Lux als Schwellwert für den Sonnenschutz vor
 
@@ -233,7 +234,7 @@ Die Schwellwerte werden mit der reinen Zahl des Sensors verglichen. Das Feld zei
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| **Sonnenschutz abhängig von** | Innen- und Außentemperatur/Helligkeit und Himmelsrichtung | Welche Bedingungen erfüllt sein müssen, siehe [Arten des Sonnenschutzes](#arten-des-sonnenschutzes) |
+| **Sonnenschutz abhängig von** | Innen- und Außentemperatur/Helligkeit und Himmelsrichtung (mit dem Assistenten: Aus) | Welche Bedingungen erfüllt sein müssen, siehe [Arten des Sonnenschutzes](#arten-des-sonnenschutzes) |
 | **Position im Sonnenschutz** | 30 % | Position während des Sonnenschutzes |
 | **Himmelsrichtung des Fensters** | 120° | Richtung, in die das Fenster zeigt: 90 = Osten, 180 = Süden, 270 = Westen |
 | **Bereich um die Himmelsrichtung (+/-)** | 50° | Der Sonnenschutz ist möglich, solange die Sonne zu beiden Seiten in diesem Bereich steht |

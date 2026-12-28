@@ -1195,6 +1195,188 @@ tests['wizard: another shutter prevents saving'] = async open => {
     assert.equal(await selectedTab(page), 'shutters');
 };
 
+/** Opens the assistant with a selected entity */
+async function openWizard(page, entity = 'cover.simple', name = 'New') {
+    await goto(page, 'shutters');
+    await action(page, 'add').click();
+    await action(page, 'wizard-start').click();
+    await pick(page, cell(page, 'name'), entity);
+    await fill(cell(page, 'shutterName').locator('input'), name);
+}
+
+tests['wizard: the chosen values are saved, also other changes'] = async open => {
+    const page = await open({ config: makeConfig({ areas: [ownArea(1, 'Office')], alarmWind1: 'input_boolean.presence' }) });
+    await openEditor(page, 1);
+    await cell(page, 'enabled').locator('input').uncheck();
+    await closeEditor(page);
+    await openWizard(page);
+    await next(page);
+    await choose(page, 'area1');
+    await next(page);
+    await choose(page, 'living');
+    await cell(page, '_auto').locator('input').check();
+    await next(page);
+    await choose(page, 'door');
+    await pick(page, cell(page, 'triggerID'), 'binary_sensor.kitchen_window');
+    await next(page);
+    await choose(page, 'only direction');
+    await page.locator('[data-angle="180"]').click();
+    await next(page);
+    await cell(page, 'inSummerNotDown').locator('input').check();
+    await next(page);
+    assert.match(await page.locator('.choice[data-value="enableAlarmWind1"]').innerText(), /%/);
+    await choose(page, 'enableAlarmWind1');
+    await next(page);
+    await action(page, 'wizard-finish').dblclick();
+    await action(page, 'wizard-close').waitFor();
+    assert.equal((await calls(page, 'shuttercontrol/config/save')).length, 1);
+    const { events } = (await lastCall(page, 'shuttercontrol/config/save')).config;
+    assert.equal(events.length, 8);
+    assert.equal(events[1].enabled, false);
+    const { lightsensorDown, lightsensorUp } = defaults;
+    assert.deepEqual(events[7], {
+        ...original.newShutter,
+        shutterName: 'New',
+        name: 'cover.simple',
+        typeUp: 'area1',
+        typeDown: 'living-auto',
+        triggerID: 'binary_sensor.kitchen_window',
+        triggerState: 'off',
+        triggerChange: 'upDown',
+        autoDrive: 'onlyUp',
+        trigDelyDown: '30',
+        type: 'only direction',
+        direction: '180',
+        inSummerNotDown: true,
+        enableAlarmWind1: true,
+        lightValueDown: String(lightsensorDown),
+        lightValueUp: String(lightsensorUp),
+    });
+    // "back" on the last page closes the assistant
+    await page.goBack();
+    await page.locator('.wizard').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => history.state?.shuttercontrol), undefined);
+};
+
+tests['wizard: a problem that appears at the end leads to its step'] = async open => {
+    const page = await open({ config: makeConfig({ areas: [ownArea(1, 'Office')] }) });
+    await openWizard(page);
+    await next(page);
+    await choose(page, 'area1');
+    for (let i = 0; i < 6; i++) {
+        await next(page);
+    }
+    await page.evaluate(() => window.mock.panel.store.set('areas', []));
+    await action(page, 'wizard-finish').click();
+    assert.equal(await wizardStep(page), 'open');
+    // the area does not exist any more, so something else has to be selected
+    await next(page);
+    assert.equal(await wizardStep(page), 'open');
+    await choose(page, 'sunrise');
+    await next(page);
+    await page.evaluate(() => window.mock.panel.store.updateShutter(0, { shutterName: 'New' }));
+    await action(page, 'wizard-finish').click();
+    assert.equal(await wizardStep(page), 'device');
+    assert.equal(await focused(page, 'attr'), 'shutterName');
+};
+
+tests['wizard: suggestions, units and own values'] = async open => {
+    const page = await open();
+    await page.evaluate(() => {
+        const { panel } = window.mock;
+        const add = (id, device_class) => window.mock.setEntity(id, 'open', { friendly_name: id, device_class, supported_features: 15 });
+        add('cover.garage', 'garage');
+        for (let i = 10; i < 25; i++) {
+            add(`cover.new_${i}`, 'shutter');
+        }
+        window.mock.setEntity('sensor.klx', '7', { friendly_name: 'Sun', device_class: 'illuminance', unit_of_measurement: 'klx' });
+        panel.hass = { ...panel.hass, config: { ...panel.hass.config, unit_system: { temperature: '°F' } } };
+    });
+    await goto(page, 'shutters');
+    await action(page, 'add').click();
+    await action(page, 'wizard-start').click();
+    const ids = await page.locator('.choice').evaluateAll(els => els.map(el => el.dataset.value));
+    assert.deepEqual(ids, Array.from({ length: 12 }, (_, i) => `cover.new_${i + 10}`));
+    await choose(page, 'cover.new_10');
+    for (let i = 0; i < 4; i++) {
+        await next(page);
+    }
+    await choose(page, 'outside temperature and direction');
+    assert.equal(await cell(page, 'tempOutside').locator('input').inputValue(), '73');
+    await pick(page, cell(page, 'lightSensor'), 'sensor.klx');
+    assert.equal(await cell(page, 'valueLight').locator('input').inputValue(), '15');
+    await fill(cell(page, 'valueLight').locator('input'), '9000');
+    await pick(page, cell(page, 'lightSensor'), 'sensor.lux');
+    assert.equal(await cell(page, 'valueLight').locator('input').inputValue(), '9000');
+};
+
+tests['wizard: quick clicks, missing entities and changes while saving'] = async open => {
+    const page = await open();
+    await openWizard(page, 'number.blind');
+    // the range follows the entity, also if it is removed in between
+    await cell(page, 'name').locator('.clear').click();
+    await pick(page, cell(page, 'name'), 'cover.simple');
+    const s = await wizardShutter(page);
+    assert.deepEqual([s.heightUp, s.heightDownSun], ['100', '30']);
+    await fill(cell(page, 'shutterName').locator('input'), 'New');
+    await action(page, 'wizard-next').dblclick();
+    assert.equal(await wizardStep(page), 'open');
+    for (let i = 0; i < 5; i++) {
+        await next(page);
+    }
+    await action(page, 'wizard-next').dblclick();
+    assert.equal(await wizardStep(page), 'summary');
+    // "back" does not check the step, but the summary does
+    await page.locator('[data-edit="sun"]').click();
+    await choose(page, 'outside temperature and direction');
+    await action(page, 'wizard-back').click();
+    await page.locator('[data-step="summary"]').waitFor();
+    assert.match(await page.locator('[data-edit="sun"]').innerText(), /Please select an entity/);
+    await action(page, 'wizard-finish').click();
+    assert.equal(await wizardStep(page), 'sun');
+    assert.equal(await focused(page, 'attr'), 'outsideTempSensor');
+    await pick(page, cell(page, 'outsideTempSensor'), 'sensor.outside');
+    await next(page);
+    // nothing can be changed or canceled while the configuration is saved
+    await page.evaluate(() => {
+        const { panel } = window.mock;
+        const { callWS } = panel.hass;
+        panel.hass = { ...panel.hass, callWS: async message => (await new Promise(r => setTimeout(r, 600)), callWS(message)) };
+    });
+    await action(page, 'wizard-finish').click();
+    assert.equal(await page.locator('.wizard').evaluate(el => el.inert), true);
+    await page.goBack();
+    assert.equal(await wizardStep(page), 'summary');
+    await action(page, 'wizard-close').waitFor();
+    assert.equal((await draft(page)).events.length, 8);
+    await action(page, 'wizard-close').dblclick();
+    await page.locator('.wizard').waitFor({ state: 'detached' });
+    assert.equal(await selectedTab(page), 'overview');
+    assert.equal(await page.evaluate(() => window.mock.panel.isConnected), true);
+};
+
+tests['wizard: entries are not lost without a question'] = async open => {
+    const page = await open();
+    await openWizard(page);
+    await page.goBack();
+    await page.locator('[data-step="start"]').waitFor();
+    await page.goBack();
+    await page.locator('dialog .btn').first().click();
+    assert.equal(await wizardStep(page), 'start');
+    // an update of the configuration keeps the focus
+    await action(page, 'wizard-start').click();
+    await cell(page, 'shutterName').locator('input').focus();
+    await page.evaluate(() => window.mock.panel.createViews());
+    assert.equal(await focused(page, 'attr'), 'shutterName');
+    await action(page, 'wizard-back').click();
+    // the settings take over the entries
+    await action(page, 'wizard-manual').click();
+    await page.locator('.editor').waitFor();
+    assert.equal(await cell(page, 'shutterName').locator('input').inputValue(), 'New');
+    assert.equal(await page.locator('dialog').count(), 0);
+    assert.equal((await draft(page)).events.at(-1).name, 'cover.simple');
+};
+
 tests['wizard: keyboard, other languages and small screens'] = async open => {
     for (const [width, language] of [[320, 'de'], [320, 'ru'], [600, 'fr'], [768, 'de'], [1440, 'pl'], ...LANGUAGES.map(l => [360, l])]) {
         const page = await open({ language, width, narrow: width < 870, config: makeConfig({ areas: [ownArea(1, 'Wohnküchenesszimmerbereichmitwintergartenundterras')] }) });

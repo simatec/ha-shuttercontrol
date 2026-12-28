@@ -650,7 +650,7 @@ label.list-row { cursor: pointer; }
     .wizard-count { display: flex; }
     .wizard-progress li + li::before, .wizard-dot, .wizard-label { display: none; }
     .wizard-progress ol { gap: 4px; }
-    .wizard-progress button { height: 16px; }
+    .wizard-progress button { justify-content: center; height: 24px; }
     .wizard-progress button::before { content: ''; width: 100%; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 14%, var(--surface)); }
     .wizard-progress li.done button::before { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
     .wizard-progress li.current button::before { background: var(--accent); }

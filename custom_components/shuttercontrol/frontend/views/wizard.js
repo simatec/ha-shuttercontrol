@@ -8,6 +8,7 @@
 import { areaIcon, areaText, areaTypes, getSetting } from '../lib/areas.js';
 import { checkField, isOnlyTime, labelText, parseNumber, SHUTTER_TABS, TIME_COLUMNS, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { button, h, icon, iconButton, isTrue, setText, toStr, uid } from '../lib/dom.js';
+import { toast } from '../lib/dialogs.js';
 import { createFields, focusField, settingsRow } from '../lib/fields.js';
 import { describeValue, domainOf, entityName, findEntities, isUnavailable, levelInfo } from '../lib/ha.js';
 import { nameOfEntity, newShutter } from '../lib/shutter-actions.js';
@@ -70,6 +71,8 @@ const ALARMS = [
     { attr: 'enableAlarmFrost', icon: 'snowflake', alarm: 'alarmFrost', level: 'Alarm Frost Level' },
     { attr: 'enableAlarmFire', icon: 'fire', alarm: 'alarmFire', level: 'Alarm Fire Level' },
 ];
+
+const SUGGESTED_LUX = '20000';
 
 const EXTRAS = ['LateDown', 'inSummerNotDown', 'betweenPosition', 'useXmasLevel'];
 
@@ -150,6 +153,13 @@ function windowPreview() {
     return { el, show: closed => el.style.setProperty('--closed', Math.min(1, Math.max(0, closed))) };
 }
 
+/** Every step has its buttons at the same place: the second click of a double click must not reach the next step */
+const once = action => event => {
+    if (event.detail < 2) {
+        action();
+    }
+};
+
 /** State of the assistant for a new shutter */
 export function newWizardState(ctx) {
     const shutter = {
@@ -163,6 +173,10 @@ export function newWizardState(ctx) {
         initial: shutter,
         contact: 'none',
         levels: derivedLevels(shutter),
+        /** Range of the last selected entity */
+        range: { min: 0, max: 100 },
+        /** The setpoint of the brightness is a suggestion of the assistant */
+        lightSuggested: false,
         /** The user has seen the summary, every step leads back to it */
         reviewing: false,
         /** Index of the last step the user has reached */
@@ -215,7 +229,7 @@ export class WizardView {
 
     get touched() {
         const { shutter, initial, step } = this.state;
-        return step !== 'done' && JSON.stringify(shutter) !== JSON.stringify(initial);
+        return !this.saving && step !== 'done' && JSON.stringify(shutter) !== JSON.stringify(initial);
     }
 
     /** The step before the current one */
@@ -231,6 +245,10 @@ export class WizardView {
         const { state } = this;
         const index = stepIndex(id);
         state.step = id;
+        if (id === 'done') {
+            this.saving = false;
+            this.el.inert = false;
+        }
         state.reached = Math.max(state.reached, index);
         state.reviewing ||= id === 'summary';
         /** Empty required fields are only reported after the user wanted to continue */
@@ -302,13 +320,13 @@ export class WizardView {
         this.footer.hidden = stepIndex(step) < 0;
         const isSummary = step === 'summary';
         this.nextButton = isSummary
-            ? button(t('Save'), 'content-save', () => void this.finish(), 'filled', { 'data-action': 'wizard-finish' })
-            : button(t(reviewing ? 'To the summary' : 'Continue'), null, () => this.next(), 'filled', { 'data-action': 'wizard-next' });
+            ? button(t('Save'), 'content-save', once(() => void this.finish()), 'filled', { 'data-action': 'wizard-finish' })
+            : button(t(reviewing ? 'To the summary' : 'Continue'), null, once(() => this.next()), 'filled', { 'data-action': 'wizard-next' });
         this.footer.replaceChildren(
             h(
                 'div',
                 { class: 'wizard-buttons' },
-                button(t('Back'), 'arrow-left', () => this.nav.back(this.previous), '', { 'data-action': 'wizard-back' }),
+                button(t('Back'), 'arrow-left', once(() => this.nav.back(this.previous)), '', { 'data-action': 'wizard-back' }),
                 this.nextButton,
             ),
         );
@@ -522,9 +540,9 @@ export class WizardView {
         if (id) {
             changes.shutterName = nameOfEntity(ctx, id, this.index);
             const { min, max } = levelInfo(ctx.hass?.states?.[id]);
-            const { min: oldMin, max: oldMax } = levelInfo(ctx.hass?.states?.[state.shutter.name]);
-            if (state.shutter.heightUp === String(oldMax) && state.shutter.heightDown === String(oldMin)) {
+            if (state.shutter.heightUp === String(state.range.max) && state.shutter.heightDown === String(state.range.min)) {
                 Object.assign(changes, { heightUp: String(max), heightDown: String(min) });
+                state.range = { min, max };
             }
         }
         this.change(changes);
@@ -675,7 +693,11 @@ export class WizardView {
         const isLux = ['lx', 'lux'].includes(ctx.hass?.states?.[id]?.attributes.unit_of_measurement);
         const changes = { lightSensor: id };
         if (isLux && state.shutter.valueLight === state.initial.valueLight) {
-            changes.valueLight = '20000';
+            changes.valueLight = SUGGESTED_LUX;
+            state.lightSuggested = true;
+        } else if (!isLux && id && state.lightSuggested && state.shutter.valueLight === SUGGESTED_LUX) {
+            changes.valueLight = state.initial.valueLight;
+            state.lightSuggested = false;
         }
         this.change(changes);
         this.control('valueLight').setValue(state.shutter.valueLight);
@@ -724,9 +746,12 @@ export class WizardView {
             const direction = parseNumber(state.shutter.direction);
             const range = Math.min(180, Math.max(0, parseNumber(state.shutter.directionRange) || 0));
             const valid = Number.isFinite(direction);
+            // the backend compares the plain numbers, so the range ends in the north
+            const from = Math.max(0, (direction || 0) - range);
+            const to = Math.min(360, (direction || 0) + range);
             sector.hidden = !valid;
-            sector.style.setProperty('--from', `${(direction || 0) - range}deg`);
-            sector.style.setProperty('--size', `${range * 2}deg`);
+            sector.style.setProperty('--from', `${from}deg`);
+            sector.style.setProperty('--size', `${Math.max(0, to - from)}deg`);
             setText(value, valid ? `${direction}°` : '');
             buttons.forEach((el, index) => el.setAttribute('aria-pressed', String(direction === index * 45)));
             showSun();
@@ -769,6 +794,7 @@ export class WizardView {
         const { t } = this.ctx;
         const preview = windowPreview();
         preview.show(0.4);
+        const missing = this.missingEntity();
         return h(
             'ul',
             { class: 'card wizard-summary' },
@@ -780,7 +806,7 @@ export class WizardView {
                         'button',
                         { type: 'button', class: 'summary-row', 'data-edit': step.id, onclick: () => this.nav.go(step.id) },
                         step.id === 'device' ? preview.el : h('span', { class: 'choice-icon' }, icon(step.icon)),
-                        h('span', { class: 'choice-text' }, h('span', { class: 'choice-title' }, t(step.label)), this.describe(step.id).map(text => h('span', { class: 'help' }, text))),
+                        h('span', { class: 'choice-text' }, h('span', { class: 'choice-title' }, t(step.label)), this.describe(step.id).map(text => h('span', { class: 'help' }, text)), missing && stepOf(missing) === step.id && h('span', { class: 'help error' }, `${t(FIELDS.get(missing).label)}: ${t('Please select an entity')}`)),
                         h('span', { class: 'summary-edit' }, icon('pencil'), h('span', { class: 'visually-hidden' }, t('Edit'))),
                     ),
                 ),
@@ -810,7 +836,7 @@ export class WizardView {
                 }
                 const entity = ctx.hass?.states?.[shutter.triggerID];
                 return [
-                    `${t(CONTACTS.find(({ value }) => value === state.contact).label)}: ${entity ? entityName(entity) : shutter.triggerID}`,
+                    [t(CONTACTS.find(({ value }) => value === state.contact).label), entity ? entityName(entity) : shutter.triggerID].filter(Boolean).join(': '),
                     `${t(FIELDS.get('triggerChange').label)}: ${optionText(FIELDS.get('triggerChange').options, shutter.triggerChange)}`,
                 ];
             }
@@ -848,7 +874,16 @@ export class WizardView {
     hasProblem() {
         this.attempted = true;
         this.sync();
-        const { shutter } = this.state;
+        const { shutter, step } = this.state;
+        const { ctx } = this;
+        const type = { open: 'typeUp', close: 'typeDown' }[step];
+        const missing = type && checkField(FIELDS.get(type), shutter[type], shutter, ctx.store.draft);
+        if (missing) {
+            // the area was deleted in the meantime
+            toast(ctx, ctx.t(missing.key), true);
+            this.content.querySelector('.choice input').focus();
+            return true;
+        }
         for (const { el, fields, attrs } of this.fieldSets) {
             const attr = attrs.find((name, index) => {
                 const row = fields.rows[index];
@@ -899,22 +934,34 @@ export class WizardView {
         return result;
     }
 
+    /** Entity that is needed for the chosen contact or sun protection but not selected */
+    missingEntity() {
+        const { shutter, contact } = this.state;
+        const needed = [
+            ['triggerID', contact !== 'none'],
+            ['outsideTempSensor', hasOutside(shutter)],
+            ['tempSensor', hasInside(shutter)],
+        ];
+        return needed.find(([attr, isNeeded]) => isNeeded && toStr(shutter[attr]) === '')?.[0];
+    }
+
     async finish() {
         const { ctx, state } = this;
         if (this.saving) {
             return;
         }
         const shutter = this.cleanShutter();
-        const [problem] = ctx.store.checkShutter(this.index, shutter);
-        if (problem) {
+        const attr = ctx.store.checkShutter(this.index, shutter)[0]?.attr || this.missingEntity();
+        if (attr) {
             // e.g. an area was deleted or another shutter got the same name in the meantime
-            this.nav.go(stepOf(problem.attr));
+            this.nav.go(stepOf(attr));
             this.hasProblem();
             return;
         }
         state.shutter = shutter;
         this.saving = true;
         this.nextButton.disabled = true;
+        this.el.inert = true;
         setText(this.nextButton.lastChild, ctx.t('Saving …'));
         await this.nav.finish(shutter);
     }

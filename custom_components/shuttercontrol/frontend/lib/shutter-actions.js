@@ -27,12 +27,12 @@ export function newShutter({ store, t, hass }) {
     return shutter;
 }
 
-/** Adds a shutter with the default values and starts with the selection of its entity */
-export function addShutter(ctx) {
+/** Adds a shutter and shows its settings, starting with the selection of the entity if it has none */
+export function addShutter(ctx, shutter = newShutter(ctx)) {
     const { store } = ctx;
     const index = store.shutters.length;
-    store.setShutters([...store.shutters, newShutter(ctx)]);
-    ctx.editShutter(index, { isNew: true });
+    store.setShutters([...store.shutters, shutter]);
+    ctx.editShutter(index, { isNew: !shutter.name });
 }
 
 /** Adds a copy below the shutter and shows its settings */
