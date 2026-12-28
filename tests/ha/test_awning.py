@@ -47,6 +47,14 @@ class SimulatedAwning:
         self.tilt_error = False
         self.available = True
         self.travel_blocked = False
+        # the next travels raise an error
+        self.travel_errors = 0
+        # tells that it opens or closes
+        self.reports_moving = True
+        # reports the requested tilt at once
+        self.optimistic_tilt = False
+        self.assumed_state = False
+        self.speed = 20
         self.log: list[tuple[str, Any]] = []
         self.violations: list[str] = []
         for service, key in (
@@ -88,12 +96,17 @@ class SimulatedAwning:
             self.violations.append(f"tilt {value} while travelling")
         if not self.tilt_blocked:
             self.tilt_target = value
+        if self.optimistic_tilt:
+            self.report()
 
     def on_drive(self, value: Any) -> None:
         """Command for the position."""
         self.log.append(("drive", value))
         if self.tilt is not None and (self.tilt != MIDDLE or self.tilt_target != MIDDLE):
             self.violations.append(f"drive {value} with tilt {self.tilt} -> {self.tilt_target}")
+        if self.travel_errors:
+            self.travel_errors -= 1
+            raise HomeAssistantError("bus is busy")
         if not self.travel_blocked:
             self.target = value
             self.report()
@@ -101,7 +114,7 @@ class SimulatedAwning:
     def step(self) -> None:
         """One second: 20 % of the travel, 10 % of the tilt."""
         before = self.position, self.tilt
-        self.position += max(-20, min(20, self.target - self.position))
+        self.position += max(-self.speed, min(self.speed, self.target - self.position))
         if self.tilt is not None:
             self.tilt += max(-10, min(10, self.tilt_target - self.tilt))
         if before != (self.position, self.tilt):
@@ -116,9 +129,11 @@ class SimulatedAwning:
         if self.reports_position:
             attributes["current_position"] = self.position
         if self.reports_tilt and self.tilt is not None and self.tilt_entity is None:
-            attributes["current_tilt_position"] = self.tilt
+            attributes["current_tilt_position"] = self.tilt_target if self.optimistic_tilt else self.tilt
+        if self.assumed_state:
+            attributes["assumed_state"] = True
         state = "open" if self.position else "closed"
-        if self.moving:
+        if self.moving and self.reports_moving:
             state = "opening" if self.target > self.position else "closing"
         self.hass.states.async_set(AWNING, state, attributes)
         if self.tilt_entity and self.tilt_entity.startswith("cover."):
@@ -639,6 +654,169 @@ async def test_shutter_with_tilt_is_unchanged(hass: HomeAssistant, site: Terrace
     await site.run(30)
     assert awning.take() == [("drive", 0)]
     awning.violations.clear()
+
+
+WARM_ONLY = {
+    "type": "only outside temperature",
+    "outsideTempSensor": WARM,
+    "tempOutside": "20",
+    "hysteresisOutside": "5",
+}
+
+
+@pytest.mark.parametrize("lost", ["error", "silent", "stopped", "failed before"])
+async def test_alarm_repeats_a_lost_command(hass: HomeAssistant, site: Terrace, lost: str) -> None:
+    """The awning must not stay extended because one command did not work."""
+    awning = await site.start(SimulatedAwning(hass, position=100))
+    if lost == "failed before":
+        awning.travel_errors = 1
+        site.press("closeAll")
+        await site.run(5)
+    awning.travel_errors, awning.travel_blocked = int(lost == "error"), lost == "silent"
+    hass.states.async_set(WIND, "on")
+    await site.run(2)
+    awning.travel_blocked = False
+    if lost == "stopped":
+        awning.target = awning.position
+        awning.report()
+        assert awning.position > 0
+    await site.run(60)
+    assert (awning.position, site.level) == (0, 0)
+
+
+async def test_alarm_after_a_stopped_travel(hass: HomeAssistant, site: Terrace) -> None:
+    """The alarm wants the level that was requested before: it is sent again, the awning is somewhere else."""
+    awning = await site.start(SimulatedAwning(hass, position=100))
+    site.press("closeAll")
+    await site.run(2)
+    awning.target = awning.position
+    awning.report()
+    await site.run(2)
+    hass.states.async_set(WIND, "on")
+    await site.run(10)
+    assert (awning.position, site.action) == (0, "wind1")
+
+
+@pytest.mark.parametrize("rounding", [1, 10])
+async def test_silent_cover(hass: HomeAssistant, site: Terrace, rounding: int) -> None:
+    """The entity only reports positions, never "opening": the tilt follows after the last one."""
+    awning = SimulatedAwning(hass)
+    awning.reports_moving, awning.speed = False, 1
+    await site.start(awning, {"shutterStateRound": rounding}, awningTravelTime="150")
+    site.press("sunProtect")
+    await site.run(150)
+    assert awning.take() == [("drive", 100), ("tilt", SUN)]
+    assert site.action == "manu_sunProtect"
+
+
+@pytest.mark.parametrize("attribute", ["assumed_state", "optimistic_tilt"])
+async def test_guessed_tilt(hass: HomeAssistant, site: Terrace, attribute: str) -> None:
+    """The reported tilt is only the requested one: the whole time has to pass, also for a second command."""
+    awning = SimulatedAwning(hass, position=100, tilt=0)
+    setattr(awning, attribute, True)
+    awning.report()
+    await site.start(awning, awningTiltWait="10")
+    host = site.entry.runtime_data
+    host.async_user_drive(AWNING, 60)
+    await site.run(3)
+    host.async_user_drive(AWNING, 40)
+    await site.run(3)
+    assert awning.take() == [("tilt", MIDDLE)]
+    await site.run(6)
+    # the second command does not start the waiting again
+    assert awning.take() == [("drive", 40)]
+
+
+async def test_only_completely_tiltable(hass: HomeAssistant, site: Terrace, caplog: pytest.LogCaptureFixture) -> None:
+    """There is no command for the middle: it only travels if somebody brought it there."""
+    awning = await site.start(SimulatedAwning(hass, tilt=SUN, features=15 | 16 | 32))
+    site.press("sunProtect")
+    await site.run(5)
+    assert awning.take() == []
+    assert "cannot be tilted to a position" in caplog.text
+    awning.tilt_target = awning.tilt = MIDDLE
+    awning.report()
+    site.press("sunProtect")
+    await site.run(10)
+    assert awning.take() == [("drive", 100)]
+
+
+async def test_closed_awning_stays_closed_after_an_alarm(hass: HomeAssistant, site: Terrace) -> None:
+    """The sun protection does not extend an awning that was closed for the day."""
+    hass.states.async_set(WARM, "28")
+    awning = await site.start(SimulatedAwning(hass), **WARM_ONLY, awningAlarmHold="0")
+    site.press("openAll")
+    await site.run(5)
+    site.press("closeAll")
+    await site.run(20)
+    hass.states.async_set(WIND, "on")
+    await site.run(620)
+    hass.states.async_set(WIND, "off")
+    awning.take()
+    await site.run(620)
+    assert (awning.take(), site.action) == ([], "down")
+
+
+async def test_gusts(hass: HomeAssistant, site: Terrace) -> None:
+    """After an alarm the sun protection waits, also after a restart. A button works at once."""
+    hass.states.async_set(WARM, "28")
+    awning = await site.start(SimulatedAwning(hass), **WARM_ONLY)
+    site.press("openAll")
+    await site.run(330)
+    assert (awning.position, site.action) == (100, "sunProtect")
+    for number in range(3):
+        hass.states.async_set(WIND, "on")
+        await site.run(20)
+        hass.states.async_set(WIND, "off")
+        await site.run(20)
+        hass.states.async_set(WARM, str(29 + number))
+        await site.run(20)
+        assert awning.position == 0
+    await hass.config_entries.async_reload(site.entry.entry_id)
+    await site.run(600)
+    assert awning.position == 0
+    await site.run(600)
+    assert (awning.position, site.action) == (100, "sunProtect")
+    hass.states.async_set(WIND, "on")
+    await site.run(20)
+    hass.states.async_set(WIND, "off")
+    await site.run(5)
+    site.press("sunProtect")
+    await site.run(20)
+    assert awning.position == 100
+
+
+async def test_another_alarm_after_a_fire(hass: HomeAssistant, site: Terrace) -> None:
+    """The automatic pauses after a fire until a button is pressed."""
+    hass.states.async_set(WARM, "28")
+    awning = await site.start(SimulatedAwning(hass), **WARM_ONLY, awningAlarmHold="0")
+    for alarm in (FIRE, WIND):
+        hass.states.async_set(alarm, "on")
+        await site.run(20)
+        hass.states.async_set(alarm, "off")
+        await site.run(20)
+    assert site.action == "fire"
+    await site.run(330)
+    assert awning.position == 0
+    site.press("openAll")
+    await site.run(330)
+    assert (awning.position, site.action) == (100, "sunProtect")
+
+
+@pytest.mark.parametrize("command", ["button", "slider"])
+async def test_retraction_after_a_reload(hass: HomeAssistant, site: Terrace, command: str) -> None:
+    """The integration was reloaded while it waited for the tilt: the awning must not stay outside all night."""
+    awning = await site.start(SimulatedAwning(hass, position=100, tilt=SUN))
+    if command == "button":
+        site.press("closeAll")
+    else:
+        site.entry.runtime_data.async_user_drive(AWNING, 0)
+    await site.run(1)
+    assert awning.take() == [("tilt", MIDDLE)]
+    await hass.config_entries.async_reload(site.entry.entry_id)
+    await site.run(30)
+    assert (awning.position, site.level) == (0, 0)
+    assert site.action == ("down" if command == "button" else "Manu_Mode")
 
 
 @pytest.mark.parametrize("seed", range(6))

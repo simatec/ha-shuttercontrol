@@ -373,7 +373,9 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
             errors.append(f"{label}: {key}: a number is expected")
             continue
         row[key] = js_str(number)
-        if key in ("awningTiltWait", "awningTravelTime") and number < 0:
+        if key in ("awningTiltWait", "awningTravelTime") and number < 1:
+            errors.append(f"{label}: {key}: a time of at least 1 second is expected")
+        if key == "awningAlarmHold" and number < 0:
             errors.append(f"{label}: {key}: the time must not be negative")
         # a number entity has a range of its own, also with negative values
         if key in _ROW_TILTS and not row["awningTiltEntity"].startswith(("number.", "input_number.")):
@@ -388,6 +390,8 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
             errors.append(f"{label}: {key}: a position of at least 0 is expected")
     if device_type == "awning":
         # empty: the position of the opened awning. An alarm must never leave the awning extended
+        extended = _number(row.get("heightDownSun") or "100")
+        opened = _number(row.get("heightUp") or "0")
         retracted = _number(row.get("awningRetracted") or row.get("heightUp") or "0")
-        if retracted is not None and retracted == _number(row.get("heightDownSun") or "100"):
-            errors.append(f"{label}: the awning is retracted and extended at the same position {js_str(retracted)}")
+        if extended is not None and extended in (opened, retracted):
+            errors.append(f"{label}: the awning is retracted and extended at the same position {js_str(extended)}")

@@ -753,8 +753,10 @@ export class OverviewView {
         }
         const { retracted, extended } = shutter.awning;
         const { raw, text, alarm, sun } = this.statusOf(deviceName(shutter.name));
-        const kind = row.value === retracted ? 'retracted' : 'extended';
-        const position = kind === 'retracted' ? t('status_retracted') : row.value === extended ? t('status_extended') : row.levelText;
+        // tilting changes the position of some awnings a little
+        const isAt = level => Math.abs(row.value - level) <= 3;
+        const kind = isAt(retracted) ? 'retracted' : 'extended';
+        const position = kind === 'retracted' ? t('status_retracted') : isAt(extended) ? t('status_extended') : row.levelText;
         let parts;
         if (entity?.state === 'opening' || entity?.state === 'closing') {
             parts = [t((entity.state === 'opening') === extended > retracted ? 'extending' : 'retracting'), row.levelText];

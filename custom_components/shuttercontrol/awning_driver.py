@@ -42,11 +42,12 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .core.awning import (
     FORCED_ACTIONS,
-    LEVEL_TOLERANCE,
     awning_number,
+    extends_upwards,
     tilt_middle,
     tilt_target,
 )
+from .core.host import LEVEL_TOLERANCE
 from .core.js import is_finite, js_round, js_str, norm, parse_float
 from .core.types import ShutterSettings
 from .foreign import is_cover, is_moving, state_value
@@ -64,8 +65,18 @@ STOP_SETTLE = 5
 # stopped somewhere else, probably by the user (seconds)
 INTERRUPTED = 10
 
-# result of a check: nothing yet, or how long it has to last and what it means
-type _Outcome = tuple[float, Any] | None
+# the same for a cover that does not tell that it is moving, only its positions follow (seconds)
+SILENT_SETTLE = 5
+# an alarm repeats a command that had no effect: after this time (seconds) and this often, then every five minutes
+NO_EFFECT = 20
+ALARM_ATTEMPTS = 3
+# a command that was sent this short ago may still be on its way to the motor (seconds)
+COMMAND_LATENCY = 5
+# no motor tilts in this time (seconds): the entity repeats the requested tilt instead of measuring it
+OPTIMISTIC = 0.5
+
+# result of a check: nothing yet, or how long it has to last, what it means and what restarts the time
+type _Outcome = tuple[float, Any, Any] | None
 
 
 def _available(state: HassState | None) -> bool:
@@ -152,6 +163,11 @@ class _Run:
     phase: str = "middle"
     # level before the command
     previous: Any = None
+    action: Any = None
+    # the travel: when it was sent, its service call and whether the awning reacted
+    sent: float = 0
+    call: asyncio.Task[bool] | None = field(default=None, repr=False)
+    moved: bool = False
     task: asyncio.Task[Any] | None = field(default=None, repr=False)
 
     @property
@@ -162,6 +178,11 @@ class _Run:
     def name(self) -> str:
         return js_str(self.row["shutterName"])
 
+    @property
+    def failed(self) -> bool:
+        """The entity refused the travel."""
+        return self.call is not None and self.call.done() and not self.call.result()
+
 
 @dataclass(slots=True)
 class _SentTilt:
@@ -170,6 +191,11 @@ class _SentTilt:
     value: float
     time: float
     call: asyncio.Task[bool]
+
+    @property
+    def confirmed(self) -> bool:
+        """The entity accepted the command."""
+        return self.call.done() and self.call.result()
 
 
 class AwningDriver:
@@ -181,9 +207,36 @@ class AwningDriver:
         self.host = host
         self._runs: dict[str, _Run] = {}
         self._sent: dict[str, _SentTilt] = {}
+        # entities that report the requested tilt at once
+        self._optimistic: set[str] = set()
+        self._warned: set[str] = set()
         self._stopped = False
 
     # ---- commands -----------------------------------------------------------------------------------
+
+    @callback
+    def travels_to(self, entity_id: str, level: float) -> bool:
+        """The awning is on its way to this level already, a new command is not necessary."""
+        run = self._runs.get(entity_id)
+        if run is None or run.level != level or run.phase == "tilt":
+            return False
+        if run.phase == "middle":
+            return True
+        state = self.hass.states.get(entity_id)
+        if state is not None and is_moving(state):
+            return True
+        # stopped by somebody else, or the command got lost
+        return not run.moved and not run.failed and self.hass.loop.time() - run.sent < COMMAND_LATENCY
+
+    @callback
+    def is_at(self, row: ShutterSettings, level: float) -> bool:
+        """The awning really is at this level or on its way to it."""
+        if self.travels_to(row["name"], level):
+            return True
+        state = self.hass.states.get(row["name"])
+        if not _available(state) or is_moving(state) or not is_finite(value := state_value(state)):
+            return False
+        return abs(value - self._goal(level, state)) <= self._tolerance()
 
     @callback
     def drive(self, row: ShutterSettings, level: float, action: Any, previous: Any) -> None:
@@ -193,14 +246,15 @@ class AwningDriver:
         force = action in FORCED_ACTIONS
         tilt = tilt_target(row, action)
         old = self._runs.get(row["name"])
-        if old is not None and old.level == level and old.phase != "tilt":
-            # on its way already: only what comes afterwards may be different, the waiting does not start again
-            old.tilt, old.force = tilt, old.force or force
+        if old is not None and self.travels_to(row["name"], level):
+            # only what comes afterwards may be different, the waiting does not start again
+            old.tilt, old.force, old.action = tilt, old.force or force, action
             return
+        self._warn_without_position(row)
         travelling = self._cancel(row["name"])
         if old is not None and old.level is not None and old.phase == "middle":
             previous = old.previous
-        self._start(_Run(row, level, tilt, force, travelling, previous=previous))
+        self._start(_Run(row, level, tilt, force, travelling, previous=previous, action=action))
 
     @callback
     def tilt(self, row: ShutterSettings, value: float) -> None:
@@ -230,10 +284,34 @@ class AwningDriver:
 
     @callback
     def stop(self) -> None:
-        """Cancel everything. Travels that were not sent yet do not take place."""
+        """Cancel everything. Travels that were not sent yet do not take place, a retraction follows after the start."""
         self._stopped = True
-        for entity_id in list(self._runs):
-            self.interrupt(entity_id)
+        for entity_id, run in list(self._runs.items()):
+            held = self.holds(entity_id)
+            self._cancel(entity_id)
+            if held:
+                value = state_value(self.hass.states.get(entity_id))
+                value = run.previous if value is None else value
+                retracts = not is_finite(value) or (run.level < value) == extends_upwards(run.row)
+                self.host.awning_skipped(entity_id, run.previous, (run.level, run.action) if retracts else None)
+
+    @callback
+    def _warn_without_position(self, row: ShutterSettings) -> None:
+        """Without a command for the position of the tilt the middle cannot be set."""
+        features = _features(self.hass.states.get(row["name"]))
+        if (
+            row["name"] in self._warned
+            or tilt_axis(self.hass, row) is not None
+            or not features & (CoverEntityFeature.OPEN_TILT | CoverEntityFeature.CLOSE_TILT)
+        ):
+            return
+        self._warned.add(row["name"])
+        self.host.log.warning(
+            "%s: %s cannot be tilted to a position, only completely - please bring it into the middle position "
+            "yourself before it travels",
+            js_str(row["shutterName"]),
+            row["name"],
+        )
 
     @callback
     def _start(self, run: _Run) -> None:
@@ -296,16 +374,31 @@ class AwningDriver:
                 tilt_middle(run.row),
             )
         run.phase = "travel"
-        if not self.host.awning_travel(entity_id, run.level):
-            self._skip(run)
-            return False
-        if tilt_axis(self.hass, run.row) is None:
-            return False  # nothing to do afterwards
-        if not await self._until_arrived(run):
-            log.warning("%s did not reach %s%% - the tilt stays in the middle position", run.name, run.level)
+        tilts = tilt_axis(self.hass, run.row) is not None
+        attempts = 0
+        while True:
+            attempts += 1
+            run.moved, run.sent = False, self.hass.loop.time()
+            run.call = self.host.awning_travel(entity_id, run.level)
+            if run.call is None:
+                self._skip(run)
+                return False
+            if await self._until_arrived(run):
+                break
+            if run.force and attempts < ALARM_ATTEMPTS and not self._is_moving(entity_id):
+                log.warning("%s did not reach %s%% during the alarm - the travel is repeated", run.name, run.level)
+                continue
+            if run.failed:
+                self._skip(run)
+            elif tilts:
+                log.warning("%s did not reach %s%% - the tilt stays in the middle position", run.name, run.level)
             return False
         run.phase = "tilt"
-        return True
+        return tilts
+
+    def _is_moving(self, entity_id: str) -> bool:
+        state = self.hass.states.get(entity_id)
+        return state is not None and is_moving(state)
 
     @callback
     def _skip(self, run: _Run) -> None:
@@ -316,7 +409,7 @@ class AwningDriver:
         """Wait for the entity. An alarm waits as long as necessary, the awning is still in danger."""
 
         def check() -> _Outcome:
-            return (0, True) if _available(self.hass.states.get(run.entity_id)) else None
+            return (0, True, None) if _available(self.hass.states.get(run.entity_id)) else None
 
         if await self._until([run.entity_id], check, self._tilt_wait(run)):
             return True
@@ -332,40 +425,63 @@ class AwningDriver:
 
     async def _middle(self, run: _Run) -> bool:
         """Bring the tilt into the middle position."""
-        if (axis := tilt_axis(self.hass, run.row)) is None:
-            return True
         middle, wait = tilt_middle(run.row), self._tilt_wait(run)
+        if (axis := tilt_axis(self.hass, run.row)) is None:
+            state = self.hass.states.get(run.entity_id)
+            reported = None if state is None else _number(state.attributes.get(ATTR_CURRENT_TILT_POSITION))
+            # no command for the middle, but the awning tells that it is tilted: somebody has to bring it to the middle
+            return reported is None or run.travelling or abs(reported - middle) <= TILT_TOLERANCE
         states = self.hass.states
         state = states.get(axis.entity_id)
-        if run.travelling and (axis.near(state, middle) or not axis.is_measured(state)):
+        if run.travelling and (axis.near(state, middle) or not self._is_measured(axis, state)):
             return True
         # another tilt may have been sent just now, then the entity still reports the old one
         uncertain = self._is_tilting(axis, middle, wait)
         if axis.near(state, middle) and not uncertain:
-            age = (dt_util.utcnow() - state.last_changed).total_seconds()
-            if axis.is_measured(state) or age >= wait:
+            # the tilt of a cover is an attribute, last_changed only follows open/closed
+            changed = state.last_updated if is_cover(axis.entity_id) else state.last_changed
+            if self._is_measured(axis, state) or (dt_util.utcnow() - changed).total_seconds() >= wait:
                 return True
 
         moved = False
+        # tilt before the command, None: it was on its way already
+        before = axis.value(state) if not axis.near(state, middle) else None
 
         def check() -> _Outcome:
             nonlocal moved
             current = states.get(axis.entity_id)
-            if not axis.is_measured(current):
+            if not self._is_measured(axis, current):
                 return None
             if not axis.near(current, middle):
                 moved = True
                 return None
-            return (0, True) if moved or not uncertain else None
+            if before is not None and self.hass.loop.time() - sent.time < OPTIMISTIC:
+                self.host.log.debug("%s does not measure its tilt", axis.entity_id)
+                self._optimistic.add(axis.entity_id)
+                return None
+            return (0, True, None) if moved or not uncertain else None
 
-        for _ in range(TILT_ATTEMPTS):
-            sent = self._send_tilt(axis, middle)
-            if await self._until([axis.entity_id], check, wait):
+        for attempt in range(TILT_ATTEMPTS):
+            seconds = wait
+            running = self._sent.get(axis.entity_id)
+            if (
+                attempt == 0
+                and running is not None
+                and axis.same(state, running.value, middle)
+                and not self._is_measured(axis, state)
+                and running.time + wait > self.hass.loop.time()
+                and running.confirmed
+            ):
+                # the middle was sent for the previous command, only the rest of the time is missing
+                sent = running
+                seconds = running.time + wait - self.hass.loop.time()
+            else:
+                sent = self._send_tilt(axis, middle)
+            if await self._until([axis.entity_id], check, seconds):
                 return True
             # the time is over: without a measured tilt this is all that can be known
             state = states.get(axis.entity_id)
-            failed = sent.call.done() and not sent.call.result()
-            if _available(state) and not failed and (axis.value(state) is None or axis.near(state, middle)):
+            if _available(state) and sent.confirmed and (axis.value(state) is None or axis.near(state, middle)):
                 return True
         return False
 
@@ -377,7 +493,10 @@ class AwningDriver:
         state = self.hass.states.get(axis.entity_id)
         if axis.same(state, sent.value, target):
             return False
-        return not (axis.is_measured(state) and axis.near(state, sent.value))
+        return not (self._is_measured(axis, state) and axis.near(state, sent.value))
+
+    def _is_measured(self, axis: TiltAxis, state: HassState | None) -> bool:
+        return axis.entity_id not in self._optimistic and axis.is_measured(state)
 
     def _is_there(self, run: _Run) -> bool:
         """The awning is known to be at the target already."""
@@ -389,15 +508,19 @@ class AwningDriver:
             return state_value(state) == run.level and age >= self._travel_time(run)
         if _number(state.attributes.get(ATTR_CURRENT_POSITION)) is None:
             # "open" can be anywhere
-            return state.state == CoverState.CLOSED and self._goal(run, state) == 0
-        return state_value(state) == self._goal(run, state)
+            return state.state == CoverState.CLOSED and self._goal(run.level, state) == 0
+        return state_value(state) == self._goal(run.level, state)
 
     @staticmethod
-    def _goal(run: _Run, state: HassState) -> float:
+    def _goal(level: float, state: HassState) -> float:
         """Position the entity will report."""
-        if is_cover(run.entity_id) and not _features(state) & CoverEntityFeature.SET_POSITION:
-            return 100 if run.level >= 50 else 0
-        return run.level
+        if is_cover(state.entity_id) and not _features(state) & CoverEntityFeature.SET_POSITION:
+            return 100 if level >= 50 else 0
+        return level
+
+    def _tolerance(self) -> float:
+        rounding = parse_float(self.host.config["shutterStateRound"])
+        return max(LEVEL_TOLERANCE, rounding) if is_finite(rounding) else LEVEL_TOLERANCE
 
     def _travel_time(self, run: _Run) -> float:
         return max(awning_number(run.row, "awningTravelTime"), 0)
@@ -405,7 +528,7 @@ class AwningDriver:
     async def _until_arrived(self, run: _Run) -> bool:
         """Wait for the end of the travel."""
         states = self.hass.states
-        moved = False
+        start = state_value(states.get(run.entity_id))
 
         def known(state: HassState | None) -> bool:
             return (
@@ -416,25 +539,34 @@ class AwningDriver:
             )
 
         def near(state: HassState) -> bool:
-            rounding = parse_float(self.host.config["shutterStateRound"])
-            tolerance = max(LEVEL_TOLERANCE, rounding) if is_finite(rounding) else LEVEL_TOLERANCE
-            return abs(state_value(state) - self._goal(run, state)) <= tolerance
+            return abs(state_value(state) - self._goal(run.level, state)) <= self._tolerance()
+
+        driven = False
 
         def check() -> _Outcome:
-            nonlocal moved
+            nonlocal driven
             state = states.get(run.entity_id)
             if not _available(state):
                 return None
             if is_moving(state):
-                moved = True
+                driven = run.moved = True
                 return None
-            if known(state):
-                if near(state):
-                    return TRAVEL_SETTLE, True
-                return (INTERRUPTED, False) if moved else None
-            return (STOP_SETTLE, True) if moved else None
+            if run.failed:
+                # not at once, a repeated command would fail again
+                return COMMAND_LATENCY, False, None
+            if not known(state):
+                return (STOP_SETTLE, True, None) if driven else None
+            # every new position restarts the time, not every cover tells that it is moving
+            value = state_value(state)
+            run.moved = run.moved or value != start
+            if near(state):
+                exact = value == self._goal(run.level, state)
+                return TRAVEL_SETTLE if driven or exact else SILENT_SETTLE, True, value
+            if driven:
+                return INTERRUPTED, False, value
+            return (NO_EFFECT, False, value) if run.force else None
 
-        result = await self._until([run.entity_id], check, self._travel_time(run))
+        result = await self._until([run.entity_id], check, self._travel_time(run), run.call)
         if result is not None:
             return bool(result)
         state = states.get(run.entity_id)
@@ -452,7 +584,7 @@ class AwningDriver:
 
         def check() -> _Outcome:
             state = states.get(run.entity_id)
-            return None if state is None or is_moving(state) else (0, True)
+            return None if state is None or is_moving(state) else (0, True, None)
 
         # moved by somebody else
         if not await self._until([run.entity_id], check, self._travel_time(run)):
@@ -461,8 +593,10 @@ class AwningDriver:
         state = states.get(axis.entity_id)
         if axis.near(state, run.tilt) and not self._is_tilting(axis, run.tilt, self._tilt_wait(run)):
             return
-        if axis.value(state) is None and (sent := self._sent.get(axis.entity_id)) and sent.value == run.tilt:
-            return
+        if axis.value(state) is None and (sent := self._sent.get(axis.entity_id)):
+            # without a report only the last command tells the tilt
+            if sent.value == run.tilt and (sent.confirmed or not sent.call.done()):
+                return
         self._send_tilt(axis, run.tilt)
 
     @callback
@@ -485,8 +619,17 @@ class AwningDriver:
 
     # ---- waiting ------------------------------------------------------------------------------------
 
-    async def _until(self, entity_ids: Iterable[str], check: Callable[[], _Outcome], seconds: float | None) -> Any:
-        """Wait until the check has a result for the time it demands. None: the seconds are over."""
+    async def _until(
+        self,
+        entity_ids: Iterable[str],
+        check: Callable[[], _Outcome],
+        seconds: float | None,
+        call: asyncio.Task[bool] | None = None,
+    ) -> Any:
+        """Wait until the check has a result for the time it demands. None: the seconds are over.
+
+        The check is repeated when an entity changes and at the end of the service call.
+        """
         loop = self.hass.loop
         wake = asyncio.Event()
         expired = settled = False
@@ -521,6 +664,8 @@ class AwningDriver:
 
         unsub = async_track_state_change_event(self.hass, entity_ids, callback(on_change))
         deadline = None if seconds is None else loop.call_later(seconds, on_expired)
+        if call is not None:
+            call.add_done_callback(on_change)
         try:
             on_change()
             while True:
@@ -532,6 +677,8 @@ class AwningDriver:
                 await wake.wait()
         finally:
             unsub()
+            if call is not None:
+                call.remove_done_callback(on_change)
             for timer in (deadline, settle):
                 if timer is not None:
                     timer.cancel()

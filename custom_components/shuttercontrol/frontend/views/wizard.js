@@ -189,7 +189,7 @@ const STEP_FIELDS = {
         main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
         more: ['awningTiltUp', 'awningTiltDown', 'awningTiltWait', 'awningTravelTime'],
     },
-    alarms: { main: ['awningRetracted'] },
+    alarms: { main: ['awningRetracted', 'awningAlarmHold'] },
 };
 
 /** The step with a setting */

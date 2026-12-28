@@ -27,8 +27,8 @@ from homeassistant.util import dt as dt_util
 
 from .awning_driver import AwningDriver, tilt_axis
 from .const import CONF_EVENTS, DOMAIN, SIGNAL_RUNTIME, SIGNAL_STATE, STORAGE_VERSION
-from .core.awning import LEVEL_TOLERANCE, is_awning, tilt_target
-from .core.host import Host
+from .core.awning import is_awning, tilt_target
+from .core.host import LEVEL_TOLERANCE, Host
 from .core.js import is_finite, strict_eq
 from .core.types import ShutterSettings, State
 from .foreign import DriveCommand, convert_text, drive_command, is_cover, is_moving, state_value
@@ -422,6 +422,10 @@ class HassHost(Host):
         """Tilt an awning that is already at its position."""
         self._awnings.tilt(row, tilt_target(row, action))
 
+    async def is_awning_at(self, row: ShutterSettings, level: float) -> bool:
+        """The awning really is at this level or on its way to it, whatever was requested."""
+        return self._awnings.is_at(row, level)
+
     @callback
     def async_user_drive(self, entity_id: str, level: float, action: str | None = None) -> None:
         """Drive a shutter as the user does it in the overview, the core sees a manual drive.
@@ -465,9 +469,9 @@ class HassHost(Host):
             return
         if is_finite(val) and (row := self.awning(entity_id)) is not None:
             # the core expects the requested level as state at once, the command follows when the tilt allows it
-            self._aliases.pop(entity_id, None)
-            if (drive := self._drives.pop(entity_id, None)) is not None:
-                drive.cancel_timer()
+            if not self._awnings.travels_to(entity_id, val):
+                self._aliases.pop(entity_id, None)
+                self._forget_drive(entity_id)
             self._write_foreign(entity_id, val, False, from_)
             self._awnings.drive(row, val, action, None if old is None else old.val)
             return
@@ -483,12 +487,16 @@ class HassHost(Host):
             self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
 
     @callback
+    def _forget_drive(self, entity_id: str) -> None:
+        if (drive := self._drives.pop(entity_id, None)) is not None:
+            drive.cancel_timer()
+
+    @callback
     def _expect(self, entity_id: str, val: Any, command: DriveCommand, previous: Any) -> None:
         """Wait for the end of the drive that is started with the command."""
         if command.reported is not None:
             self._aliases[entity_id] = {"reported": command.reported, "val": val}
-        if (drive := self._drives.pop(entity_id, None)) is not None:
-            drive.cancel_timer()
+        self._forget_drive(entity_id)
         self._drives[entity_id] = _Drive(
             previous=previous,
             target=val,
@@ -499,15 +507,14 @@ class HassHost(Host):
     # ---- called by the sequence of an awning --------------------------------------------------------
 
     @callback
-    def awning_travel(self, entity_id: str, val: Any) -> bool:
-        """Send the travel now. Returns False if that is not possible."""
+    def awning_travel(self, entity_id: str, val: Any) -> asyncio.Task[bool] | None:
+        """Send the travel now. The task tells whether the entity accepted it, None: it cannot be sent."""
         state = self.hass.states.get(entity_id)
         command = drive_command(entity_id, val, state, self.log)
         if command is None:
-            return False
+            return None
         self._expect(entity_id, val, command, state_value(state))
-        self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
-        return True
+        return self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
 
     @callback
     def awning_arrived(self, entity_id: str) -> None:
@@ -516,22 +523,28 @@ class HassHost(Host):
             self._write_foreign(entity_id, cached.val, True, FROM_HASS)
 
     @callback
-    def awning_skipped(self, entity_id: str, previous: Any) -> None:
-        """The travel does not take place: the awning is where it was. This must not look like a manual drive."""
+    def awning_skipped(self, entity_id: str, previous: Any, pending: tuple[float, Any] | None = None) -> None:
+        """The travel does not take place: the awning is where it was. This must not look like a manual drive.
+
+        `pending` is a retraction that has to be made up for after the next start.
+        """
+        self._forget_drive(entity_id)
         value = state_value(self.hass.states.get(entity_id))
         if value is None:
             value = previous
         if value is None:
             return
         if self.adapter is not None:
-            self.adapter.on_drive_skipped(entity_id, value)
+            self.adapter.on_drive_skipped(entity_id, value, pending)
         self._write_foreign(entity_id, value, True, FROM_HASS)
 
-    async def _call_service(self, entity_id: str, val: Any, command: DriveCommand) -> None:
+    async def _call_service(self, entity_id: str, val: Any, command: DriveCommand) -> bool:
         try:
             await self.hass.services.async_call(command.domain, command.service, dict(command.data), blocking=True)
         except Exception as err:  # noqa: BLE001 - errors of any integration end up here
             self.log.error("%s cannot be driven to %s%%: %s", entity_id, val, err or type(err).__name__)
+            return False
+        return True
 
     @callback
     def _write_foreign(self, state_id: str, val: Any, ack: bool, from_: str) -> None:
@@ -694,8 +707,7 @@ class HassHost(Host):
 
     @callback
     def _finish_drive(self, entity_id: str, value: Any) -> None:
-        if (drive := self._drives.pop(entity_id, None)) is not None:
-            drive.cancel_timer()
+        self._forget_drive(entity_id)
         self._accept(entity_id, value)
 
     @callback

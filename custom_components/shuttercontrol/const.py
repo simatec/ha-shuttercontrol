@@ -249,6 +249,8 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
     # longest time for tilting and for a complete travel in seconds
     "awningTiltWait": "30",
     "awningTravelTime": "120",
+    # minutes after an alarm in which the sun protection does not extend the awning (gusts)
+    "awningAlarmHold": "15",
 }
 
 DEVICE_TYPES: Final = ("shutter", "awning")
@@ -279,5 +281,7 @@ RUNTIME_FIELDS: Final = frozenset(
         "alarmTriggerAction",
         "alarmTriggerLevel",
         "lastAutoAction",
+        "awningHoldUntil",
+        "awningPending",
     }
 )

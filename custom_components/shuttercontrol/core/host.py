@@ -16,9 +16,12 @@ from datetime import datetime
 import logging
 from typing import Any
 
+from .js import is_finite, parse_float
 from .types import AdapterConfig, ShutterSettings, State
 
 NAMESPACE = "shuttercontrol.0"
+# difference (percent) of an awning that is no movement: tilting changes the position of some covers a little
+LEVEL_TOLERANCE = 3
 
 
 class Host(ABC):
@@ -97,6 +100,11 @@ class Host(ABC):
 
     async def tilt_awning(self, row: ShutterSettings, action: Any) -> None:  # noqa: B027 - optional
         """Tilt an awning that is already at its position for the action."""
+
+    async def is_awning_at(self, row: ShutterSettings, level: int | float) -> bool:
+        """The awning really is at this level or on its way to it."""
+        state = await self.get_foreign_state(row["name"])
+        return state is not None and is_finite(value := parse_float(state.val)) and abs(value - level) <= LEVEL_TOLERANCE
 
     @abstractmethod
     def subscribe_states(self, pattern: str) -> None:

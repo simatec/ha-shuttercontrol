@@ -425,6 +425,7 @@ export function getNewShutter(shutterName, config = {}) {
         awningTiltSun: '',
         awningTiltWait: '30',
         awningTravelTime: '120',
+        awningAlarmHold: '15',
         // empty: the global value is used
         lightValueDown: toStr(config.lightsensorDown ?? ''),
         lightValueUp: toStr(config.lightsensorUp ?? ''),
@@ -552,13 +553,14 @@ export const SHUTTER_TABS = [
                 title: 'Awning and tilt',
                 fields: [
                     level('awningRetracted', 'Alarm position', { help: 'awning alarm help' }),
+                    number('awningAlarmHold', 'Waiting time after an alarm', 0, 999, { unit: 'min', limits: [0, Infinity], help: 'alarm hold help' }),
                     entity('awningTiltEntity', 'Tilt entity', 'level', { help: 'tilt entity help' }),
                     tilt('awningTiltMiddle', 'Middle tilt', { help: 'middle tilt help' }),
                     tilt('awningTiltUp', 'Tilt after opening', { help: 'Empty: middle tilt' }),
                     tilt('awningTiltDown', 'Tilt after closing', { help: 'Empty: middle tilt' }),
                     tilt('awningTiltSun', 'Tilt in sun protection', { help: 'Empty: middle tilt' }),
-                    number('awningTiltWait', 'Maximum time for tilting', 0, 600, { unit: 's', limits: [0, Infinity], help: 'tilt time help' }),
-                    number('awningTravelTime', 'Maximum time for a complete travel', 0, 600, { unit: 's', limits: [0, Infinity], help: 'travel time help' }),
+                    number('awningTiltWait', 'Maximum time for tilting', 1, 600, { unit: 's', limits: [1, Infinity], help: 'tilt time help' }),
+                    number('awningTravelTime', 'Maximum time for a complete travel', 1, 600, { unit: 's', limits: [1, Infinity], help: 'travel time help' }),
                 ].map(field => ({ ...field, visible: isAwning })),
             },
             {
@@ -747,7 +749,7 @@ export function parseNumber(value) {
 /** Position of an awning during an alarm, `NaN` for an invalid value */
 export const retractedLevel = shutter => parseNumber(toStr(shutter.awningRetracted) || toStr(shutter.heightUp) || '0');
 export const extendedLevel = shutter => parseNumber(toStr(shutter.heightDownSun) || '100');
-const isSamePosition = shutter => retractedLevel(shutter) === extendedLevel(shutter);
+const isSamePosition = shutter => [retractedLevel(shutter), parseNumber(toStr(shutter.heightUp) || '0')].includes(extendedLevel(shutter));
 
 /**
  * Checks the value of a field.
@@ -775,6 +777,9 @@ export function checkField(field, value, data, config = data) {
         case 'number': {
             if (field.attr === 'heightDownSun' && isAwning(data) && isSamePosition(data)) {
                 return { key: 'Retracted and extended must be different positions', blocking: true };
+            }
+            if (field.attr === 'heightDown' && isAwning(data) && parseNumber(toStr(value) || '0') === extendedLevel(data) && !isSamePosition(data)) {
+                return { key: 'The awning stays extended at night', blocking: false };
             }
             if (isEmpty(value)) {
                 // the numbers of a shutter may be empty, the global ones not

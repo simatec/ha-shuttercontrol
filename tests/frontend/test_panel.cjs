@@ -63,6 +63,7 @@ const awningSettings = {
     awningTiltSun: '',
     awningTiltWait: '30',
     awningTravelTime: '120',
+    awningAlarmHold: '15',
 };
 const newShutter = { ...original.newShutter, ...awningSettings };
 const shutter = (shutterName, name, changes = {}) => ({ ...newShutter, shutterName, name, ...changes });
@@ -1688,13 +1689,14 @@ tests['wizard: an awning'] = async open => {
         assert.equal(await cell(page, attr).isVisible(), false, attr);
     }
     await page.locator('.wizard details').evaluate(el => (el.open = true));
-    for (const attr of Object.keys(awningSettings).filter(key => !['deviceType', 'awningRetracted'].includes(key))) {
+    for (const attr of Object.keys(awningSettings).filter(key => !['deviceType', 'awningRetracted', 'awningAlarmHold'].includes(key))) {
         assert.equal(await cell(page, attr).isVisible(), true, attr);
     }
     await fill(cell(page, 'awningTiltSun').locator('input'), '80');
     await next(page);
     assert.equal(await page.locator('.choice[data-value="enableAlarmWind1"] input').isChecked(), true);
     assert.equal(await cell(page, 'awningRetracted').isVisible(), true);
+    assert.equal(await cell(page, 'awningAlarmHold').isVisible(), true);
     await next(page);
     const summary = await page.locator('.wizard-summary').innerText();
     for (const text of ['Awning', 'Tilt in sun protection: 80', 'Position during an alarm: 100 %', 'Position when retracted (open): 100 %']) {
@@ -1722,6 +1724,9 @@ tests['awning: fields and limits'] = async open => {
     await pick(page, cell(page, 'awningTiltEntity'), 'number.tilt');
     assert.equal(await cell(page, 'awningTiltMiddle').locator('.help').innerText(), 'The awning only moves with this tilt.');
     assert.equal(await cell(page, 'awningTiltMiddle').locator('.unit').innerText(), '°');
+    await fill(cell(page, 'heightDown').locator('input'), '100');
+    assert.equal(await cell(page, 'heightDown').locator('.help').innerText(), 'The awning stays extended at night');
+    await fill(cell(page, 'heightDown').locator('input'), '0');
     // an alarm must not leave it extended
     await fill(cell(page, 'awningRetracted').locator('input'), '100');
     await action(page, 'save').click();

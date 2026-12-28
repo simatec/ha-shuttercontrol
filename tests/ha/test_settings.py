@@ -85,11 +85,16 @@ def test_conversion() -> None:
         ({"events": [shutter(awningTiltEntity="light.tilt")]}, "cannot be driven"),
         ({"events": [shutter(awningTiltMiddle="120")]}, "awningTiltMiddle"),
         ({"events": [shutter(awningTiltSun="x")]}, "awningTiltSun"),
-        ({"events": [shutter(awningTiltWait="-1")]}, "awningTiltWait"),
-        ({"events": [shutter(awningTravelTime="-1")]}, "awningTravelTime"),
+        ({"events": [shutter(awningTiltWait="0")]}, "awningTiltWait"),
+        ({"events": [shutter(awningTravelTime="0")]}, "awningTravelTime"),
+        ({"events": [shutter(awningAlarmHold="-1")]}, "awningAlarmHold"),
         ({"events": [shutter(awningRetracted="101")]}, "awningRetracted"),
         ({"events": [shutter(deviceType="awning", heightUp="100", heightDownSun="100")]}, "same position 100"),
         ({"events": [shutter(deviceType="awning", awningRetracted="30")]}, "same position 30"),
+        (
+            {"events": [shutter(deviceType="awning", awningRetracted="0", heightUp="100", heightDownSun="100")]},
+            "same position 100",
+        ),
         ({"events": [shutter(entity="number.a", deviceType="awning", awningTiltEntity="number.a")]}, "different"),
     ],
 )

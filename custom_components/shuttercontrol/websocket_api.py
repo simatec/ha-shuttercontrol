@@ -22,7 +22,8 @@ from .const import (
     SIGNAL_RUNTIME,
     SIGNAL_STATE,
 )
-from .core.awning import active_alarm, retracted_level
+from .core.awning import active_alarm, extends_upwards, retracted_level
+from .core.host import LEVEL_TOLERANCE
 from .core.js import is_finite, is_nan, norm
 from .core.types import State
 from .foreign import is_cover
@@ -215,9 +216,12 @@ async def ws_drive(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         return
     alarm = None
     if (row := host.awning(name)) is not None and (alarm := await active_alarm(host, row)) is not None:
-        if level != retracted_level(row):
+        retracted = retracted_level(row)
+        extended = level - retracted if extends_upwards(row) else retracted - level
+        if extended > LEVEL_TOLERANCE:
             connection.send_error(msg["id"], ERR_ALARM, _alarm_text(alarm))
             return
+        level = retracted
     host.async_user_drive(name, norm(level), alarm)
     connection.send_result(msg["id"], {"success": True})
 

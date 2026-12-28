@@ -699,6 +699,7 @@ Home Assistant kennt nur offen und geschlossen, und die Geräte sind sich nicht 
 | **Position ausgefahren im Sonnenschutz** (Tab Sonnenschutz) | 100 % | Nur der Sonnenschutz und seine Buttons fahren die Markise aus | z. B. 0 % |
 | **Position bei offenem Fenster** und **Position bei gekipptem Fenster** | 0 % | Position bei offenem Fenster, falls sich die Markise mit dem Fenster bewegen soll | 100 % |
 | **Position bei einem Alarm** | leer | Position bei allen Alarmen. Leer: die eingefahrene Position | leer |
+| **Wartezeit nach einem Alarm** | 15 min | So lange fährt der Sonnenschutz die Markise nach einem Alarm nicht wieder aus. Das schont sie bei böigem Wind | 15 min |
 
 „Öffnen“ und „Schließen“ fahren die Markise also beide ein. Damit die Markise genutzt wird, richte den [Sonnenschutz](#sonnenschutz) ein.
 
@@ -723,6 +724,8 @@ Ist nur die Neigung anders, fährt die Markise nicht. Ein neuer Befehl ersetzt d
 | **Längste Zeit für das Neigen** | 30 s | So lange wird höchstens auf die Mittelstellung gewartet. Meldet das Gerät seine Neigung nicht, vergeht diese Zeit vor jeder Fahrt. Das gilt auch bei number und input_number, denn sie zeigen nur den gewünschten Wert |
 | **Längste Zeit für eine ganze Fahrt** | 120 s | Meldet das Gerät keine Position, vergeht diese Zeit, bevor die Markise geneigt wird. Ist sie nach dieser Zeit nicht angekommen, bleibt die Mittelstellung |
 
+Lässt sich die Entität nur ganz und nicht auf eine Position neigen, kann ShutterControl die Mittelstellung nicht einstellen. Die Markise fährt dann nur, wenn sie schon in der Mitte steht; nur Wind, Regen und Feuer fahren sie auf jeden Fall ein. Meldet eine solche Entität ihre Neigung gar nicht, kann ShutterControl die Mittelstellung nicht prüfen.
+
 Mit einer Entität number oder input_number haben die Werte den Bereich und die Einheit dieser Entität, z. B. -45 bis 45.
 
 Nach einem Alarm, bei offenem Fenster und nach einer Fahrt mit dem Schieberegler hat die Markise die Mittelstellung. In der Übersicht neigst du die Markise in ihrem Dialog (auf den Namen tippen). Während sie fährt, folgt die Neigung am Ende. Das Neigen startet nicht den manuellen Modus, und die Automatik behält deine Neigung bis zur nächsten Fahrt bei.
@@ -738,8 +741,8 @@ Nach einem Alarm, bei offenem Fenster und nach einer Fahrt mit dem Schieberegler
 ### Alarme und andere Unterschiede
 
 - **Alle Alarme fahren die Markise ein**, auf ihre **Position bei einem Alarm**. Die Alarmpositionen auf der Seite Einstellungen gelten nur für Rollläden. Die Alarme für Wind, Regen und Frost werden mit der Wahl des Typs eingeschaltet, ihre Entitäten musst du aber noch auf der Seite [Einstellungen](#alarme) auswählen
-- **Nach dem Alarm bleibt die Markise eingefahren.** Ausgefahren wird sie wieder vom Sonnenschutz, wenn seine Bedingungen noch erfüllt sind, oder von dir. Weicht die **Position bei einem Alarm** von der eingefahrenen Position ab, beginnt der Sonnenschutz erst nach dem nächsten Öffnen wieder. Nach einem Feueralarm pausiert die Automatik wie bei einem Rollladen, siehe [Alarme](#alarme-1)
-- **Während eines Alarms fährt nichts die Markise aus**, auch kein Button und kein Schieberegler. Ist sie ausgefahren, fährt jeder Button sie ein. Auch ein Alarm, der beim Start von Home Assistant schon aktiv ist, fährt die Markise ein
+- **Nach dem Alarm bleibt die Markise eingefahren.** Ausgefahren wird sie wieder vom Sonnenschutz, wenn nach der **Wartezeit nach einem Alarm** seine Bedingungen noch erfüllt sind, oder jederzeit von dir. Weicht die **Position bei einem Alarm** von der eingefahrenen Position ab, beginnt der Sonnenschutz erst nach dem nächsten Öffnen wieder. Nach einem Feueralarm pausiert die Automatik wie bei einem Rollladen, siehe [Alarme](#alarme-1)
+- **Während eines Alarms fährt nichts die Markise aus**, auch kein Button und kein Schieberegler. Kommt der Befehl zum Einfahren nicht an, wird er wiederholt. Auch ein Alarm, der beim Start von Home Assistant schon aktiv ist, fährt die Markise ein
 - Ist die Entität bei Wind-, Regen- oder Feueralarm nicht verfügbar, fährt die Markise ein, sobald sie wieder da ist
 - **Stopp** in der Übersicht beendet auch die restlichen Schritte. Während eines Alarms fährt die Markise spätestens nach fünf Minuten wieder ein
 - Nach dem Schließen am Abend fährt der Sonnenschutz die Markise erst wieder aus, wenn sie am Morgen geöffnet wurde

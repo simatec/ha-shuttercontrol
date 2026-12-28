@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .awning import ALARM_ACTIONS, LEVEL_TOLERANCE, active_alarm, enabled_awnings, is_awning, retracted_level
+from .awning import ALARM_ACTIONS, active_alarm, enabled_awnings, is_awning, retracted_level, start_hold
 from .js import device_name, is_enabled, is_finite, js_str, loose_eq, parse_float, round_level, to_number, truthy
 from .set_shutter import set_shutter_info, set_shutter_state
 from .types import ShutterSettings, State
@@ -374,22 +374,17 @@ async def _awning_alarm(adapter: Any, rows: list[ShutterSettings], row: ShutterS
     elif row["currentAction"] in ALARM_ACTIONS:
         closed = row["alarmTriggerAction"] in ("down", "middle")
         row["currentAction"] = row["triggerAction"] = "down" if closed else "up"
+        start_hold(adapter, row)
         adapter.log.info(f"Alarm ended for {name} - the awning stays retracted")
         await set_shutter_info(adapter, rows, row, device)
 
 
 async def check_awning_alarms(adapter: Any, rows: list[ShutterSettings] | None) -> None:
-    """Retract awnings that are extended during an alarm: after a restart or a travel that was not possible."""
+    """Retract awnings that are extended during an alarm: after a restart or a command that got lost."""
     for row in enabled_awnings(rows):
         if await active_alarm(adapter, row) is None:
             continue
-        state = await adapter.get_foreign_state(row["name"])
-        level = None if state is None else parse_float(state.val)
-        if (
-            row["currentAction"] not in ALARM_ACTIONS
-            or not is_finite(level)
-            or abs(level - retracted_level(row)) > LEVEL_TOLERANCE
-        ):
+        if row["currentAction"] not in ALARM_ACTIONS or not await adapter.is_awning_at(row, retracted_level(row)):
             await _awning_alarm(adapter, rows or [], row)
 
 

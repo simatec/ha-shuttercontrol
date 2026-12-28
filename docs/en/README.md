@@ -699,6 +699,7 @@ Home Assistant only knows open and closed, and the devices do not agree on what 
 | **Position when extended for sun protection** (tab Sun protection) | 100 % | Only the sun protection and its buttons extend the awning | e.g. 0 % |
 | **Position when opening the window or door** and **Position when the window or door is tilted** | 0 % | Position with an open window, if the awning is to move with the window | 100 % |
 | **Position during an alarm** | empty | Position for all alarms. Empty: the retracted position | empty |
+| **Waiting time after an alarm** | 15 min | For this time the sun protection does not extend the awning again after an alarm. This spares it in gusty wind | 15 min |
 
 "Open" and "Close" both retract the awning by default. To use an awning, set up the [sun protection](#sun-protection).
 
@@ -723,6 +724,8 @@ If only the tilt is different, the awning does not travel. A new command replace
 | **Maximum time for tilting** | 30 s | Longest time to wait for the middle position. If the device does not report its tilt, this time passes before each travel. The same applies to number and input_number, because they only show the requested value |
 | **Maximum time for a complete travel** | 120 s | If the device does not report its position, this time passes before the awning is tilted. If it has not arrived after this time, the tilt stays in the middle |
 
+If the entity can only be tilted completely and not to a position, ShutterControl cannot set the middle. The awning then only travels if its tilt is in the middle already; only wind, rain and fire retract it in any case. If such an entity does not report its tilt at all, ShutterControl cannot check the middle.
+
 With an entity number or input_number the values have the range and the unit of this entity, e.g. -45 to 45.
 
 After an alarm, with an open window and after a travel with the slider the awning has the middle tilt. In the overview you can tilt the awning in the dialog of the awning (tap on its name). While it travels, the tilt follows at the end. Tilting does not start the manual mode, and the automatic keeps your tilt until the next travel.
@@ -738,8 +741,8 @@ After an alarm, with an open window and after a travel with the slider the awnin
 ### Alarms and other differences
 
 - **All alarms retract the awning** to its **Position during an alarm**. The alarm positions on the page Settings only apply to shutters. The alarms for wind, rain and frost are turned on when you choose the type, but you still have to select their entities on the page [Settings](#alarms)
-- **The awning stays retracted when the alarm ends.** It is extended again by the sun protection, if its conditions are still met, or by you. If the **Position during an alarm** is not the retracted position, the sun protection starts again after the next opening. After a fire alarm the automatic pauses like for a shutter, see [Alarms](#alarms-1)
-- **During an alarm nothing extends the awning**, no button and no slider either. If it is extended, every button retracts it. An alarm that is active when Home Assistant starts retracts the awning, too
+- **The awning stays retracted when the alarm ends.** It is extended again by the sun protection, if its conditions are still met after the **Waiting time after an alarm**, or by you at any time. If the **Position during an alarm** is not the retracted position, the sun protection starts again after the next opening. After a fire alarm the automatic pauses like for a shutter, see [Alarms](#alarms-1)
+- **During an alarm nothing extends the awning**, no button and no slider either. If the command to retract gets lost, it is repeated. An alarm that is active when Home Assistant starts retracts the awning, too
 - If the entity is not available during a wind, rain or fire alarm, the awning is retracted as soon as it is available again
 - **Stop** in the overview also ends the rest of the steps. During an alarm the awning is retracted again after five minutes at the latest
 - After closing in the evening the sun protection does not extend the awning until it is opened again in the morning

@@ -26,7 +26,13 @@ AWNING_DEFAULTS = {
     "awningTiltMiddle": "50",
     "awningTiltWait": "30",
     "awningTravelTime": "120",
+    "awningAlarmHold": "15",
 }
+
+# fields of an awning which are stored in addition to RUNTIME_FIELDS of adapter.py
+AWNING_RUNTIME_FIELDS = ("awningHoldUntil", "awningPending")
+# a retraction that was interrupted by the end of the integration is made up for this long (hours)
+_PENDING_HOURS = 12
 
 # alarm type -> (switch of the row, currentAction while it is active), highest priority first
 _ALARMS = {
@@ -49,9 +55,6 @@ _TILTS = {
     "sunProtect": "awningTiltSun",
     "manu_sunProtect": "awningTiltSun",
 }
-
-# difference (percent) that is no movement: tilting changes the position of some covers a little
-LEVEL_TOLERANCE = 3
 
 
 def is_awning(row: ShutterSettings) -> bool:
@@ -107,7 +110,9 @@ async def alarm_guard(adapter: Host, row: ShutterSettings) -> bool:
     if row["currentAction"] not in ALARM_ACTIONS:
         adapter.log.info(f"{js_str(row['shutterName'])}: alarm {action} is active - the awning is or stays retracted")
     row["currentHeight"] = row["triggerHeight"] = retracted_level(row)
-    row["currentAction"] = row["triggerAction"] = action
+    if row["currentAction"] != "fire":
+        # after a fire alarm the automatic pauses until a button is pressed, also if there was another alarm
+        row["currentAction"] = row["triggerAction"] = action
     return True
 
 
@@ -118,6 +123,12 @@ def restore_after_skip(row: ShutterSettings, level: int | float) -> None:
     """
     row["currentHeight"] = row["oldHeight"] = row["triggerHeight"] = level
     action = "none"
+    closed = js_str(row["lastAutoAction"]).lower()
+    closed = "down" in closed and "sunprotect" not in closed
+    if closed and level == parse_float(row["heightDown"]):
+        # opened and closed can be the same position
+        row["currentAction"] = row["triggerAction"] = "down"
+        return
     for key, name in (("heightDownSun", "sunProtect"), ("heightUp", "up"), ("heightDown", "down")):
         if level == parse_float(row[key]):
             action = name
@@ -135,3 +146,29 @@ async def publish_state(adapter: Host, row: ShutterSettings) -> None:
 def enabled_awnings(rows: list[ShutterSettings] | None) -> list[ShutterSettings]:
     """All awnings the automation may move."""
     return [row for row in rows or [] if is_awning(row) and is_enabled(row)]
+
+
+def start_hold(adapter: Host, row: ShutterSettings) -> None:
+    """After an alarm the sun protection waits: the next gust may follow soon."""
+    row["awningHoldUntil"] = adapter.now_ms() + max(awning_number(row, "awningAlarmHold"), 0) * 60000
+
+
+def is_held(adapter: Host, row: ShutterSettings) -> bool:
+    """The sun protection must not extend the awning yet."""
+    return is_awning(row) and (row["awningHoldUntil"] or 0) > adapter.now_ms()
+
+
+def remember_retraction(adapter: Host, row: ShutterSettings, level: int | float, action: Any) -> None:
+    """The integration ends before a requested retraction was sent."""
+    row["awningPending"] = {"level": level, "action": action, "time": adapter.now_ms()}
+
+
+def take_retraction(adapter: Host, row: ShutterSettings) -> int | float | None:
+    """Level of a retraction that has to be made up for after the start, the row is prepared for it."""
+    pending, row["awningPending"] = row["awningPending"], None
+    if not isinstance(pending, dict) or adapter.now_ms() - pending["time"] > _PENDING_HOURS * 3600000:
+        return None
+    row["currentHeight"] = row["triggerHeight"] = pending["level"]
+    # no action: the user did it with the slider
+    row["currentAction"] = row["triggerAction"] = pending.get("action") or "Manu_Mode"
+    return pending["level"]

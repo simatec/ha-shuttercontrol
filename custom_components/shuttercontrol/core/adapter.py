@@ -19,7 +19,16 @@ from .acknowledge import (
     set_control_from_trigger,
 )
 from .areas import BASE_AREAS, BASE_TOKENS, own_areas, own_tokens
-from .awning import AWNING_DEFAULTS, enabled_awnings, is_awning, publish_state, restore_after_skip
+from .awning import (
+    AWNING_DEFAULTS,
+    AWNING_RUNTIME_FIELDS,
+    enabled_awnings,
+    is_awning,
+    publish_state,
+    remember_retraction,
+    restore_after_skip,
+    take_retraction,
+)
 from .button_action import button_action
 from .elevation_down import elevation_down
 from .host import Host
@@ -40,6 +49,7 @@ from .js import (
     to_number,
     truthy,
 )
+from .set_shutter import set_shutter_state
 from .shutter_alarm import check_awning_alarms, is_alarm_state_changed, shutter_alarm
 from .shutter_brightness_sensor import (
     add_brightness_values,
@@ -79,6 +89,11 @@ RUNTIME_FIELDS = (
     "alarmTriggerAction",
     "lastAutoAction",
 )
+
+
+def _runtime_fields(shutter: ShutterSettings) -> tuple[str, ...]:
+    return (*RUNTIME_FIELDS, *AWNING_RUNTIME_FIELDS) if is_awning(shutter) else RUNTIME_FIELDS
+
 
 # all jobs of the adapter and its modules, cancelled on unload
 JOB_NAMES = (
@@ -398,18 +413,32 @@ class Shuttercontrol:
     def _on_start_timer(self) -> None:
         """Read the current states and start the calculation of the sun position."""
         self._run_task(self.check_actual_states(), "checkActualStates")
+        self._run_task(self._resume_retractions(), "resumeRetractions")
         self._check_awning_alarms()
         self.host.schedule_job("calcPosTimer", "*/5 * * * *", self.sun_pos)
+
+    async def _resume_retractions(self) -> None:
+        """Make up for retractions that were requested but not sent before the integration ended."""
+        rows = self.shutter_settings or []
+        for row in enabled_awnings(rows):
+            if (level := take_retraction(self.host, row)) is not None:
+                name_device = device_name(row["shutterName"])
+                await set_shutter_state(self.host, rows, row, level, name_device, "Retraction after the restart")
 
     def _check_awning_alarms(self) -> None:
         if enabled_awnings(self.shutter_settings):
             self._run_task(check_awning_alarms(self.host, self.shutter_settings), "checkAwningAlarms")
 
-    def on_drive_skipped(self, entity_id: str, value: Any) -> None:
-        """An awning could not travel, it is still at the given level. This is no manual drive."""
+    def on_drive_skipped(self, entity_id: str, value: Any, pending: tuple[int | float, Any] | None = None) -> None:
+        """An awning could not travel, it is still at the given level. This is no manual drive.
+
+        `pending` is a retraction (level and action) that has to be made up for after the next start.
+        """
         for shutter in self.shutter_settings or []:
             if shutter["name"] == entity_id and is_awning(shutter):
                 restore_after_skip(shutter, round_level(value, self.config["shutterStateRound"]))
+                if pending is not None:
+                    remember_retraction(self.host, shutter, *pending)
                 self._run_task(publish_state(self.host, shutter), "publishState")
 
     async def _read_brightness_down(self) -> None:
@@ -816,11 +845,11 @@ class Shuttercontrol:
             stored = current_states.get(name_device)
 
             if stored and not on_start:
-                for key in RUNTIME_FIELDS:
+                for key in _runtime_fields(shutter):
                     stored[key] = shutter[key]
             elif stored and on_start:
                 self.log.debug(f"{name_device}: save settings")
-                for key in RUNTIME_FIELDS:
+                for key in _runtime_fields(shutter):
                     shutter[key] = stored.get(key)
             elif on_start:
                 self.log.debug(f"{name_device}: settings added")
@@ -850,7 +879,7 @@ class Shuttercontrol:
 
     @staticmethod
     def _runtime_state(shutter: ShutterSettings) -> dict[str, Any]:
-        return {"shutterName": shutter["shutterName"], **{key: shutter[key] for key in RUNTIME_FIELDS}}
+        return {"shutterName": shutter["shutterName"], **{key: shutter[key] for key in _runtime_fields(shutter)}}
 
     def _build_current_states(self) -> dict[str, dict[str, Any]]:
         """Runtime states of all shutters by device name, as stored in shutters.currentStates."""

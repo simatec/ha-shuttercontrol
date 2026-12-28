@@ -16,7 +16,7 @@ from collections.abc import Awaitable, Callable
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from .awning import extends_upwards, is_awning
+from .awning import extends_upwards, is_awning, is_held
 from .js import (
     device_name,
     is_enabled,
@@ -251,6 +251,16 @@ class _ShutterCheck:
                 f"SunProtect not moving up now due to active alarm: {self.name} value: {js_str(row['heightUp'])}%"
             )
 
+    def _alarm_holds_start(self) -> bool:
+        """There is an alarm, or there was one a short time ago and the awning waits."""
+        row = self.row
+        if self.pending_alarm:
+            # an awning that was closed for the day stays closed after the alarm
+            if not self._closed_awning(row["currentAction"]) and not self._closed_awning(row["alarmTriggerAction"]):
+                self._hold_start_for_alarm()
+            return True
+        return is_held(self.adapter, row)
+
     def _closed_awning(self, action: Any) -> bool:
         """The awning was closed for the day. Open and closed can be the same position, so only the action tells."""
         return is_awning(self.row) and action in ("down", "middle")
@@ -268,8 +278,7 @@ class _ShutterCheck:
 
         outside_temp is only given for the types with heat protection.
         """
-        if self.pending_alarm:
-            self._hold_start_for_alarm()
+        if self._alarm_holds_start():
             return
         current = await self._read_level()
         if current is None:
@@ -340,8 +349,7 @@ class _ShutterCheck:
 
     async def start_after_close(self, *, log_trigger_action: bool = False) -> None:
         """The window is open: remember the sun protection until it is closed."""
-        if self.pending_alarm:
-            self._hold_start_for_alarm()
+        if self._alarm_holds_start():
             return
         current = await self._read_level()
         if current is None:
