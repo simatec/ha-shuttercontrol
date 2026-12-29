@@ -10,6 +10,11 @@ Automatic control for shutters, blinds and awnings by time, sun position, temper
 
 ![GitHub Release Date](https://img.shields.io/github/release-date/simatec/ha-shuttercontrol?style=for-the-badge&label=Latest%20Release) [![GitHub Release](https://img.shields.io/github/v/release/simatec/ha-shuttercontrol?style=for-the-badge)](https://github.com/simatec/ha-shuttercontrol/releases)
 
+**If you like this integration, please consider supporting its development:**
+
+[![Donate](https://img.shields.io/badge/paypal-donate%20|%20spenden-blue.svg?style=for-the-badge&logo=paypal)](https://paypal.me/mk1676)
+[![GitHub Sponsors](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86&style=for-the-badge)](https://github.com/sponsors/simatec)
+
 ---
 
 ## Description
