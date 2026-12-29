@@ -14,7 +14,7 @@ from typing import Any, Final, NamedTuple
 from .after_alarm import SCHEDULE as SCHEDULE_DECIDED, forget_decision, is_held
 from .applies import drive_to_applicable
 from .awning import ALARM_ACTIONS
-from .due import START, is_opening_due, manual_minutes, note_due, person_moved, settle_due
+from .due import START, is_opening_due, manual_minutes, note_due, note_protection, person_moved, settle_due
 from .is_summer_time import check_in_summer_not_down
 from .js import device_name, is_enabled, is_finite, js_str, loose_eq, parse_float, truthy
 from .level import is_same_after_start, shutter_level
@@ -143,6 +143,7 @@ async def catch_up(adapter: Any, rows: list[ShutterSettings], times: Times) -> N
                 level = row["heightUp"] if event.action == "up" else row["heightDown"]
                 missed = None if _soon_after_a_drive(adapter, row, event) else START
                 note_due(adapter, row, event.action, parse_float(level), missed, event.time)
+                row.sun_return = None
                 if row.person_decided:
                     # the movement was already noticed after the start
                     person_moved(row)
@@ -229,6 +230,7 @@ async def _is_moved_by_person(adapter: Any, row: ShutterSettings) -> bool:
         return False
     adapter.log.info(f"{js_str(row['shutterName'])} was moved meanwhile - a missed drive is not made up for")
     mark(row, PERSON)
+    note_protection(row)
     row["currentAction"] = row["triggerAction"] = "Manu_Mode"
     row["currentHeight"] = row["triggerHeight"] = level
     if manual_minutes(row):

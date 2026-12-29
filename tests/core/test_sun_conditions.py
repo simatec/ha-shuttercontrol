@@ -190,3 +190,68 @@ def test_delay_does_not_open_a_closed_shutter() -> None:
     result = run(delayed(typeUp="living"), states={"dev.A": 0}, config={"W_shutterUpLivingMax": "11:20"})
     assert result.drives[0] == ("11:20", 100, "schedule")
     assert result.drives[1][1:] == (30, START)
+
+
+LOCKED = {"triggerChange": "off", "autoDrive": "off", "driveAfterClose": False}
+
+
+def delayed_window(**settings: Any) -> dict[str, Any]:
+    return window(**{"typeUp": "off", "typeDown": "off", "sunProtectStartDely": "30", **SUN, **LOCKED, **settings})
+
+
+@pytest.mark.parametrize(
+    ("settings", "start"),
+    [
+        ({}, "11:51"),
+        ({"autoDrive": "onlyUp"}, "11:51"),
+        # the open window does not matter
+        ({"autoDrive": "onlyDown"}, "11:35"),
+        ({"driveAfterClose": True}, "11:35"),
+    ],
+)
+def test_delay_and_a_window_between_two_checks(settings: dict[str, Any], start: str) -> None:
+    events = [("11:21:10", put("win.A", "2")), ("11:21:40", put("win.A", "0"))]
+    result = run(delayed_window(**settings), *events, states={"win.A": "0"})
+    assert result.drives == [(start, 30, START), ("15:10", 100, END)]
+
+
+@pytest.mark.parametrize("device", ["shutter", "awning", "blind"])
+@pytest.mark.parametrize("lost", ["condition", "temperature", "light", "pause", "person"])
+def test_delay_and_a_short_loss_between_two_checks(lost: str, device: str) -> None:
+    row = delayed(
+        type="outside temperature and direction", outsideTempSensor="t.o", tempOutside="22", lightSensor="lux",
+        valueLight="100", sunConditionEntity="b.c", deviceType=device,
+    )  # fmt: skip
+    away, back = {
+        "condition": (put("b.c", "off"), put("b.c", "on")),
+        "temperature": (put("t.o", 20), put("t.o", 25)),
+        "light": (put("lux", 50), put("lux", 200)),
+        "pause": (PAUSE, GO_ON),
+        "person": (move("A", 60), move("A", 100)),
+    }[lost]
+    result = run(
+        row, ("11:21:10", away), ("11:21:11", back), end="12:30",
+        states={"dev.A": 100, "t.o": 25, "lux": 200, "b.c": "on"},
+    )  # fmt: skip
+    first = next((entry[0] for entry in result.drives if entry[2] == START), None)
+    if lost == "person":
+        assert first is None or first >= "11:51"
+    else:
+        assert first == "11:51"
+
+
+def test_a_new_value_does_not_restart_the_delay() -> None:
+    row = delayed(**OUTSIDE)
+    result = run(row, *[(f"12:{minute}", put("t.o", temp)) for minute, temp in (("01", 25), ("12", 26), ("23", 24))],
+                 states={"t.o": 10})  # fmt: skip
+    assert result.drives[0] == ("12:31", 30, START)
+
+
+def test_a_closing_that_waits_for_the_window_ends_the_delay() -> None:
+    row = delayed_window(typeDown="living", driveAfterClose=True)
+    result = run(
+        row, ("11:18", put("win.A", "2")), ("11:24", put("win.A", "0")), end="12:30", states={"win.A": "0"},
+        config={"W_shutterDownLiving": "11:20"},
+    )  # fmt: skip
+    assert START not in [entry[2] for entry in result.drives]
+    assert result.level() == 0

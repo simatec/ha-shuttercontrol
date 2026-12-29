@@ -245,6 +245,17 @@ def test_buttons() -> None:
     ]  # fmt: skip
 
 
+@pytest.mark.parametrize(("never", "reported", "drives"), [(False, 5, 1), (True, 5, 1), (False, 15, 1), (True, 15, 0)])
+def test_moved_a_little_by_a_person(never: bool, reported: int, drives: int) -> None:
+    """The runtime tells that the closed blind is not where it was sent. neverRaiseOnClose does not open it for that."""
+    heights = {"heightUp": "0", "heightDown": "10"} if reported == 5 else {"heightUp": "100", "heightDown": "20"}
+    row = blind(typeUp="off", LateDown=False, neverRaiseOnClose=never, **heights)
+    with patch.object(BlindHost, "blind_displaced", lambda host, row, level, tilt: reported):
+        result = run(row, states={"dev.A": int(row["heightDown"])})
+    sent = [entry for entry in commands(result) if entry[1] is not None]
+    assert len(sent) == drives
+
+
 # ---- alarms ----------------------------------------------------------------------------------------------
 
 

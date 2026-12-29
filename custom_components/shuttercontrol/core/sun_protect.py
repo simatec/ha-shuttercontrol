@@ -17,7 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, NamedTuple
 from weakref import WeakKeyDictionary
 
-from .after_alarm import decide, may_start_sun_protection, wanted_position
+from .after_alarm import RETURN, decide, is_moved_by_window, may_start_sun_protection, wanted_position
 from .awning import extends_upwards, is_awning, is_held
 from .blind import protects_by_slats
 from .js import (
@@ -34,12 +34,13 @@ from .js import (
     truthy,
 )
 from .level import shutter_level
-from .permission import is_asleep, is_paused
-from .reasons import HEAT, SUN_END, SUN_START
-from .set_shutter import get_drive_count, set_shutter_state
+from .permission import is_asleep, is_paused, more_open
+from .reasons import HEAT, MANUAL_END, SUN_END, SUN_START
+from .set_shutter import get_drive_count, set_shutter_info, set_shutter_state
 from .shutter_alarm import check_pending_alarm
 from .types import ShutterSettings
 from .waits import cancel_sun_start
+from .window import read_window, store_drive
 
 
 def _hysteresis(percent: Any, value: Any) -> int | float:
@@ -977,13 +978,14 @@ async def _why_not(adapter: Any, row: ShutterSettings, elevation: float) -> str 
     return None
 
 
-async def protection_applies(adapter: Any, rows: list[ShutterSettings], row: ShutterSettings) -> bool:
+async def protection_applies(
+    adapter: Any, rows: list[ShutterSettings], row: ShutterSettings, *, was_active: bool = False
+) -> bool:
     """Check whether the sun protection height is the right position of an opened shutter now."""
-    protected = row["currentAction"] in ("sunProtect", "OpenInSunProtect")
+    protected = was_active or row["currentAction"] in ("sunProtect", "OpenInSunProtect")
     if adapter not in _sun or row["type"] not in _CONDITIONS or is_held(adapter, row):
         return False
-    switch = await adapter.get_state(f"shutters.autoSun.{device_name(js_str(row['shutterName']))}")
-    if switch is None or switch.val is not True:
+    if not await _is_switched_on(adapter, row):
         return False
     elevation, azimuth = _sun[adapter]
     lowest = _own_limit(row, "sunElevationMin")
@@ -1045,6 +1047,83 @@ async def _wait_for_start(check: _ShutterCheck, sensors: _SensorCache, azimuth: 
     row.sun_start_stage = stage
     row.sun_start_delay = adapter.set_timeout(expired, minutes * 60000)
     return False
+
+
+async def check_start_delays(adapter: Any, rows: list[ShutterSettings] | None, entity_id: str) -> None:
+    """A value has changed: the delay before the start begins anew at once when a condition gets lost and holds again."""
+    if adapter not in _sun:
+        return
+    elevation, azimuth = _sun[adapter]
+    for row in rows or []:
+        if not _start_delay(row) or not is_enabled(row) or row["type"] not in _CONDITIONS or entity_id not in (
+            row["triggerID"], row["tempSensor"], row["outsideTempSensor"], row["lightSensor"], row["sunConditionEntity"]
+        ):
+            continue
+        lowest = _own_limit(row, "sunElevationMin")
+        if (
+            not elevation > (to_number(adapter.config["sunProtEndElevation"]) if lowest is None else lowest)
+            or not await _is_switched_on(adapter, row)
+            or await is_paused(adapter, row)
+            or await _why_not(adapter, row, elevation) is not None
+        ):
+            cancel_sun_start(adapter, row)
+            continue
+        check = _ShutterCheck(adapter, rows or [], row, adapter.config["shutterStateRound"])
+        await _wait_for_start(check, _SensorCache(adapter), azimuth)
+
+
+async def _is_switched_on(adapter: Any, row: ShutterSettings) -> bool:
+    switch = await adapter.get_state(f"shutters.autoSun.{device_name(js_str(row['shutterName']))}")
+    return switch is not None and switch.val is True
+
+
+async def _return_to_protection(adapter: Any, rows: list[ShutterSettings], row: ShutterSettings) -> None:
+    """The manual mode has ended for a shutter that a person had moved away from the sun protection.
+
+    It goes to the sun protection height if the protection still applies, otherwise it opens like at its end. Whatever
+    does not allow that now is looked at again at the next check.
+    """
+    if row.manual_pending or is_held(adapter, row):
+        return
+    if not await _is_switched_on(adapter, row) or await is_paused(adapter, row):
+        return
+    if is_awning(row) and await check_pending_alarm(adapter, row):
+        # it is retracted, the sun protection extends it again
+        row.sun_return = None
+        return
+    applies = row["KeepSunProtect"] is True or await protection_applies(adapter, rows, row, was_active=True)
+    level, action = (
+        (parse_float(row["heightDownSun"]), "sunProtect") if applies else (parse_float(row["heightUp"]), "up")
+    )
+    state = await adapter.get_foreign_state(row["name"])
+    if state is None or state.val is None:
+        return
+    current = shutter_level(adapter, row, state.val)
+    opening = more_open(row, level, current)
+    if opening and await is_asleep(adapter, row):
+        return
+    if await check_pending_alarm(adapter, row):
+        decide(row, level, action)
+        row.sun_return = None
+        return
+    window = await read_window(adapter, row)
+    by_window = is_moved_by_window(row["currentAction"])
+    if window.configured and not window.closed and (
+        by_window or (level != current and not window.allows(opening=opening))
+    ):
+        if by_window or loose_eq(row["driveAfterClose"], True):
+            store_drive(row, level, action, RETURN)
+            row.sun_return = None
+        return
+    row["currentHeight"] = row["triggerHeight"] = level
+    row["currentAction"] = row["triggerAction"] = action
+    row["lastAutoAction"] = "down_Sunprotect" if applies else "up_Sunprotect_end"
+    row["sunProtectEndtimerid"] = ""
+    name_device = device_name(js_str(row["shutterName"]))
+    if level == current:
+        await set_shutter_info(adapter, rows, row, name_device, reason=MANUAL_END)
+    else:
+        await set_shutter_state(adapter, rows, row, level, name_device, "End of the manual mode", reason=MANUAL_END)
 
 
 async def sun_protect(
@@ -1121,6 +1200,9 @@ async def _check_row(
     elevation: float,
     azimuth: float,
 ) -> None:
+    if row.sun_return == "due":
+        await _return_to_protection(adapter, rows, row)
+        return
     lowest = _own_limit(row, "sunElevationMin")
     if lowest is not None and not is_finite(elevation):
         return

@@ -34,7 +34,7 @@ from .awning import (
 from .blind import action_at, after_reset, is_blind
 from .button_action import button_action
 from .catch_up import Times, catch_up
-from .due import DUE_FIELDS, manual_minutes, needs_due, person_moved
+from .due import DUE_FIELDS, manual_minutes, needs_due, note_protection, person_moved
 from .elevation_down import elevation_down
 from .host import LEVEL_TOLERANCE, Host
 from .is_summer_time import is_summer_time, to_bool
@@ -86,7 +86,7 @@ from .shutter_up_area import shutter_up_area
 from .shutter_up_children import shutter_up_children
 from .shutter_up_living import shutter_up_living
 from .shutter_up_sleep import shutter_up_sleep
-from .sun_protect import note_sun, sun_protect
+from .sun_protect import check_start_delays, note_sun, sun_protect
 from .suncalc import get_position, get_times
 from .trigger_change import return_from_window, trigger_change
 from .types import AdapterConfig, ShutterSettings, State
@@ -585,6 +585,9 @@ class Shuttercontrol:
             self.res_trigger_change = state_id
             self.log.debug(f"TriggerID changed: {state_id} | Value: {js_str(val)}")
             self._run_task(trigger_change(self.res_trigger_change, host, self.shutter_settings), "triggerChange")
+        if value_changed:
+            # the checks of the sun are up to 5 minutes apart
+            await check_start_delays(host, self.shutter_settings, state_id)
         if state_id in self.res_sun_inside_temp and value_changed:
             self.log.debug(f"insidetemperature changed: {state_id} | Value: {js_str(val)}°C")
             self._run_sun_protect(state_id)
@@ -707,6 +710,7 @@ class Shuttercontrol:
             )
             if beyond or (not turns and abs(level - target) > abs(last - target)):
                 mark(row, PERSON)
+                cancel_sun_start(self.host, row)
                 row.manual_pending = True
                 row.strayed = True
 
@@ -918,6 +922,7 @@ class Shuttercontrol:
                         or shutter.panel_drive is not None
                     )
                 ):
+                    note_protection(shutter)
                     if config["blockManuMode"] is True:
                         for height, action in (
                             ("heightUp", "up"),
@@ -978,6 +983,8 @@ class Shuttercontrol:
                             log.debug(f"set Manu_Mode #2 {shutter_name}")
 
                         self._log_manual_drive(shutter, level, old_new)
+                    if shutter["currentAction"] != "Manu_Mode":
+                        shutter.sun_return = None
                     self._moved_by_person(shutter)
 
                     log.debug(f"#1 shutterName: {shutter_name}")
@@ -1147,6 +1154,7 @@ class Shuttercontrol:
                     shutter[key] = stored.get(key)
                 shutter.stored_drive = stored.get("storedDrive")
                 shutter.after_alarm = stored.get("afterAlarm")
+                shutter.sun_return = stored.get("sunReturn")
                 shutter.catching_up = self.config["catchUp"] is True and self.host.last_alive_ms() is not None
             elif on_start:
                 self.log.debug(f"{name_device}: settings added")
@@ -1178,7 +1186,9 @@ class Shuttercontrol:
     def _runtime_state(shutter: ShutterSettings) -> dict[str, Any]:
         state = {"shutterName": shutter["shutterName"], **{key: shutter[key] for key in _runtime_fields(shutter)}}
         # only while a drive waits for the window or for the end of an alarm
-        for key, value in (("storedDrive", shutter.stored_drive), ("afterAlarm", shutter.after_alarm)):
+        for key, value in (
+            ("storedDrive", shutter.stored_drive), ("afterAlarm", shutter.after_alarm), ("sunReturn", shutter.sun_return)
+        ):
             if value is not None:
                 state[key] = value
         return state

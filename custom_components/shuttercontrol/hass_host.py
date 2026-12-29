@@ -26,7 +26,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .awning_driver import AwningDriver
-from .blind_driver import TILT_SHIFT, BlindDriver
+from .blind_driver import TILT_SHIFT, BlindDriver, goal_of, has_position
 from .const import (
     CONF_EVENTS,
     CONTROL_PAUSE,
@@ -64,8 +64,10 @@ STOP_SETTLE = 5
 # ... and some report positions while driving without the state "opening"/"closing" (seconds).
 REPORT_SETTLE = 10
 
-# The position of a blind may change this much (percent) when a person turns its slats, this is no drive
-TURNED_SHIFT = 5
+# A blind reported another position, but no other tilt yet: it follows in this time (seconds) if the slats were turned
+TURN_REPORT = 5
+# slats with an entity of their own have been turned just now (seconds)
+TURNED_JUST_NOW = 30
 
 # Delay of the store after a change (seconds). Sensor values are only needed after a restart.
 SAVE_DELAY_OWN = 10
@@ -103,6 +105,10 @@ class _Drive:
     moved: bool = False
     # the cover did not finish in time: every report is taken over until it stops
     timed_out: bool = False
+    # a person has stopped it in the panel
+    stopped: bool = False
+    # not a drive: waits whether the slats of a blind were turned
+    settling: bool = False
     deadline: float = 0
     # position that is held back until the timer ends
     held: Any = None
@@ -168,6 +174,8 @@ class HassHost(Host):
         self._last_levels: dict[str, int | float] = {}
         self._awnings = AwningDriver(hass, self)
         self._blinds = BlindDriver(hass, self)
+        # tilt of the blinds when their position was taken over
+        self._tilts: dict[str, float] = {}
 
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
         self._save_handle: asyncio.TimerHandle | None = None
@@ -584,7 +592,39 @@ class HassHost(Host):
             # not acknowledged: the blind never reported that it has arrived
             return cached.ack
         on_its_way = drive.commanded and not drive.timed_out and not self._blinds.is_refused(entity_id)
-        return on_its_way and _same(drive.target, level)
+        return on_its_way and not self._is_stopped(entity_id) and _same(drive.target, level)
+
+    def blind_displaced(self, row: ShutterSettings, level: float, tilt: float | None) -> float | None:
+        """Reported position of a blind that was sent to this level but is somewhere else."""
+        entity_id = row["name"]
+        cached, state = self._foreign.get(entity_id), self.hass.states.get(entity_id)
+        if (
+            cached is None
+            or not _same(cached.val, level)
+            or state is None
+            or not is_cover(entity_id)
+            or not is_finite(value := state_value(state))
+            or (not has_position(state) and 0 < level < 100)
+        ):
+            return None
+        if self._is_stopped(entity_id):
+            return value
+        if entity_id in self._drives or is_moving(state) or not cached.ack or self._blinds.is_tilting(entity_id):
+            return None
+        goal = goal_of(level, state)
+        if self._is_reached(entity_id, goal, goal, value):
+            return None
+        return None if self._blinds.is_rest(entity_id, value, tilt, level_tolerance(row)) else value
+
+    def _is_stopped(self, entity_id: str) -> bool:
+        """The last drive to a level was stopped by a person on its way."""
+        drive, state = self._drives.get(entity_id), self.hass.states.get(entity_id)
+        if drive is None or not drive.commanded or state is None or is_moving(state):
+            return False
+        if drive.stopped:
+            return True
+        goal = goal_of(drive.target, state) if is_finite(drive.target) else None
+        return drive.moved and has_position(state) and not self._is_reached(entity_id, goal, goal, state_value(state))
 
     def blind_tilt(self, row: ShutterSettings) -> float | None:
         """Reported tilt of the slats."""
@@ -672,8 +712,9 @@ class HassHost(Host):
         """Tilt an awning or the slats of a blind as the user does it in the overview."""
         if is_blind(row):
             # the position stays, so the automatic goes on: the tilt lasts until its next drive
-            cached = self._foreign.get(row["name"])
-            self._blinds.tilt(row, None if cached is None else cached.val, value)
+            drive = self._drives.get(row["name"])
+            on_its_way = drive is not None and drive.commanded and not self._is_stopped(row["name"])
+            self._blinds.tilt(row, drive.target if on_its_way else None, value, free=True)
             return
         self._person_drives(row["name"])
         self._awnings.tilt(row, value)
@@ -688,6 +729,10 @@ class HassHost(Host):
             if self.is_travelling(entity_id):
                 self._person_drives(entity_id)
             self._blinds.interrupt(entity_id)
+            if (drive := self._drives.get(entity_id)) is not None and not drive.timed_out:
+                # it is over, wherever the blind is
+                drive.stopped = True
+                self._start_timer(entity_id, drive, STOP_SETTLE)
 
         async def stop() -> None:
             try:
@@ -810,9 +855,9 @@ class HassHost(Host):
 
     @callback
     def blind_arrived(self, entity_id: str) -> None:
-        """The travel is over. Changes of the position that follow come from the slats."""
-        drive, value = self._drives.get(entity_id), state_value(self.hass.states.get(entity_id))
-        if drive is not None and drive.commanded and value is not None:
+        """The blind stands still. Changes of the position that follow come from the slats."""
+        value = state_value(self.hass.states.get(entity_id))
+        if entity_id in self._drives and value is not None:
             self._finish_drive(entity_id, value)
 
     @callback
@@ -822,38 +867,83 @@ class HassHost(Host):
         cached = self._foreign.get(entity_id)
         if state is None or cached is None or (value := state_value(state)) is None:
             return
-        if (
-            not is_moving(state)
-            and is_finite(value)
-            and is_finite(cached.val)
-            and abs(value - cached.val) <= TILT_SHIFT
-        ):
+        known = is_finite(value) and is_finite(cached.val)
+        if known and not is_moving(state) and (not has_position(state) or self._shift(entity_id, value) <= TILT_SHIFT):
             self._forget_drive(entity_id)
             if value == cached.val:
                 self._aliases.pop(entity_id, None)
             else:
                 self._aliases[entity_id] = {"reported": value, "val": cached.val, "final": True}
+            self._note_tilt(entity_id)
             if not cached.ack:
                 self._write_foreign(entity_id, cached.val, True, FROM_HASS)
             self._schedule_save(SAVE_DELAY_OWN)
             return
         self._report(state)
 
-    def _is_turned(self, entity_id: str, reported: Any) -> bool:
-        """Somebody else has turned the slats of a blind. The position only has changed a little, this is no drive."""
-        old = self._foreign.get(entity_id)
+    def _shift(self, entity_id: str, value: float) -> float:
+        """Difference to the last position that was taken over."""
+        cached, alias = self._foreign[entity_id].val, self._aliases.get(entity_id)
+        return abs(value - (alias["reported"] if alias and _same(alias["val"], cached) else cached))
+
+    @callback
+    def _note_tilt(self, entity_id: str) -> None:
+        """Remember the tilt that belongs to the position."""
+        if (row := self.blind(entity_id)) is not None and (tilt := self.blind_tilt(row)) is not None:
+            self._tilts[entity_id] = tilt
+
+    def _is_turned(self, entity_id: str, value: Any) -> bool:
+        """Somebody else has turned the slats of a blind, this has changed the position a little. It is no drive."""
+        cached = self._foreign.get(entity_id)
         if (
-            old is None
-            or not (is_finite(old.val) and is_finite(reported))
+            (row := self.blind(entity_id)) is None
+            or cached is None
+            or not (is_finite(cached.val) and is_finite(value))
             or not is_cover(entity_id)
-            or (row := self.blind(entity_id)) is None
-            or tilt_axis(self.hass, row) is None
+            or (axis := tilt_axis(self.hass, row)) is None
+            or (before := self._tilts.get(entity_id)) is None
         ):
             return False
-        alias = self._aliases.get(entity_id)
-        # several small changes in the same direction are a drive
-        position = alias["reported"] if alias and alias.get("final") and _same(alias["val"], old.val) else old.val
-        return abs(reported - position) <= max(level_tolerance(row), TURNED_SHIFT)
+        state = self.hass.states.get(axis.entity_id)
+        if (tilt := axis.value(state)) is None or axis.same(state, tilt, before):
+            return False
+        age = dt_util.utcnow().timestamp() - state.last_updated_timestamp
+        if axis.entity_id != entity_id and age > TURNED_JUST_NOW:
+            return False
+        return self._shift(entity_id, value) <= TILT_SHIFT or not has_position(self.hass.states.get(entity_id))
+
+    def _awaits_tilt(self, entity_id: str, value: Any) -> bool:
+        """A small change of the position whose reason is not known yet, the tilt can be reported after it."""
+        cached = self._foreign.get(entity_id)
+        if (
+            (row := self.blind(entity_id)) is None
+            or cached is None
+            or not (is_finite(cached.val) and is_finite(value))
+            or not is_cover(entity_id)
+            or self.blind_tilt(row) is None
+            or self._is_turned(entity_id, value)
+        ):
+            return False
+        near = _same(self._unalias(entity_id, value), cached.val) or self._stays(entity_id, value)
+        return not near and self._shift(entity_id, value) <= TILT_SHIFT
+
+    def _stays(self, entity_id: str, value: Any) -> bool:
+        """The position of a blind only changed by its tolerance. The slats do that, also a little later."""
+        cached = self._foreign.get(entity_id)
+        return (
+            cached is not None
+            and is_finite(cached.val)
+            and is_finite(value)
+            and is_cover(entity_id)
+            and (row := self.blind(entity_id)) is not None
+            and tilt_axis(self.hass, row) is not None
+            and self._shift(entity_id, value) <= level_tolerance(row)
+        )
+
+    @callback
+    def _wait_for_tilt(self, entity_id: str) -> None:
+        drive = self._drives[entity_id] = _Drive(settling=True, deadline=self.hass.loop.time() + TURN_REPORT)
+        self._start_timer(entity_id, drive, TURN_REPORT)
 
     async def _call_service(self, entity_id: str, val: Any, command: DriveCommand) -> bool:
         try:
@@ -918,6 +1008,7 @@ class HassHost(Host):
             unsub_report()
 
         self._tracked[entity_id] = unsub
+        self._note_tilt(entity_id)
 
         cached = self._foreign.get(entity_id)
         age = 0 if cached is None else (self.now_ms() - cached.ts) / 1000
@@ -1012,10 +1103,15 @@ class HassHost(Host):
             if (cached := self._foreign.get(entity_id)) is not None and not cached.ack:
                 # the end of the drive was not seen, e.g. because of a longer restart
                 self._settle(entity_id, cached.val, value)
+            elif self._awaits_tilt(entity_id, value):
+                self._wait_for_tilt(entity_id)
+                return
             self._accept(entity_id, value)
             return
 
         if not drive.commanded or drive.timed_out:
+            if drive.settling and self._awaits_tilt(entity_id, value):
+                return
             self._finish_drive(entity_id, value)
             return
         reported, value = value, self._unalias(entity_id, value)
@@ -1027,7 +1123,7 @@ class HassHost(Host):
             self._finish_drive(entity_id, reported)
         elif drive.timer is None or drive.held is None or not _same(drive.held, value):
             drive.held = value
-            if drive.moved:
+            if drive.moved or drive.stopped:
                 # stopped, but the final position may follow
                 seconds: float = STOP_SETTLE
             elif _same(value, drive.previous):
@@ -1043,7 +1139,7 @@ class HassHost(Host):
         entity_id = state.entity_id
         now = self.hass.loop.time()
         if drive is not None and drive.timed_out:
-            self._accept(entity_id, value)
+            self._accept(entity_id, value, travelled=True)
             return
         if drive is None or (not drive.moved and now >= drive.deadline):
             # not caused by a command, or by one that is long gone
@@ -1085,22 +1181,35 @@ class HassHost(Host):
         if value is not None:
             if drive.commanded and not moving:
                 self._settle(entity_id, drive.target, value)
-            self._accept(entity_id, value)
+            self._accept(entity_id, value, travelled=drive.commanded or drive.timed_out)
 
     @callback
     def _finish_drive(self, entity_id: str, value: Any) -> None:
         """Take over the reported value as the end of the drive."""
-        if (drive := self._drives.get(entity_id)) is not None and drive.commanded:
+        drive = self._drives.get(entity_id)
+        commanded = drive is not None and drive.commanded
+        if commanded:
             self._settle(entity_id, drive.target, value)
         self._forget_drive(entity_id)
-        self._accept(entity_id, value)
+        if drive is not None and not commanded and not drive.settling and self._awaits_tilt(entity_id, value):
+            self._wait_for_tilt(entity_id)
+            return
+        self._accept(entity_id, value, travelled=commanded)
 
     @callback
-    def _accept(self, entity_id: str, value: Any) -> None:
-        reported, value = value, self._unalias(entity_id, value)
-        if self._is_turned(entity_id, reported):
-            self._write_foreign(entity_id, self._foreign[entity_id].val, True, FROM_HASS)
+    def _accept(self, entity_id: str, value: Any, *, travelled: bool = False) -> None:
+        """Take over a position. `travelled`: at the end of an own drive, slats that have turned do not explain it."""
+        if not travelled and self._is_turned(entity_id, value):
+            # the position before, the next turn is compared with the one of now
+            cached = self._foreign[entity_id].val
+            self._aliases[entity_id] = {"reported": value, "val": cached, "final": True}
+            self._note_tilt(entity_id)
+            self._write_foreign(entity_id, cached, True, FROM_HASS)
             return
+        self._note_tilt(entity_id)
+        value = self._unalias(entity_id, value)
+        if not travelled and self._stays(entity_id, value):
+            value = self._foreign[entity_id].val
         alias = self._aliases.get(entity_id)
         if alias is not None and not _same(alias["val"], value):
             del self._aliases[entity_id]

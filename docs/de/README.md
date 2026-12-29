@@ -816,12 +816,12 @@ Karte **Lamellen** im Tab Allgemein. Die Werte sind 0 bis 100 %, bei `number` un
 | **Lamellen nach dem Schließen** | 0 % | Zeitplan, spätes Schließen, Zwischenposition, Weihnachten, Frost, Button zum Schließen |
 | **Lamellen im Sonnenschutz** | 50 % | Während des Sonnenschutzes |
 | **Lamellen bei offenem oder gekipptem Fenster** | leer | Lüftungsposition und Fahrten durch das Fenster |
-| **Längste Wartezeit auf das Ende der Fahrt** | 60 s | Muss länger sein als eine ganze Fahrt, bei langsamen Jalousien also mehr |
+| **Längste Wartezeit auf das Ende der Fahrt** | 60 s | Nur wichtig, wenn die Jalousie ihre Bewegung nicht meldet. Dann muss die Zeit länger sein als eine ganze Fahrt |
 
 ### So fährt eine Jalousie
 
 1. Zuerst fährt sie auf die Position, denn eine Fahrt verstellt bei den meisten Motoren die Lamellen
-2. Die Lamellen werden gestellt, sobald die Jalousie steht. Meldet das Gerät das nicht, spätestens nach der **Längsten Wartezeit**. Ist diese kürzer als die Fahrt, kommt der Befehl zu früh
+2. Die Lamellen werden gestellt, sobald die Jalousie steht. Meldet das Gerät am Ende der **Längsten Wartezeit** noch eine Bewegung, wartet ShutterControl weiter auf den Stillstand, höchstens fünfmal so lange. Meldet es keine Bewegung, entscheidet diese Zeit. Ist sie dann kürzer als die Fahrt, kommt der Befehl zu früh
 3. Ein neuer Befehl ersetzt die Folge. Ein Stopp oder eine Bedienung von Hand während der Fahrt verwirft das Stellen der Lamellen
 
 Dieselbe Position mit anderen Lamellen ist üblich: geschlossen am Abend mit geschlossenen Lamellen und Sonnenschutz mit halb offenen Lamellen. Beginn und Ende des Sonnenschutzes, das Schließen am Abend und das Ende eines Alarms stellen dann nur die Lamellen.

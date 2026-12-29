@@ -816,12 +816,12 @@ Card **Slats** in the tab General. The values are 0 to 100 %, for `number` and `
 | **Slats after closing** | 0 % | Schedule, late closing, intermediate position, Christmas, frost, button for closing |
 | **Slats in sun protection** | 50 % | During the sun protection |
 | **Slats with an open or tilted window** | empty | Ventilation position and drives by the window |
-| **Longest wait for the end of the travel** | 60 s | Must be longer than a complete travel, so more for slow blinds |
+| **Longest wait for the end of the travel** | 60 s | Only matters if the blind does not report its movement. The time must then be longer than a complete travel |
 
 ### How a venetian blind drives
 
 1. It moves to the position first, because a travel changes the slats of most motors
-2. The slats are tilted when the blind stands still. If the device does not report this, after the **Longest wait** at the latest. If that is shorter than the travel, the command comes too early
+2. The slats are tilted when the blind stands still. If the device still reports a movement at the end of the **Longest wait**, ShutterControl goes on waiting until it stops, at most five times as long. If it does not report any movement, this time decides. If it is then shorter than the travel, the command comes too early
 3. A new command replaces the sequence. A stop or manual operation during the travel discards the tilting
 
 The same position with other slats is common: closed in the evening with closed slats, and sun protection with half open slats. Start and end of the sun protection, closing in the evening and the end of an alarm then only tilt the slats.

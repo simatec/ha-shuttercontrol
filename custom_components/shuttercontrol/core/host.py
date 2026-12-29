@@ -132,6 +132,13 @@ class Host(ABC):
         state = await self.get_foreign_state(row["name"])
         return state is not None and parse_float(state.val) == level
 
+    def blind_displaced(self, row: ShutterSettings, level: int | float, tilt: int | float | None) -> int | float | None:
+        """Reported position of a blind that was sent to this level but is somewhere else now, None: it is there.
+
+        Slats that were turned to this tilt by an own command have moved it a little, this is no other position.
+        """
+        return None
+
     def blind_tilt(self, row: ShutterSettings) -> int | float | None:
         """Reported tilt of the slats, None: not known."""
         return None

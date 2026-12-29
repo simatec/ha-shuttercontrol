@@ -95,8 +95,14 @@ async def manual_ended(adapter: Any, rows: list[ShutterSettings], row: ShutterSe
         if row[key] == "Manu_Mode":
             row[key] = "none"
     await publish_state(adapter, row)
+    decided = row["dueTime"] is not None and row["dueTime"] >= since
+    if row.sun_return is not None and not decided:
+        # the sun protection was the last decision of the automatic, its next check brings the shutter back
+        row.sun_return = "due"
+        return
+    row.sun_return = None
     one_way = any(row[key] in ("off", "manual-only") for key in ("typeUp", "typeDown"))
-    if one_way and not (row["dueTime"] is not None and row["dueTime"] >= since):
+    if one_way and not decided:
         # The other drives are up to the person: nobody knows which of the two positions applies now, unless the
         # schedule wanted something during the manual mode
         return
@@ -109,3 +115,5 @@ def forget_unused(row: ShutterSettings, needed: bool) -> None:
         forget_due(row)
     if row["manualSince"] is not None and not manual_minutes(row):
         row["manualSince"] = None
+    if not manual_minutes(row):
+        row.sun_return = None

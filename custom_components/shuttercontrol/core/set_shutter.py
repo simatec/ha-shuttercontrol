@@ -7,9 +7,10 @@ from weakref import WeakKeyDictionary
 
 from .after_alarm import forget_decision
 from .awning import active_alarm, alarm_guard, is_awning, retracted_level
-from .blind import OPEN_ACTIONS, is_blind, slats
+from .blind import CLOSED_ACTIONS, OPEN_ACTIONS, is_blind, slats
 from .host import Host
 from .js import is_finite, js_str, parse_float
+from .permission import more_open
 from .reasons import ALARM_END, ALARM_REASONS, VENTILATION, WINDOW_CLOSED, WINDOW_OPEN
 from .types import ShutterSettings
 from .waits import cancel_sun_start, mark_drive
@@ -61,6 +62,7 @@ async def set_shutter_state(
         blind
         and not current_shutter_settings.manual_pending
         and await adapter.is_blind_at(current_shutter_settings, parse_float(shutter_height))
+        and _displaced(adapter, current_shutter_settings, parse_float(shutter_height)) is None
     ):
         # only the slats have to be turned
         await set_shutter_info(adapter, shutter_settings, current_shutter_settings, name_device, reason=reason)
@@ -116,10 +118,30 @@ async def set_shutter_info(
             )
             return
         await adapter.tilt_awning(current_shutter_settings, current_shutter_settings["currentAction"])
+    if tilt and is_blind(current_shutter_settings):
+        level = parse_float(current_shutter_settings["currentHeight"])
+        reported = _displaced(adapter, current_shutter_settings, level)
+        if reported is not None and not _stays_closed(current_shutter_settings, level, reported):
+            await set_shutter_state(
+                adapter, shutter_settings, current_shutter_settings, level, name_device, "Blind", reason=reason
+            )
+            return
     _decided(adapter, current_shutter_settings, reason)
     if tilt and is_blind(current_shutter_settings):
         await _turn_slats(adapter, current_shutter_settings, reason)
     await _write_info(adapter, current_shutter_settings, name_device)
+
+
+def _displaced(adapter: Host, row: ShutterSettings, level: float) -> int | float | None:
+    """Real position of a blind that is not where it was sent, e.g. opened a little by a person."""
+    if row["currentAction"] == "Manu_Mode":
+        return None
+    return adapter.blind_displaced(row, level, slats(row, row["currentAction"], level))
+
+
+def _stays_closed(row: ShutterSettings, level: float, reported: float) -> bool:
+    """neverRaiseOnClose: a closing does not open a blind that is closed further."""
+    return row["neverRaiseOnClose"] is True and row["currentAction"] in CLOSED_ACTIONS and more_open(row, level, reported)
 
 
 async def _turn_slats(adapter: Host, row: ShutterSettings, reason: str) -> None:
@@ -141,9 +163,11 @@ def _decided(adapter: Host, row: ShutterSettings, reason: str) -> None:
         row.stored_drive = None
         row.return_after_pause = False
         forget_decision(row)
-        if reason not in (ALARM_END, WINDOW_CLOSED) and row["manualSince"] is not None:
+        if reason not in (ALARM_END, WINDOW_CLOSED):
             # the automatic or a button has taken over the shutter
-            row["manualSince"] = None
+            row.sun_return = None
+            if row["manualSince"] is not None:
+                row["manualSince"] = None
     if row.sun_start_delay is not None and (
         reason == WINDOW_OPEN or row["currentAction"] in ("down", "middle", "Xmas", "frost", *ALARM_REASONS)
     ):

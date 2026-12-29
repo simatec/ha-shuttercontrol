@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from .after_alarm import wanted_position
 from .host import Host
 from .js import loose_eq, parse_float, truthy
 from .permission import MANUAL, PAUSE
@@ -28,6 +29,15 @@ def manual_minutes(row: ShutterSettings) -> int | float:
     """Minutes after which the manual mode ends, 0 = never."""
     value = parse_float(row["manualEnd"])
     return value if value > 0 else 0
+
+
+def note_protection(row: ShutterSettings) -> None:
+    """A person is about to take over the shutter: remember that the sun protection was running."""
+    if row["dueMissed"] is not None and not is_opening_due(row):
+        # a closing that was held back is newer than the sun protection
+        return
+    if manual_minutes(row) and (row.sun_return is not None or wanted_position(row)[1] == "sunProtect"):
+        row.sun_return = "manual"
 
 
 def needs_due(adapter: Host, row: ShutterSettings) -> bool:

@@ -306,10 +306,15 @@ async def test_position_changes_with_the_slats(hass: HomeAssistant, site: Office
     await site.run(200)
     assert blind.take() == [("drive", 0), ("tilt", 50)]
     assert (blind.position, site.shown) == (shift, ("manu_sunProtect", 0))
+    # the same slats again: it is where they have moved it
+    site.press("sunProtect")
+    await site.run(60)
+    assert blind.take() == []
+    # more than the tolerance is closed by a travel, that closes the slats as well
     site.press("closeAll")
     await site.run(200)
-    assert blind.take() == [("tilt", 0)]
-    assert (blind.position, site.shown) == (0, ("down", 0))
+    assert blind.take() == [("tilt" if shift <= 3 else "drive", 0)]
+    assert (blind.position, blind.tilt, site.shown) == (0, 0, ("down", 0))
 
 
 async def test_person_turns_the_slats(hass: HomeAssistant, site: Office) -> None:
@@ -324,9 +329,10 @@ async def test_person_turns_the_slats(hass: HomeAssistant, site: Office) -> None
     blind.report()
     await site.run(200)
     assert (blind.take(), blind.tilt, site.shown) == ([], 90, ("manu_sunProtect", 0))
+    # it is 8 % open now
     site.press("closeAll")
     await site.run(60)
-    assert (blind.take(), blind.tilt, site.shown) == ([("tilt", 0)], 0, ("down", 0))
+    assert (blind.take(), blind.tilt, site.shown) == ([("drive", 0)], 0, ("down", 0))
 
 
 async def test_person_drives(hass: HomeAssistant, site: Office) -> None:
@@ -570,6 +576,193 @@ async def test_reload_much_later(hass: HomeAssistant, site: Office) -> None:
     assert await hass.config_entries.async_setup(site.entry.entry_id)
     await site.run(60)
     assert blind.take() == []
+
+
+async def test_blind_that_reports_its_movement_is_waited_for(hass: HomeAssistant, site: Office) -> None:
+    """The travel takes longer than `blindTiltWait`: the tilt would stop it."""
+    blind = SimulatedBlind(hass)
+    blind.slow = 1
+    await site.start(blind)
+    site.press("sunProtect")
+    await site.run(99)
+    assert blind.log == [("drive", 0)]
+    await site.run(100)
+    assert blind.take() == [("drive", 0), ("tilt", 50)]
+    assert (blind.tilt, site.shown) == (50, ("manu_sunProtect", 0))
+
+
+@pytest.mark.parametrize("reports", [True, False])
+async def test_slow_blind_with_a_short_wait(hass: HomeAssistant, site: Office, reports: bool) -> None:
+    """Also if only the position tells that it moves. The end of the 5th wait is the limit."""
+    blind = SimulatedBlind(hass)
+    blind.slow, blind.reports_moving = 1, reports
+    await site.start(blind, blindTiltWait="30")
+    site.press("sunProtect")
+    await site.run(160)
+    assert blind.take() == [("drive", 0), ("tilt", 50)]
+
+
+@pytest.mark.parametrize("way", ["button", "schedule", "late"])
+@pytest.mark.parametrize("position", [4, 5, 8])
+async def test_opened_a_little_is_closed_again(hass: HomeAssistant, site: Office, way: str, position: int) -> None:
+    """The remembered position is not enough, the reported one counts."""
+    config = {
+        "schedule": {"livingAutomatic": "livingTime", "W_shutterDownLiving": "12:05"},
+        "late": {"LateAllDown": True, "LateAllDownTime": "12:05"},
+    }.get(way, {})
+    row = {"typeDown": "living"} if way == "schedule" else {"LateDown": True}
+    blind = await site.start(SimulatedBlind(hass, position=0, tilt=0), config, **row)
+    site.press("closeAll")
+    await site.run(20)
+    blind.go(position)
+    await site.run(60)
+    assert blind.take() == []
+    if way == "button":
+        site.press("closeAll")
+    await site.run(300)
+    assert blind.take() == [("drive", 0)]
+    assert (blind.position, blind.tilt, site.shown) == (0, 0, ("down", 0))
+
+
+async def test_small_drive_without_turning_the_slats(hass: HomeAssistant, site: Office) -> None:
+    """The slats keep their tilt, so 6 % are a drive of a person like for a shutter."""
+    blind = await site.start(SimulatedBlind(hass, position=50, tilt=0), heightDown="50")
+    site.press("closeAll")
+    await site.run(20)
+    blind.target = 44
+    await site.run(60)
+    assert site.shown == ("Manu_Mode", 44)
+
+
+@pytest.mark.parametrize("moves", [False, True])
+@pytest.mark.parametrize(("shift", "tilts"), [(2, (25, 50, 75, 100)), (4, (30, 60, 90)), (9, (90,)), (9, (45, 90, 20))])
+async def test_person_turns_the_slats_in_steps(
+    hass: HomeAssistant, site: Office, shift: int, tilts: tuple[int, ...], moves: bool
+) -> None:
+    """Every turn is compared with the position before it. The closing closes the blind completely."""
+    blind = SimulatedBlind(hass, position=0, tilt=0)
+    blind.shift, blind.moves_while_tilting = shift, moves
+    await site.start(blind)
+    site.press("closeAll")
+    await site.run(20)
+    for tilt in tilts:
+        blind.turn(tilt)
+        blind.report()
+        await site.run(20)
+        assert site.shown == ("down", 0)
+    assert blind.take() == []
+    site.press("closeAll")
+    await site.run(60)
+    assert blind.take() == [("drive", 0)]
+    assert (blind.position, blind.tilt) == (0, 0)
+
+
+async def test_drive_after_turning_the_slats(hass: HomeAssistant, site: Office) -> None:
+    """The reference moves with the slats, but a drive still is a drive."""
+    blind = SimulatedBlind(hass, position=0, tilt=0)
+    blind.shift = 4
+    await site.start(blind)
+    site.press("closeAll")
+    await site.run(20)
+    blind.turn(50)
+    await site.run(20)
+    blind.go(40)
+    await site.run(60)
+    assert site.shown == ("Manu_Mode", 40)
+
+
+@pytest.mark.parametrize("target", [40, 100])
+async def test_tilt_in_the_panel_during_a_drive_of_the_remote(hass: HomeAssistant, site: Office, target: int) -> None:
+    """It follows wherever the blind stops."""
+    blind = await site.start(SimulatedBlind(hass, position=0, tilt=0))
+    blind.slow = 5
+    blind.go(target)
+    await site.run(3)
+    host = site.entry.runtime_data
+    host.async_user_tilt(host.blind(BLIND), 30)
+    await site.run(60)
+    assert blind.take() == [("tilt", 30)]
+    assert (blind.position, blind.tilt, site.shown[1]) == (target, 30, target)
+
+
+@pytest.mark.parametrize("by_panel", [True, False])
+@pytest.mark.parametrize("drive", ["button", "panel"])
+@pytest.mark.parametrize("seconds", [0, 1, 3, 7])
+async def test_tilt_in_the_panel_after_a_stop(
+    hass: HomeAssistant, site: Office, seconds: int, drive: str, by_panel: bool
+) -> None:
+    """The stop has ended the drive, its target does not matter any more."""
+    blind = await site.start(SimulatedBlind(hass))
+    blind.slow = 10
+    host = site.entry.runtime_data
+    if drive == "button":
+        site.press("closeAll")
+    else:
+        host.async_user_drive(BLIND, 0)
+    await site.run(4)
+    blind.take()
+    if by_panel:
+        host.async_user_stop(BLIND)
+    else:
+        blind.stop()
+    await site.run(seconds)
+    host.async_user_tilt(host.blind(BLIND), 30)
+    await site.run(100)
+    assert blind.take() == [*([("stop", None)] if by_panel else []), ("tilt", 30)]
+    assert (blind.tilt, site.shown) == (30, ("Manu_Mode", blind.position))
+    assert 0 < blind.position < 100
+
+
+async def test_tilt_in_the_panel_then_stop_by_the_remote(hass: HomeAssistant, site: Office) -> None:
+    """Requested during the drive of the automatic: the blind does not arrive, a person still wants the slats."""
+    blind = await site.start(SimulatedBlind(hass))
+    blind.slow = 10
+    site.press("closeAll")
+    await site.run(3)
+    host = site.entry.runtime_data
+    host.async_user_tilt(host.blind(BLIND), 30)
+    await site.run(1)
+    blind.stop()
+    await site.run(100)
+    assert blind.take() == [("drive", 0), ("tilt", 30)]
+    assert site.shown == ("Manu_Mode", blind.position)
+
+
+@pytest.mark.parametrize("by_panel", [True, False])
+async def test_close_directly_after_a_stop(hass: HomeAssistant, site: Office, by_panel: bool) -> None:
+    """The old drive does not count as being on the way."""
+    blind = await site.start(SimulatedBlind(hass))
+    blind.slow = 10
+    site.press("closeAll")
+    await site.run(4)
+    if by_panel:
+        site.entry.runtime_data.async_user_stop(BLIND)
+    else:
+        blind.stop()
+    await site.run(1)
+    blind.take()
+    site.press("closeAll")
+    await site.run(60)
+    assert blind.take()[0] == ("drive", 0)
+    assert (blind.position, site.shown) == (0, ("down", 0))
+
+
+async def test_blind_without_a_position(hass: HomeAssistant, site: Office) -> None:
+    """It is "open" as soon as the slats are not closed. That is no drive."""
+    blind = SimulatedBlind(hass, position=0, tilt=0)
+    blind.reports_position, blind.shift = False, 3
+    await site.start(blind)
+    site.press("closeAll")
+    await site.run(20)
+    site.press("sunProtect")
+    await site.run(200)
+    assert blind.take() == [("tilt", 50)]
+    assert hass.states.get(BLIND).state == "open"
+    assert site.shown == ("manu_sunProtect", 0)
+    site.press("closeAll")
+    await site.run(200)
+    assert blind.take() == [("drive", 0)]
+    assert (blind.position, blind.tilt, site.shown) == (0, 0, ("down", 0))
 
 
 async def test_websocket(

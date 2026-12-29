@@ -53,6 +53,9 @@ class ShutterSettings(Settings):
     sun_start_delay: Any = None
     # what starts after this delay: "sun" or "heat" (from the sun protection height to the closed position)
     sun_start_stage: str | None = None
+    # A person has moved the shutter away from the sun protection: "manual" until the manual mode ends (manualEnd), then
+    # "due" until it is back at the position that applies. Stored with the runtime fields
+    sun_return: str | None = None
     # the sun protection should have ended by the elevation, but a pause or a sleeping person blocked it
     sun_end_blocked: bool = False
     # the sun was above the lowest elevation of the shutter at the last check

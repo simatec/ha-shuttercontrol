@@ -3,7 +3,9 @@
 The position is driven like the one of a shutter (hass_host.py). A travel changes the slats of most motors, so the tilt
 is sent afterwards. The rules:
 
-* The tilt waits until the blind stands still, at the longest for the time of the setting `blindTiltWait`.
+* The tilt waits until the blind stands still. The time of the setting `blindTiltWait` only decides for a blind that
+  does not report its movement: one that is still moving then is waited for longer.
+* A tilt of a person is carried out wherever the blind stops, the one of the automatic only at its position.
 * A new command replaces what is left of the sequence. A blind that was stopped or sent somewhere else on its way is not
   tilted at all.
 * Turning the slats changes the position a little, and some blinds tell that they open or close. As long as this lasts,
@@ -34,6 +36,8 @@ if TYPE_CHECKING:
 
 # the target has to be reported this long: some covers report it before they tell that they are moving (seconds)
 TRAVEL_SETTLE = 2
+# a blind that still moves after `blindTiltWait` is waited for this many times as long
+LONGEST_WAIT = 5
 # the same for a cover that is only close to its target and does not tell that it is moving
 SILENT_SETTLE = 5
 # a cover without positions pauses when it changes its direction (seconds)
@@ -55,12 +59,24 @@ TILT_SHIFT = 10
 RESUME_WITHIN = 900
 
 
+def has_position(state: HassState | None) -> bool:
+    """The cover reports a position, not only whether it is closed."""
+    return state is not None and number(state.attributes.get(ATTR_CURRENT_POSITION)) is not None
+
+
+def goal_of(level: float, state: HassState) -> float:
+    """Position the entity will report for a level."""
+    if not features(state) & CoverEntityFeature.SET_POSITION:
+        return 100 if level >= 50 else 0
+    return level
+
+
 @dataclass(slots=True)
 class _Run:
     """A running sequence."""
 
     row: ShutterSettings
-    # requested position
+    # requested position, None: the slats are turned wherever the blind stops
     level: Any
     # None: the slats are not touched
     tilt: float | None
@@ -77,6 +93,8 @@ class _Run:
     uncertain: bool = False
     # position at the begin of the tilt
     position: Any = None
+    # requested by a person: the blind may stop anywhere
+    free: bool = False
     # a person has intervened: the tilt is not sent again
     once: bool = False
     # continued after a restart: the tilt was already sent
@@ -106,6 +124,8 @@ class BlindDriver:
         self._sent: dict[str, SentTilt] = {}
         # service call of the last travel
         self._calls: dict[str, asyncio.Task[bool]] = {}
+        # position after the slats were turned by a command, and their tilt
+        self._rests: dict[str, tuple[Any, float | None]] = {}
         self._warned: set[str] = set()
         # what the previous run left behind, and what this one leaves
         self._left: dict[str, dict[str, Any]] = {}
@@ -121,16 +141,21 @@ class BlindDriver:
             return
         self._calls[row["name"]] = call
         self._sent.pop(row["name"], None)
+        self._rests.pop(row["name"], None)
         self._start(_Run(row, level, tilt, travels=True, waits=True, call=call, commanded=True))
 
     @callback
-    def tilt(self, row: ShutterSettings, level: Any, value: float | None) -> bool:
-        """Turn the slats at this position, now or at the end of the travel. Returns False if nothing has to be done."""
+    def tilt(self, row: ShutterSettings, level: Any, value: float | None, *, free: bool = False) -> bool:
+        """Turn the slats at this position, now or at the end of the travel. Returns False if nothing has to be done.
+
+        `free`: a person wants it, wherever the blind stops. `level` is None if its target is not known.
+        """
         entity_id = row["name"]
         if self._stopped:
             return False
         old = self._runs.get(entity_id)
-        if old is not None and old.phase == "travel":
+        if old is not None and old.phase == "travel" and old.level == level:
+            old.free = free
             changed = old.tilt != value
             old.tilt = value
             if changed:
@@ -139,7 +164,7 @@ class BlindDriver:
         if value is None or (old is not None and old.tilt == value and not old.resumed):
             return False
         self.cancel(entity_id)
-        run = _Run(row, level, value, waits=self.host.is_travelling(entity_id), uncertain=old is not None)
+        run = _Run(row, level, value, waits=self.host.is_travelling(entity_id), uncertain=old is not None, free=free)
         self._start(run)
         return run.commanded or self._runs.get(entity_id) is run
 
@@ -179,9 +204,18 @@ class BlindDriver:
         return run is not None and run.phase == "tilt" and (run.commanded or run.resumed)
 
     @callback
+    def is_rest(self, entity_id: str, value: float, tilt: float | None, tolerance: float) -> bool:
+        """The blind is where it was after its slats had been turned to this tilt."""
+        position, turned = self._rests.get(entity_id, (None, None))
+        return is_finite(position) and abs(value - position) <= tolerance and tilt in (None, turned)
+
+    @callback
     def is_shift(self, entity_id: str, value: Any) -> bool:
         """A position that is reported while the slats turn is the result of it."""
         run = self._runs[entity_id]
+        if not has_position(self.hass.states.get(entity_id)):
+            # it only tells whether it is open, and it can be open because of its slats
+            return True
         return not (is_finite(value) and is_finite(run.position)) or abs(value - run.position) <= TILT_SHIFT
 
     # ---- restart ------------------------------------------------------------------------------------
@@ -203,7 +237,7 @@ class BlindDriver:
         return {
             entity_id: {"level": run.level, "tilt": run.tilt, "sent": run.phase == "tilt", "time": now}
             for entity_id, run in self._runs.items()
-            if run.tilt is not None
+            if run.tilt is not None and run.level is not None
         }
 
     @callback
@@ -247,6 +281,7 @@ class BlindDriver:
             self._forget(run)
             return
         self._forget(run)
+        self._rests[run.entity_id] = (state_value(self.hass.states.get(run.entity_id)), run.tilt)
         self.host.blind_turned(run.entity_id)
 
     async def _until_still(self, run: _Run) -> bool:
@@ -274,26 +309,43 @@ class BlindDriver:
             if is_moving(state):
                 driven = True
                 return None
-            if run.travels and self.is_refused(entity_id):
+            if run.travels and not run.free and self.is_refused(entity_id):
                 return 0, False, None
+            if run.level is None:
+                return TRAVEL_SETTLE if driven or value == start else SILENT_SETTLE, True, value
             if not self._is_known(state):
                 return (STOP_SETTLE, True, None) if driven else None
             if self._is_near(run, state):
-                exact = value == self._goal(run, state)
+                exact = value == goal_of(run.level, state)
                 return TRAVEL_SETTLE if driven or exact else SILENT_SETTLE, True, value
-            return (INTERRUPTED, False, value) if driven or value != start else None
+            if run.free and driven:
+                return STOP_SETTLE, True, value
+            return (INTERRUPTED, run.free, value) if driven or value != start else None
+
+        def travels() -> bool:
+            """The movement goes on, so its end will be reported."""
+            state = states.get(entity_id)
+            if not available(state):
+                return False
+            silent = self._is_known(state) and last != start and loop.time() - last_change < INTERRUPTED
+            return is_moving(state) or silent
 
         entities = [entity_id] if axis is None else list({entity_id, axis.entity_id})
-        result = await wait_until(self.hass, entities, check, travel_wait(run.row), run.call)
+        seconds = travel_wait(run.row)
+        result = await wait_until(self.hass, entities, check, seconds, run.call)
+        if result is None and travels():
+            result = await wait_until(self.hass, entities, check, seconds * (LONGEST_WAIT - 1), run.call)
         state = states.get(entity_id)
         if result is None:
             result = available(state)
-            if result and is_moving(state):
+            if run.free:
+                pass
+            elif result and is_moving(state):
                 result = self._comes_closer(run, state)
             elif result and self._is_known(state) and not self._is_near(run, state):
                 # a cover that does not tell that it is moving may still be on its way
                 result = not driven and last != start and loop.time() - last_change < INTERRUPTED
-        elif result and self._is_known(state):
+        elif result and (run.free or self._is_known(state)):
             self.host.blind_arrived(entity_id)
         if not result and run.tilt is not None:
             self.host.log.debug("%s did not reach %s%% - the slats are not turned", run.name, run.level)
@@ -407,23 +459,16 @@ class BlindDriver:
         if not available(state) or not is_cover(state.entity_id) or state.attributes.get(ATTR_ASSUMED_STATE):
             return False
         # without a position only "closed" is one
-        return number(state.attributes.get(ATTR_CURRENT_POSITION)) is not None or state.state == CoverState.CLOSED
-
-    @staticmethod
-    def _goal(run: _Run, state: HassState) -> float:
-        """Position the entity will report."""
-        if not features(state) & CoverEntityFeature.SET_POSITION:
-            return 100 if run.level >= 50 else 0
-        return run.level
+        return has_position(state) or state.state == CoverState.CLOSED
 
     def _is_near(self, run: _Run, state: HassState) -> bool:
         rounding = parse_float(self.host.config["shutterStateRound"])
         tolerance = max(level_tolerance(run.row), LEVEL_TOLERANCE, rounding if is_finite(rounding) else 0)
-        return abs(state_value(state) - self._goal(run, state)) <= tolerance
+        return abs(state_value(state) - goal_of(run.level, state)) <= tolerance
 
     def _comes_closer(self, run: _Run, state: HassState) -> bool:
         """A blind that moves the other way was sent somewhere else by a person."""
-        if number(state.attributes.get(ATTR_CURRENT_POSITION)) is None:
+        if not has_position(state):
             return (state.state == CoverState.OPENING) == (run.level >= 50)
-        value, goal = state_value(state), self._goal(run, state)
+        value, goal = state_value(state), goal_of(run.level, state)
         return self._is_near(run, state) or (state.state == CoverState.OPENING) == (goal > value)

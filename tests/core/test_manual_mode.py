@@ -179,3 +179,140 @@ def test_without_the_settings_nothing_is_stored() -> None:
     result = day(shutter(), ("12:00", move("A", 50)), begin="2:00", states=NIGHT)
     assert result.drives == [("07:00", 100, "schedule"), ("21:00", 0, "schedule")]
     assert [result.row()[key] for key in ("dueAction", "dueLevel", "dueTime", "dueMissed", "manualSince")] == [None] * 5
+
+
+# ---- the sun protection was running before the person came -------------------------------------------------
+
+ALWAYS = {"type": "only outside temperature", "outsideTempSensor": "t.o", "tempOutside": "23", "heightDownSun": "30"}
+HOT, COLD = put("t.o", 30), put("t.o", 10)
+MOVED = [("12:00", HOT), ("12:30", move("A", 60))]
+
+
+def free(device: str = "shutter", **settings: Any) -> dict[str, Any]:
+    """No drive of a schedule is known."""
+    levels = {"heightUp": "0", "heightDown": "0", "heightDownSun": "100"} if device == "awning" else {"heightUp": "100"}
+    base = {"manualEnd": "60", "typeUp": "off", "typeDown": "off", "deviceType": device}
+    return shutter(**{**base, **ALWAYS, **levels, **settings})
+
+
+def play(row: Any, *events: Any, **more: Any) -> Any:
+    states = {"t.o": 10, "dev.A": float(row.get("heightUp", 100)), **more.pop("states", {})}
+    return day(row, *events, **{"begin": "2:00", "end": "16:00", "states": states, **more})
+
+
+@pytest.mark.parametrize("device", ["shutter", "awning", "blind"])
+@pytest.mark.parametrize("restarted", [None, "12:50", "13:29"])
+def test_back_to_the_sun_protection(device: str, restarted: str | None) -> None:
+    row = free(device)
+    sun, opened = float(row["heightDownSun"]), float(row["heightUp"])
+    events = [(restarted, restart(down=20))] if restarted else []
+    result = play(row, *MOVED, *events, ("15:00", COLD))
+    assert result.drives == [
+        ("12:00", sun, "sun_protection_start"), ("13:30", sun, "manual_end"), ("15:00", opened, "sun_protection_end")
+    ]  # fmt: skip
+    # it has ended in between
+    result = play(row, *MOVED, *events, ("13:00", COLD))
+    assert result.drives == [("12:00", sun, "sun_protection_start"), ("13:30", opened, "manual_end")]
+
+
+def test_back_to_the_sun_protection_with_its_other_settings() -> None:
+    start = ("12:00", 30, "sun_protection_start")
+    assert play(free(KeepSunProtect=True), *MOVED, ("13:00", COLD)).drives == [start, ("13:30", 30, "manual_end")]
+    result = play(free(sunProtectStartDely="20"), ("11:40", HOT), ("12:30", move("A", 60)))
+    assert result.drives == [start, ("13:30", 30, "manual_end")]
+    off, on = switch("shutters.autoSun.A", False), switch("shutters.autoSun.A", True)
+    result = play(free(), *MOVED, ("13:00", off), ("14:02", on))
+    assert result.drives == [start, ("14:05", 30, "manual_end")]
+    # there already
+    result = play(free(), ("12:00", HOT), ("12:30", move("A", 60)), ("12:50", move("A", 30)), ("15:00", COLD))
+    assert result.drives == [start, ("15:00", 100, "sun_protection_end")]
+
+
+def test_the_person_decides_when_the_sun_protection_was_not_running() -> None:
+    assert play(free(), ("12:00", move("A", 60)), ("12:30", HOT)).drives == []
+    result = play(free(), ("12:00", HOT), ("12:10", press("closeAll")), ("12:30", move("A", 60)))
+    assert [entry[2] for entry in result.drives] == ["sun_protection_start", "button"]
+    # without manualEnd nothing changes
+    result = play(free(manualEnd="0"), *MOVED, ("15:00", COLD))
+    assert [entry[2] for entry in result.drives] == ["sun_protection_start"]
+
+
+def test_a_later_drive_replaces_the_return() -> None:
+    config = {"W_shutterDownLiving": "13:00"}
+    result = play(free(typeDown="living", manualHoldsDown=True), *MOVED, config=config)
+    assert result.drives[1:] == [("13:30", 0, "manual_end")]
+    result = play(free(typeDown="living"), *MOVED, config=config)
+    assert result.drives[1:] == [("13:00", 0, "schedule")]
+    result = play(free(), *MOVED, ("13:00", press("closeAll")))
+    assert result.drives[1:] == [("13:00", 0, "button")]
+
+
+@pytest.mark.parametrize("device", ["shutter", "awning", "blind"])
+@pytest.mark.parametrize("make_up", [True, False])
+@pytest.mark.parametrize("ended", [True, False])
+def test_return_after_a_pause(device: str, make_up: bool, ended: bool) -> None:
+    row = free(device)
+    events = [("13:50", COLD)] if ended else []
+    result = play(row, *MOVED, ("13:00", PAUSE), *events, ("14:00", GO_ON), config={"pauseCatchUp": make_up})
+    expected = float(row["heightUp" if ended else "heightDownSun"])
+    assert result.drives[1:] == [("14:00", expected, "manual_end")]
+
+
+def test_return_and_sleep() -> None:
+    row = free(sleepEntity="b.s")
+    events = [("13:00", COLD), ("12:40", put("b.s", "on")), ("14:01", put("b.s", "off"))]
+    result = play(row, *MOVED, *events, states={"b.s": "off"})
+    assert result.drives[1:] == [("14:01", 100, "manual_end")]
+
+
+@pytest.mark.parametrize("ended", [True, False])
+def test_return_and_alarm(ended: bool) -> None:
+    events = [("13:00", put("b.wind", True)), ("14:00", put("b.wind", False))]
+    if ended:
+        events.append(("13:10", COLD))
+    result = play(
+        free(**ENABLED), ("12:00", HOT), ("12:30", move("A", 50)), *events, states=QUIET, config=ALARMS,
+    )  # fmt: skip
+    assert result.drives[1:] == [("13:00", 60, "alarm_wind"), ("14:00", 100 if ended else 30, "alarm_end")]
+
+
+@pytest.mark.parametrize(
+    ("after_close", "time", "reason"), [(True, "14:01", "window_closed"), (False, "14:05", "manual_end")]
+)
+def test_return_and_open_window(after_close: bool, time: str, reason: str) -> None:
+    row = window(
+        typeUp="off", typeDown="off", manualEnd="60", triggerChange="off", autoDrive="off", driveAfterClose=after_close,
+        **ALWAYS,
+    )  # fmt: skip
+    result = play(
+        row, *MOVED, ("13:00", put("win.A", "2")), ("14:01", put("win.A", "0")), states={"win.A": "0"}
+    )
+    assert result.drives == [("12:00", 30, "sun_protection_start"), (time, 30, reason)]
+
+
+def test_return_after_the_window_has_moved_the_shutter() -> None:
+    row = window(typeUp="off", typeDown="off", manualEnd="60", triggerChange="upDown", **ALWAYS)
+    result = play(
+        row, *MOVED, ("13:00", put("win.A", "2")), ("14:01", put("win.A", "0")), states={"win.A": "0"}
+    )
+    assert result.drives[1:] == [("13:00", 100, "window_open"), ("14:01", 30, "window_closed")]
+
+
+@pytest.mark.parametrize("time", ["14:30", "15:01:01"])
+@pytest.mark.parametrize(("up", "drives"), [("living", [(0, "manual_end")]), ("off", [])])
+def test_a_closing_missed_while_not_running_is_newer(up: str, drives: Any, time: str) -> None:
+    """The person came after the closing: with drives in only one direction the position is up to the person."""
+    result = play(
+        free(typeUp=up, typeDown="living"), ("12:00", HOT), ("14:20", restart(down=2460)), (time, put("dev.A", 60)),
+        end="17:00", config={"catchUp": True, "W_shutterDownLiving": "14:40"},
+    )  # fmt: skip
+    assert [entry[1:] for entry in result.drives] == [(30, "sun_protection_start"), *drives]
+
+
+def test_moved_while_not_running_after_an_alarm() -> None:
+    events = [("12:00", HOT), ("12:20", put("b.wind", True)), ("12:29", restart(down=120))]
+    result = play(
+        free(**ENABLED), *events, ("12:30", put("b.wind", False)), ("12:30:10", put("dev.A", 50)), ("15:00", COLD),
+        states=QUIET, config={**ALARMS, "catchUp": True},
+    )  # fmt: skip
+    assert [entry[1:] for entry in result.drives[2:]] == [(30, "manual_end"), (100, "sun_protection_end")]
