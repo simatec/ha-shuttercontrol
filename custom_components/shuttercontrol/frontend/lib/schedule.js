@@ -2,7 +2,7 @@
  * The drives of today, calculated from the configuration and the times of the backend. Drives that depend on a
  * sensor or on the height of the sun have no time and are not part of it, except for the latest opening by brightness.
  */
-import { areaText, getAreas } from './areas.js';
+import { areaText, getAreas, isSunProtectOnly } from './areas.js';
 import { deviceName, parseNumber } from './config-defs.js';
 
 /** Minutes since midnight of a time like `06:30`, null if there is none */
@@ -93,6 +93,9 @@ export function getDrives(t, config, values, shutters, { monthDay, minutes: now 
             const area = areas.find(({ id }) => type === id || type === `${id}-auto`);
             let minutes = null;
             let name = shutter.name;
+            if (area && isSunProtectOnly(config, area)) {
+                continue;
+            }
             if (area) {
                 if (type === area.id || values[`control.auto${area.token}`]?.val) {
                     minutes = toMinutes(values[`info.${direction}Time${area.token}`]?.val);

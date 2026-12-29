@@ -739,7 +739,9 @@ for (const name of ['areas', 'settings']) {
             assert.equal((await field.locator('.unit').allInnerTexts()).join(), item.unit || UNITS[item.attr] || '', item.attr);
             if (item.options) {
                 const labels = area ? ['Fixed times', 'Sunrise and sunset', 'Golden hour'] : item.options.map(o => texts.en[o.label]);
-                assert.deepEqual(await optionTexts(input), item.options.map((o, i) => [String(o.value), labels[i]]));
+                // the adapter has no area without drive times
+                const added = area ? [[item.attr.replace('Automatic', 'SunProtect'), 'Only sun protection (no drive times)']] : [];
+                assert.deepEqual(await optionTexts(input), [...item.options.map((o, i) => [String(o.value), labels[i]]), ...added]);
             }
         }
     };
@@ -2706,6 +2708,41 @@ tests['overview: only areas that a shutter uses are shown'] = async open => {
     }
 };
 
+tests['areas: only sun protection hides the drive times'] = async open => {
+    const config = makeConfig({ areas: [ownArea(1, 'Terrasse')] });
+    const page = await open({ language: 'de', config });
+    await openSettings(page, 'areas');
+    const own = key => areaCell(page, 'area1', key);
+    await own('automatic').locator('select').selectOption('SunProtect');
+    await cell(page, 'livingAutomatic').locator('select').selectOption('livingSunProtect');
+    for (const key of ['W_shutterUpMin', 'W_shutterUpMax', 'WE_shutterDownMin', 'WE_shutterDown', 'driveDelayUp', 'schoolfree', 'triggerAuto']) {
+        assert.equal(await own(key).isVisible(), false, key);
+    }
+    assert.equal(await cell(page, 'W_shutterDownLiving').isVisible(), false);
+    // the buttons of all areas and the late closing use it
+    assert.equal(await cell(page, 'driveDelayUpLiving').isVisible(), true);
+    assert.equal(await areaCard(page, 'area1').locator('.times').isVisible(), false);
+    assert.match(await areaCard(page, 'area1').locator('.sun-only').innerText(), /nicht nach Zeit/);
+    assert.equal(await areaCard(page, 'area1').locator('.expansion-head .help').innerText(), 'Nur Sonnenschutz · Geräte: 0');
+    const saved = await save(page);
+    assert.deepEqual([saved.livingAutomatic, saved.areas[0].automatic, saved.areas[0].W_shutterDown], ['livingSunProtect', 'SunProtect', '20:00']);
+};
+
+tests['overview: area with only sun protection has no drives'] = async open => {
+    const config = makeConfig({ areas: [ownArea(1, 'Terrasse', { automatic: 'SunProtect' })] });
+    config.events = config.events.map(event => ({ ...event, enabled: true, typeUp: 'off', typeDown: 'off' }));
+    config.events[0] = { ...config.events[0], deviceType: 'awning', typeUp: 'area1', typeDown: 'area1' };
+    const page = await open({ language: 'de', config });
+    const section = page.locator('.section[data-area="area1"]');
+    assert.equal(await section.locator('[data-shutter="Küche"]').count(), 1);
+    assert.equal(await section.locator('.section-times').innerText(), 'Nur Sonnenschutz');
+    assert.equal(await section.locator('input[data-state="control.autoArea1"]').count(), 0);
+    assert.equal(await page.locator('.day-drive').count(), 0);
+    await section.locator('[data-action="area-details"]').click();
+    assert.match(await page.locator('dialog[open]').innerText(), /nicht nach Zeit/);
+    assert.equal(await page.locator('dialog[open] input').count(), 0);
+};
+
 tests['areas: add, edit, reorder and save'] = async open => {
     const page = await open({ language: 'de' });
     await goto(page, 'areas');
@@ -2723,6 +2760,7 @@ tests['areas: add, edit, reorder and save'] = async open => {
         ['Time', 'Feste Uhrzeiten'],
         ['SunriseSunset', 'Sonnenauf- und -untergang'],
         ['GoldenHour', 'Goldene Stunde'],
+        ['SunProtect', 'Nur Sonnenschutz (keine Fahrzeiten)'],
     ]);
     const expected = ownArea(1, 'Büro');
     for (const [key, value] of Object.entries(expected)) {

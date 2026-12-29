@@ -5,7 +5,7 @@
  * The complete progress is in `state`: the panel shows the assistant again with it, e.g. after the user came back from
  * another page of Home Assistant.
  */
-import { areaIcon, areaText, areaTypes, getSetting } from '../lib/areas.js';
+import { areaIcon, areaText, areaTypes, getSetting, isSunProtectOnly } from '../lib/areas.js';
 import {
     checkField,
     DEVICE_TYPES,
@@ -824,7 +824,10 @@ export class WizardView {
             const missing = toStr(draft.lightsensorUpDown) === '';
             return { note: missing ? `${hint}. ${t('wizard light sensor missing')}` : hint, warn: missing };
         };
-        const choose = value => this.change({ [attr]: isAuto() && areas.some(area => area.value === value) ? `${value}-auto` : value });
+        // the automatic of an area only concerns its times
+        const isSunOnly = value => areas.some(area => area.value === value && isSunProtectOnly(draft, area.area));
+        const choose = value =>
+            this.change({ [attr]: isAuto() && !isSunOnly(value) && areas.some(area => area.value === value) ? `${value}-auto` : value });
         const isChecked = value => value === baseType();
         const automatic = createFields(
             ctx,
@@ -838,7 +841,7 @@ export class WizardView {
         const automaticCard = h('section', { class: 'card' }, h('div', { class: 'card-body' }, automatic.rows));
         const automaticInput = automaticCard.querySelector('input');
         this.syncers.push(() => {
-            automaticCard.hidden = !isArea();
+            automaticCard.hidden = !isArea() || isSunOnly(baseType());
             automaticInput.checked = isAuto();
         });
         return h(
@@ -1088,13 +1091,17 @@ export class WizardView {
                 })
                 .filter(Boolean);
         const orOff = texts => (texts.length ? texts : [t('off')]);
+        const sunOnlyText = type => {
+            const area = areaTypes(store.draft).find(([value]) => value === type)?.[1];
+            return area && isSunProtectOnly(store.draft, area) ? [t('Only sun protection')] : [];
+        };
         switch (id) {
             case 'device':
                 return [shutter.shutterName, shutter.name, ...changed(['blindTiltEntity']), !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
             case 'open':
-                return [optionText(typeUpOptions(store.draft), shutter.typeUp), position('heightUp'), ...slats('blindTiltUp')];
+                return [optionText(typeUpOptions(store.draft), shutter.typeUp), ...sunOnlyText(shutter.typeUp), position('heightUp'), ...slats('blindTiltUp')];
             case 'close':
-                return [optionText(typeDownOptions(store.draft), shutter.typeDown), position('heightDown'), ...slats('blindTiltDown')];
+                return [optionText(typeDownOptions(store.draft), shutter.typeDown), ...sunOnlyText(shutter.typeDown), position('heightDown'), ...slats('blindTiltDown')];
             case 'window': {
                 if (state.contact === 'none') {
                     return [t('No contact')];
@@ -1240,6 +1247,9 @@ export class WizardView {
 
 /** The times of an area for the card: `Working week: 06:00 – 06:30 · Weekend: …` */
 function areaTimes(t, config, area, id) {
+    if (isSunProtectOnly(config, area)) {
+        return t('Only sun protection');
+    }
     const onlyTime = isOnlyTime(config, area);
     return TIME_COLUMNS.map(({ prefix, title }) => {
         const time = name => toStr(getSetting(config, area.attrs[`${prefix}_${name}`]));

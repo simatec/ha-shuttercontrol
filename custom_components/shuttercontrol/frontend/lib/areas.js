@@ -50,7 +50,7 @@ const baseArea = (id, token, icon) => ({
         schoolfree: `schoolfree${token}Area`,
     },
     /** Values of the setting `automatic` */
-    modes: { Time: `${id}Time`, SunriseSunset: `${id}SunriseSunset`, GoldenHour: `${id}GoldenHour` },
+    modes: { Time: `${id}Time`, SunriseSunset: `${id}SunriseSunset`, GoldenHour: `${id}GoldenHour`, SunProtect: `${id}SunProtect` },
 });
 
 const LIVING = baseArea('living', 'Living', 'sofa');
@@ -65,7 +65,7 @@ const ownArea = id => ({
     icon: 'floor-plan',
     own: true,
     attrs: Object.fromEntries(['name', 'icon', ...Object.keys(NEW_AREA)].map(key => [key, `${id}.${key}`])),
-    modes: { Time: 'Time', SunriseSunset: 'SunriseSunset', GoldenHour: 'GoldenHour' },
+    modes: { Time: 'Time', SunriseSunset: 'SunriseSunset', GoldenHour: 'GoldenHour', SunProtect: 'SunProtect' },
 });
 
 /** Icon of an area: the one the user chose or the default one */
@@ -94,6 +94,9 @@ export function setSetting(config, attr, value) {
         config[attr] = value;
     }
 }
+
+/** The area has no drive times, its shutters only do the sun protection (and follow buttons and alarms) */
+export const isSunProtectOnly = (config, area) => getSetting(config, area.attrs.automatic) === area.modes.SunProtect;
 
 /* ------------------------------------------------------------------ names and texts */
 
@@ -241,7 +244,7 @@ export function cleanAreas(list, ignored) {
                 ignored?.add(`areas.${key}`);
             }
         }
-        if (!['Time', 'SunriseSunset', 'GoldenHour'].includes(area.automatic)) {
+        if (!['Time', 'SunriseSunset', 'GoldenHour', 'SunProtect'].includes(area.automatic)) {
             area.automatic = NEW_AREA.automatic;
         }
         result.push(area);

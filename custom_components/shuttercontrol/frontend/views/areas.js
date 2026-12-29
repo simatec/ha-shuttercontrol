@@ -1,7 +1,7 @@
 /**
  * The page "Areas": times and automatic of the areas; own areas can be added, moved and deleted.
  */
-import { areaIcon, areaText, createArea, getAreas, getSetting, MAX_AREAS, moveShutters, shuttersOfArea } from '../lib/areas.js';
+import { areaIcon, areaText, createArea, getAreas, getSetting, isSunProtectOnly, MAX_AREAS, moveShutters, shuttersOfArea } from '../lib/areas.js';
 import { ask, menuButton } from '../lib/dialogs.js';
 import { button, expansionCard, h, setText, toStr, uid } from '../lib/dom.js';
 import { createFields, focusField, selectInput, settingsRow } from '../lib/fields.js';
@@ -69,21 +69,25 @@ export class AreasView {
             timeRows.map(row => row.el),
         );
         const others = fields.rows.filter(row => row.dataset.type !== 'time');
+        const sunOnlyNote = h('p', { class: 'note sun-only' }, t('area sun protection help'));
         const el = expansionCard(ctx, {
             id: area.id,
             icon: symbol,
             title: name,
             subtitle: times,
             menu: area.own ? menuButton(ctx, () => this.menuItems(area), { 'data-action': 'area-menu' }) : null,
-            content: [others.slice(0, 3), table, others.slice(3)],
+            content: [others.slice(0, 3), sunOnlyNote, table, others.slice(3)],
         });
         const sync = () => {
             const { draft } = store;
             const onlyTime = isOnlyTime(draft, area);
+            const sunOnly = isSunProtectOnly(draft, area);
             fields.sync();
             for (const row of timeRows) {
-                row.sync(onlyTime, store.dirty);
+                row.sync(onlyTime, store.dirty, sunOnly);
             }
+            sunOnlyNote.hidden = !sunOnly;
+            table.hidden = timeRows.every(row => row.el.hidden);
             setText(name, areaText(t, draft, area, 'name'));
             const chosen = getSetting(draft, area.attrs.icon);
             if (chosen !== shownIcon) {
@@ -94,7 +98,8 @@ export class AreasView {
             const up = onlyTime ? time('shutterUpMax') : `${time('shutterUpMin')} – ${time('shutterUpMax')}`;
             const down = [!onlyTime && time('shutterDownMin'), time('shutterDown')].filter(Boolean).join(' – ');
             const count = shuttersOfArea(store.shutters, area.id).length;
-            setText(times, [t('opens %s', up), t('closes %s', down), t('%s shutters', count)].join(' · '));
+            const schedule = sunOnly ? [t('Only sun protection')] : [t('opens %s', up), t('closes %s', down)];
+            setText(times, [...schedule, t('%s shutters', count)].join(' · '));
         };
         return { id: area.id, el, sync };
     }
@@ -118,8 +123,8 @@ export class AreasView {
                 el: h('div', { class: 'time-row' }, label, cell),
                 cells: [cell],
                 /** A row that is only shown for a wrong value stays until the changes are saved, not only until it is right */
-                sync(onlyTime, dirty) {
-                    const isUsed = !field.row.visible || field.row.visible(onlyTime);
+                sync(onlyTime, dirty, sunOnly) {
+                    const isUsed = !sunOnly && (!field.row.visible || field.row.visible(onlyTime));
                     this.wasWrong = !isUsed && (this.cells.some(el => !el.hidden) || (this.wasWrong && dirty));
                     this.el.hidden = !isUsed && !this.wasWrong;
                     this.cells.forEach(el => (el.hidden = this.el.hidden));

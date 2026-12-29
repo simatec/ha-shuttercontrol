@@ -245,3 +245,22 @@ async def test_drives(hass: HomeAssistant, freezer: FrozenDateTimeFactory, caplo
     assert "Office down" in caplog.text
     await hass.config_entries.async_unload(entry.entry_id)
     assert "ERROR" not in caplog.text
+
+
+async def test_area_without_times(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """The times of an area that only does the sun protection are unknown, also after a change of the mode."""
+    SimulatedCover(hass)
+    area = {**DEFAULT_AREA, **OFFICE, "automatic": "Time", "W_shutterDown": "12:20"}
+    events = [shutter(typeUp="area1", typeDown="area1")]
+    entry = await setup(hass, make_entry(*events, areas=[area]))
+    await run_for(hass, freezer, 12)
+    names = ("office", "living_area")
+    sensors = [f"sensor.shuttercontrol_{way}_time_{name}" for way in ("up", "down") for name in names]
+    assert "unknown" not in [hass.states.get(sensor).state for sensor in sensors]
+
+    changed = {**entry.options, "areas": [{**area, "automatic": "SunProtect"}], "livingAutomatic": "livingSunProtect"}
+    hass.config_entries.async_update_entry(entry, options=validate_config(changed))
+    await hass.config_entries.async_reload(entry.entry_id)
+    await run_for(hass, freezer, 12)
+    assert [hass.states.get(sensor).state for sensor in sensors] == ["unknown"] * 4
+    await hass.config_entries.async_unload(entry.entry_id)

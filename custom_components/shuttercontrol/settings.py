@@ -70,7 +70,7 @@ _ENTITY_FIELDS = (
     "alarmFire",
     "pauseEntity",
 )
-_AUTOMATICS = ("Time", "SunriseSunset", "GoldenHour")
+_AUTOMATICS = ("Time", "SunriseSunset", "GoldenHour", "SunProtect")
 _CHOICES = {f"{area}Automatic": tuple(f"{area}{mode}" for mode in _AUTOMATICS) for area in BASE_AREAS}
 _AREA_TIMES = tuple(key for key, value in DEFAULT_AREA.items() if "_shutter" in key and value)
 _AREA_OPTIONAL_TIMES = tuple(key for key, value in DEFAULT_AREA.items() if "_shutter" in key and not value)

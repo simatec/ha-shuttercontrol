@@ -146,7 +146,7 @@ Die Linie und **Als Nächstes** zeigen nur Fahrten mit fester Uhrzeit: Bereiche,
 
 Darunter gibt es eine Karte für jeden Bereich, den mindestens ein Gerät zum Öffnen oder Schließen verwendet:
 
-- Unter dem Namen stehen die Öffnungs- und Schließzeit von heute
+- Unter dem Namen stehen die Öffnungs- und Schließzeit von heute. Bei einem [Bereich ohne Fahrzeiten](#bereich-ohne-fahrzeiten) steht dort **Nur Sonnenschutz** und der Button für die Automatik fehlt
 - Der erste Button schaltet die Automatik des Bereichs ein und aus. Mit den Pfeilen und der Sonne öffnest du die Geräte, fährst sie in den Sonnenschutz und schließt sie
 - Wähle den Namen des Bereichs aus, um die Zeiten und eine Erklärung zu sehen. „Geräte: 1 von 3“ bedeutet zum Beispiel, dass die Automatik nur eines von drei Geräten schaltet, siehe [Bereich oder Bereich (Automatik)](#bereich-oder-bereich-automatik)
 - **Weitere Geräte** enthält die Geräte, die zu keinem Bereich gehören. Bereiche ohne Geräte zeigt die Übersicht nicht an, du findest sie auf der Seite **Bereiche**
@@ -357,7 +357,7 @@ Die Abweichung gilt nur für das Ende einer Fahrt, die ShutterControl gestartet 
 
 ## Bereiche
 
-Ein Bereich ist eine Gruppe von Geräten mit gemeinsamen Zeiten. Wohnbereich, Schlafbereich und Kinderbereich sind fest eingebaut. Ein Gerät gehört zu einem Bereich, wenn du den Bereich bei **Öffnen nach** oder **Schließen nach** auswählst. Es kann für das Öffnen einen anderen Bereich verwenden als für das Schließen.
+Ein Bereich ist eine Gruppe von Geräten mit gemeinsamen Zeiten oder [ohne Fahrzeiten](#bereich-ohne-fahrzeiten). Wohnbereich, Schlafbereich und Kinderbereich sind fest eingebaut. Ein Gerät gehört zu einem Bereich, wenn du den Bereich bei **Öffnen nach** oder **Schließen nach** auswählst. Es kann für das Öffnen einen anderen Bereich verwenden als für das Schließen.
 
 ![Seite Bereiche mit den Einstellungen des Wohnbereichs](../img/de/areas.png)
 
@@ -365,7 +365,7 @@ Ein Bereich ist eine Gruppe von Geräten mit gemeinsamen Zeiten. Wohnbereich, Sc
 |---|---|---|
 | **Name** | – | Eingebaute Bereiche: leer = Standardname. Höchstens 50 Zeichen |
 | **Symbol** | – | Steht auf den Seiten **Übersicht** und **Bereiche** neben dem Bereich. Durchsuche alle Symbole von Home Assistant, zum Beispiel „sofa“ oder „desk“ (auf Englisch), oder gib den Namen eines Symbols aus einem anderen Symbolpaket ein. Das Kreuz stellt das Standardsymbol wieder her |
-| **Art der Automatik** | Sonnenauf- und -untergang | **Feste Uhrzeiten**, **Sonnenauf- und -untergang** oder **Goldene Stunde** |
+| **Art der Automatik** | Sonnenauf- und -untergang | **Feste Uhrzeiten**, **Sonnenauf- und -untergang**, **Goldene Stunde** oder **Nur Sonnenschutz (keine Fahrzeiten)**, siehe [Bereich ohne Fahrzeiten](#bereich-ohne-fahrzeiten) |
 | **Frühestens öffnen** | siehe unten | Nicht bei **Feste Uhrzeiten**. Geht die Sonne früher auf, wartet der Bereich bis zu dieser Uhrzeit |
 | **Spätestens öffnen** | siehe unten | Spätestens um diese Uhrzeit öffnet der Bereich. Bei **Feste Uhrzeiten** heißt das Feld **Öffnen** und ist die Uhrzeit zum Öffnen |
 | **Frühestens schließen** | leer | Nicht bei **Feste Uhrzeiten**. Geht die Sonne früher unter, schließt der Bereich trotzdem erst zu dieser Uhrzeit. Leer: keine Grenze |
@@ -400,6 +400,12 @@ Für die Zeiten gibt es eine Spalte **Arbeitswoche** und eine Spalte **Wochenend
 - Benennst du einen Bereich um, bleiben die IDs seiner Entitäten gleich. Löschst du ihn, werden seine Entitäten entfernt
 
 Fahren mehrere Bereiche zur gleichen Zeit, fahren sie nacheinander: Wohnbereich, Schlafbereich, Kinderbereich, dann die eigenen Bereiche in ihrer Reihenfolge. Innerhalb eines Bereichs fahren die Geräte mit dem Zusatz **(Automatik)** zuletzt.
+
+### Bereich ohne Fahrzeiten
+
+Mit der Art **Nur Sonnenschutz (keine Fahrzeiten)** ist ein Bereich nur eine Gruppe. Seine Geräte öffnen und schließen nicht nach Zeit. Sonnenschutz, die Buttons des Bereichs, Fenster und Alarme funktionieren wie immer. Die Einstellungen zu den Zeiten sind ausgeblendet, gespeicherte Zeiten bleiben erhalten. Nur beim Wohnbereich bleibt die **Pause zwischen den einzelnen Geräten** sichtbar, weil sie auch für die Buttons aller Bereiche und das späte Schließen gilt.
+
+**Beispiel:** Eine Markise auf der Terrasse soll nur den Sonnenschutz übernehmen. Lege den eigenen Bereich „Terrasse“ an und stelle **Art der Automatik** auf **Nur Sonnenschutz (keine Fahrzeiten)**. Wähle in den Einstellungen der Markise bei **Öffnen nach** (Einfahren) und **Schließen nach** (Ausfahren) „Terrasse“ und stelle den [Sonnenschutz](#sonnenschutz) ein.
 
 ### Bereich oder Bereich (Automatik)
 

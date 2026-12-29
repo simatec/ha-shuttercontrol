@@ -140,6 +140,19 @@ def test_invalid(changes: dict[str, Any], message: str) -> None:
         validate_config({**DEFAULT_CONFIG, **changes})
 
 
+def test_area_without_times() -> None:
+    """An area that only does the sun protection keeps its times."""
+    area = {"id": "area1", "name": "Terrace", "automatic": "SunProtect", "W_shutterDown": "20:10"}
+    row = shutter(typeUp="area1", typeDown="area1-auto")
+    changes = {"areas": [area], "livingAutomatic": "livingSunProtect", "events": [row]}
+    config = validate_config({**DEFAULT_CONFIG, **changes})
+    assert config["areas"][0]["automatic"] == "SunProtect"
+    assert config["areas"][0]["W_shutterDown"] == "20:10"
+    assert config["livingAutomatic"] == "livingSunProtect"
+    with pytest.raises(InvalidConfig, match="W_shutterDown: a time"):
+        validate_config({**DEFAULT_CONFIG, "areas": [{**area, "W_shutterDown": "x"}]})
+
+
 def test_levels_of_number_entities() -> None:
     """Only covers are limited to 100, number entities may work with 0-255."""
     for entity in ("number.a", "input_number.a"):

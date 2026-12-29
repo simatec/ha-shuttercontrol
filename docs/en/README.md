@@ -146,7 +146,7 @@ The line and **Next** only show moves with a fixed time: areas, sunrise, sunset 
 
 Below, there is one card for each area that at least one device uses for opening or closing:
 
-- Below the name are the opening and closing time of today
+- Below the name are the opening and closing time of today. An [area without drive times](#area-without-drive-times) shows **Only sun protection** there and has no button for the automatic
 - The first button switches the automatic of the area on and off. The arrows and the sun open the devices, move them into the sun protection and close them
 - Select the name of the area to see the times and an explanation. For example, "Devices: 1 of 3" means that the automatic only switches one of three devices, see [Area or area (automatic)](#area-or-area-automatic)
 - **Other devices** contains the devices that do not belong to an area. Areas that no device uses are not shown in the overview, you find them on the page **Areas**
@@ -357,7 +357,7 @@ The deviation only applies to the end of a drive that ShutterControl started, ne
 
 ## Areas
 
-An area is a group of devices with common times. The living area, the sleeping area and the children's area are built in. A device belongs to an area if you select the area under **Open by** or **Close by**. It can use one area for opening and another one for closing.
+An area is a group of devices with common times or [without drive times](#area-without-drive-times). The living area, the sleeping area and the children's area are built in. A device belongs to an area if you select the area under **Open by** or **Close by**. It can use one area for opening and another one for closing.
 
 ![Page Areas with the settings of the living area](../img/en/areas.png)
 
@@ -365,7 +365,7 @@ An area is a group of devices with common times. The living area, the sleeping a
 |---|---|---|
 | **Name** | – | Built-in areas: empty = default name. At most 50 characters |
 | **Icon** | – | Shown next to the area on the pages **Overview** and **Areas**. Search all icons of Home Assistant, for example "sofa" or "desk" (in English), or enter the name of an icon from another icon set. The cross brings back the default icon |
-| **Type of automatic control** | Sunrise and sunset | **Fixed times**, **Sunrise and sunset** or **Golden hour** |
+| **Type of automatic control** | Sunrise and sunset | **Fixed times**, **Sunrise and sunset**, **Golden hour** or **Only sun protection (no drive times)**, see [Area without drive times](#area-without-drive-times) |
 | **Open at the earliest** | see below | Not with **Fixed times**. If the sun rises earlier, the area waits until this time |
 | **Open at the latest** | see below | The area opens at this time at the latest. With **Fixed times** the field is called **Open** and is the opening time |
 | **Close at the earliest** | empty | Not with **Fixed times**. If the sun sets earlier, the area still closes only at this time. Empty: no limit |
@@ -400,6 +400,12 @@ There is one column of times for the **Working week** and one for the **Weekend*
 - If you rename an area, the ids of its entities stay the same. If you delete it, its entities are removed
 
 If several areas drive at the same time, they do this one after the other: living area, sleeping area, children's area, then the own areas in their order. Within an area the devices with the addition **(automatic)** drive last.
+
+### Area without drive times
+
+With the type **Only sun protection (no drive times)** an area is just a group. Its devices do not open or close by time. Sun protection, the buttons of the area, windows and alarms work as always. The settings for the times are hidden, stored times are kept. Only the living area still shows **Pause between the individual devices**, because it also applies to the buttons of all areas and to the late closing.
+
+**Example:** An awning on the terrace is meant to do the sun protection only. Create the own area "Terrace" and set **Type of automatic control** to **Only sun protection (no drive times)**. In the settings of the awning select "Terrace" under **Open by** (retracting) and **Close by** (extending) and set up the [sun protection](#sun-protection).
 
 ### Area or area (automatic)
 

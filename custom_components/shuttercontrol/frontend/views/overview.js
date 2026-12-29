@@ -4,7 +4,7 @@
 import { button, h, icon, iconButton, isTrue, setText, switchInput } from '../lib/dom.js';
 import { openDialog, toast } from '../lib/dialogs.js';
 import { canTilt, domainOf, entityName, entityValue, formatLevel, formatNumber, isOn, isUnavailable, levelInfo } from '../lib/ha.js';
-import { areaIcon, areaOfShutter, areaText, getAreas, getSetting } from '../lib/areas.js';
+import { areaIcon, areaOfShutter, areaText, getAreas, getSetting, isSunProtectOnly } from '../lib/areas.js';
 import { splitColumns } from '../lib/columns.js';
 import { deviceName, extendedLevel, isAwning, isBlind, labelText, retractedLevel, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { countText } from '../lib/plural.js';
@@ -191,7 +191,7 @@ export class OverviewView {
                   ]
                 : [],
         );
-        const key = JSON.stringify([areas.map(area => [area.id, getSetting(config, area.attrs.name), getSetting(config, area.attrs.icon)]), shutters]);
+        const key = JSON.stringify([areas.map(area => [area.id, ...['name', 'icon', 'automatic'].map(attr => getSetting(config, area.attrs[attr]))]), shutters]);
         this.config = config;
         if (key === this.key) {
             this.updateSummary();
@@ -660,18 +660,26 @@ export class OverviewView {
         const [head] = section.children;
         const [main] = head.children;
         const name = text('name');
+        // without drive times there is nothing to show and no automatic to switch
+        const sunOnly = isSunProtectOnly(this.config, area);
         main.lastChild.append(
             h(
                 'div',
                 { class: 'section-times' },
-                this.areaTime(`info.upTime${area.token}`, 'opens %s', 'arrow-up'),
-                this.areaTime(`info.downTime${area.token}`, 'closes %s', 'arrow-down'),
+                sunOnly
+                    ? h('span', { class: 'times-badge' }, icon('sun-angle'), t('Only sun protection'))
+                    : [
+                          this.areaTime(`info.upTime${area.token}`, 'opens %s', 'arrow-up'),
+                          this.areaTime(`info.downTime${area.token}`, 'closes %s', 'arrow-down'),
+                      ],
             ),
         );
         // the heading stays a heading, the button lies on top of it
         main.append(h('button', { type: 'button', class: 'cover', 'aria-label': name, title: name, 'data-action': 'area-details', onclick: () => this.openArea(area) }));
+        if (!sunOnly) {
+            head.append(this.stateChip(`control.auto${area.token}`, text('auto'), 'refresh-auto', t('Automatic'), { title: text('auto') }));
+        }
         head.append(
-            this.stateChip(`control.auto${area.token}`, text('auto'), 'refresh-auto', t('Automatic'), { title: text('auto') }),
             h('div', { class: 'section-actions' }, AREA_ACTIONS.map(action => this.control(`${action.id}${area.token}`, text(action.id), action.icon))),
         );
         return section;
@@ -700,21 +708,23 @@ export class OverviewView {
             updaters.push(() => setText(value, this.formatValue(id)));
             return h('div', { class: 'list-row' }, icon(iconName), h('span', null, t(label)), value);
         };
-        const input = this.stateSwitch(`control.auto${area.token}`, text('auto'), updaters);
+        const schedule = () => [
+            time(`info.upTime${area.token}`, 'Opening today', 'arrow-up'),
+            time(`info.downTime${area.token}`, 'Closing today', 'arrow-down'),
+            h(
+                'label',
+                { class: 'list-row' },
+                icon('refresh-auto'),
+                h('span', null, t('Automatic'), h('small', null, t('for %s of %s shutters', automatic.length, all.length))),
+                this.stateSwitch(`control.auto${area.token}`, text('auto'), updaters),
+            ),
+            h('p', { class: 'info-note' }, t('area automatic help')),
+        ];
         const close = this.openInfo(
             {
                 title: text('name'),
                 content: [
-                    time(`info.upTime${area.token}`, 'Opening today', 'arrow-up'),
-                    time(`info.downTime${area.token}`, 'Closing today', 'arrow-down'),
-                    h(
-                        'label',
-                        { class: 'list-row' },
-                        icon('refresh-auto'),
-                        h('span', null, t('Automatic'), h('small', null, t('for %s of %s shutters', automatic.length, all.length))),
-                        input,
-                    ),
-                    h('p', { class: 'info-note' }, t('area automatic help')),
+                    isSunProtectOnly(this.config, area) ? h('p', { class: 'info-note' }, t('area sun protection help')) : schedule(),
                     closing.length ? h('p', { class: 'info-note' }, this.closingNote(closing).textContent) : null,
                 ],
                 actions: [

@@ -72,6 +72,16 @@ def area_name(config: Mapping[str, Any], token: str) -> str:
     return config.get(f"name{token}") or ""
 
 
+def has_times(config: Mapping[str, Any], area: str) -> bool:
+    """Check whether the schedule drives the shutters of a value of typeUp or typeDown.
+
+    False for an area that only does the sun protection ("SunProtect"), also for its "-auto" variant: such a value
+    counts like "off" for all drives. True for every value that is no area.
+    """
+    area_id = area.removesuffix("-auto")
+    return config.get(f"{area_id}Automatic") != f"{area_id}SunProtect"
+
+
 def is_own_down_action(action: str) -> bool:
     """Check whether lastAutoAction is the scheduled down drive of an own area."""
     return _OWN_DOWN_ACTION.fullmatch(action) is not None

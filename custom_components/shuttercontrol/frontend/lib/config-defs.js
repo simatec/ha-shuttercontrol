@@ -24,7 +24,7 @@
  *   check()                own check instead of checkField()
  * }
  */
-import { areaText, areaTypes, checkAreaName, getAreas, getSetting } from './areas.js';
+import { areaText, areaTypes, checkAreaName, getAreas, getSetting, isSunProtectOnly } from './areas.js';
 import { isTrue, toStr } from './dom.js';
 import { canTilt, contactDefaults, isEntityId, tiltedDefault } from './ha.js';
 
@@ -76,6 +76,15 @@ const shownIfWrong = field => ({
     visible: config => field.visible(config) || !!checkField(field, getSetting(config, field.attr), config)?.blocking,
 });
 
+/** Settings that only concern the drive times: not used by an area without them, only shown there if wrong */
+const scheduleOnly = (area, field) => ({
+    ...field,
+    visible: config =>
+        isSunProtectOnly(config, area)
+            ? !!checkField(field, getSetting(config, field.attr), config)?.blocking
+            : !field.visible || field.visible(config),
+});
+
 /** Settings of one area. The times have the property `row`, they are shown in a table. */
 export function areaFields(area) {
     const { attrs, modes } = area;
@@ -97,6 +106,7 @@ export function areaFields(area) {
                 option(modes.Time, 'Only by time'),
                 option(modes.SunriseSunset, 'Sunrise and sunset'),
                 option(modes.GoldenHour, 'Golden hour'),
+                option(modes.SunProtect, 'Only sun protection (no drive times)'),
             ],
         },
         ...TIME_ROWS.flatMap(row =>
@@ -109,24 +119,27 @@ export function areaFields(area) {
                 optional: row.optional,
                 notAfter: row.notAfter && attrs[`${column.prefix}_${row.notAfter}`],
                 visible: row.visible && (config => row.visible(isOnlyTime(config, area))),
-            })).map(field => (row.notAfter ? shownIfWrong(field) : field)),
+            })).map(field => scheduleOnly(area, row.notAfter ? shownIfWrong(field) : field)),
         ),
-        {
-            attr: attrs.driveDelayUp,
-            label: 'Time delay for driving the shutters (seconds)',
-            type: 'number',
-            unit: 's',
-            area,
-            limits: [0, Infinity],
-        },
-        { attr: attrs.schoolfree, label: 'Use school holidays', type: 'checkbox', area },
-        {
+        // the delay of the living area is also used by the buttons and the late closing
+        ...[
+            {
+                attr: attrs.driveDelayUp,
+                label: 'Time delay for driving the shutters (seconds)',
+                type: 'number',
+                unit: 's',
+                area,
+                limits: [0, Infinity],
+            },
+        ].map(field => (area.id === 'living' ? field : scheduleOnly(area, field))),
+        scheduleOnly(area, { attr: attrs.schoolfree, label: 'Use school holidays', type: 'checkbox', area }),
+        scheduleOnly(area, {
             attr: attrs.triggerAuto,
             label: 'Entity that turns the automatic on and off',
             type: 'entity',
             kind: 'boolean',
             area,
-        },
+        }),
     ];
 }
 

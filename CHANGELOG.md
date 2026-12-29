@@ -1,4 +1,7 @@
 ## Changelog
+### 0.10.0 (2026-12-29)
+* (simatec) areas without drive times, e.g. for an awning that only does the sun protection: new type of the automatic "Only sun protection"
+
 ### 0.9.1 (2026-12-29)
 * (simatec) devices have a permanent id: after changing the name or the entity all entities, their history and the switches stay, existing installations are converted
 * (simatec) full license text of SunCalc
