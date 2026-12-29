@@ -809,6 +809,8 @@ Die Lamellen müssen sich auf eine Position stellen lassen: die Neigung der Jalo
 
 Karte **Lamellen** im Tab Allgemein. Die Werte sind 0 bis 100 %, bei `number` und `input_number` der Bereich der Entität. Leer: Die Lamellen bleiben, wie sie sind.
 
+![Karte Lamellen einer Jalousie](../img/de/blind-slats.png)
+
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | **Entität für die Lamellen** | leer | Nur wenn die Lamellen eine eigene Entität haben. Leer: Lamellen der Jalousie-Entität |
@@ -826,9 +828,11 @@ Karte **Lamellen** im Tab Allgemein. Die Werte sind 0 bis 100 %, bei `number` un
 
 Dieselbe Position mit anderen Lamellen ist üblich: geschlossen am Abend mit geschlossenen Lamellen und Sonnenschutz mit halb offenen Lamellen. Beginn und Ende des Sonnenschutzes, das Schließen am Abend und das Ende eines Alarms stellen dann nur die Lamellen.
 
-- Das Stellen der Lamellen ändert die gemeldete Position oft um einige Prozent. Das zählt nicht als Bedienung von Hand. Die **Erlaubte Abweichung** ist bei neuen Jalousien 3 %
+- Das Stellen der Lamellen ändert die gemeldete Position oft um einige Prozent. Das zählt nicht als Bedienung von Hand. Dasselbe gilt deshalb, wenn du die Jalousie um höchstens 10 % bewegst und sich dabei die Lamellen drehen. Die **Erlaubte Abweichung** ist bei neuen Jalousien 3 %
 - Die Lamellen kannst du im Dialog der Jalousie in der Übersicht verstellen. Das startet nicht den manuellen Modus und bleibt bis zur nächsten automatischen Fahrt
 - Startet Home Assistant während einer Folge neu, stellt ShutterControl die Lamellen noch, wenn die Jalousie auf der Position steht und das Speichern höchstens 15 Minuten zurückliegt
+
+![Dialog einer Jalousie mit dem Schieberegler für die Lamellen](../img/de/blind-dialog.png)
 
 ## Markisen
 

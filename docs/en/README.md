@@ -809,6 +809,8 @@ The slats must be able to move to a position: the tilt of the blind entity itsel
 
 Card **Slats** in the tab General. The values are 0 to 100 %, for `number` and `input_number` the range of the entity. Empty: the slats stay as they are.
 
+![Slats card of a venetian blind](../img/en/blind-slats.png)
+
 | Setting | Default | Meaning |
 |---|---|---|
 | **Slats entity** | empty | Only if the slats have an entity of their own. Empty: slats of the blind entity |
@@ -826,9 +828,11 @@ Card **Slats** in the tab General. The values are 0 to 100 %, for `number` and `
 
 The same position with other slats is common: closed in the evening with closed slats, and sun protection with half open slats. Start and end of the sun protection, closing in the evening and the end of an alarm then only tilt the slats.
 
-- Tilting often changes the reported position by a few percent. This does not count as manual operation. The **Allowed deviation** of new venetian blinds is 3 %
+- Tilting often changes the reported position by a few percent. This does not count as manual operation. The same therefore applies if you move the blind by 10 % or less and the slats turn along. The **Allowed deviation** of new venetian blinds is 3 %
 - You can tilt the slats in the dialog of the blind in the overview. This does not start the manual mode and lasts until the next automatic drive
 - If Home Assistant restarts during a sequence, ShutterControl still tilts the slats if the blind is at the position and the stored data is at most 15 minutes old
+
+![Dialog of a venetian blind with the slider for the slats](../img/en/blind-dialog.png)
 
 ## Awnings
 
