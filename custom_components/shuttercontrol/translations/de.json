@@ -128,6 +128,7 @@
               "button": "Taste",
               "catch_up": "Verpasste Fahrt nachgeholt",
               "pause_end": "Ende der Pause",
+              "lock_end": "Das Schließen ist nicht mehr gesperrt",
               "sleep_end": "Niemand schläft mehr",
               "manual_end": "Ende des manuellen Modus",
               "panel": "Im Panel bedient",

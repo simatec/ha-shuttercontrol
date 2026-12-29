@@ -356,7 +356,7 @@ export class OverviewView {
 
     /** What holds a shutter, as the backend decides it. A pause of all shutters is included. */
     heldOf(shutter) {
-        return (this.live.running && this.live.held[deviceName(shutter.name)]) || { paused: false, sleep: false };
+        return (this.live.running && this.live.held[deviceName(shutter.name)]) || { paused: false, sleep: false, locked: false };
     }
 
     /** Why it is paused: `{ by }` with the name of the entity if it is not the switch */
@@ -391,8 +391,8 @@ export class OverviewView {
     /** The automatic does not open or close the shutter at the moment */
     isHeld(shutter, direction) {
         const manual = this.live.values[`shutters.autoState.${deviceName(shutter.name)}`]?.val === 'Manu_Mode';
-        const { paused, sleep } = this.heldOf(shutter);
-        return paused || (sleep && direction === 'up') || (manual && shutter.holds[direction]);
+        const { paused, sleep, locked } = this.heldOf(shutter);
+        return paused || (sleep && direction === 'up') || (locked && direction === 'down') || (manual && shutter.holds[direction]);
     }
 
     isNight(shutter) {
@@ -748,6 +748,7 @@ export class OverviewView {
         const mark = (name, text) => h('span', { class: `held ${name}`, title: text }, icon(name), h('span', { class: 'visually-hidden' }, text));
         const pause = mark('pause', t('Paused'));
         const sleep = mark('power-sleep', t('sleep mark'));
+        const lock = mark('lock', t('closing lock mark'));
         const stop = iconButton('stop', `${shutter.name}: ${t('Stop')}`, () => {
             row.cancel();
             void this.send(
@@ -765,6 +766,7 @@ export class OverviewView {
             // the summary shows a pause of all shutters
             pause.hidden = !shutter.enabled || !this.ownPause(shutter);
             sleep.hidden = !shutter.enabled || !this.heldOf(shutter).sleep;
+            lock.hidden = !shutter.enabled || !this.heldOf(shutter).locked;
             setText(state, text);
             state.classList.toggle('alarm', alarm);
             state.classList.toggle('sun', sun && shutter.enabled);
@@ -794,7 +796,7 @@ export class OverviewView {
             'button',
             { type: 'button', class: 'shutter-main', 'data-action': 'details', title: shutter.name, onclick: () => this.openDetails(shutter, row) },
             symbol,
-            h('span', { class: 'shutter-text' }, h('span', { class: 'shutter-name' }, h('span', null, shutter.name), pause, sleep, off), state),
+            h('span', { class: 'shutter-text' }, h('span', { class: 'shutter-name' }, h('span', null, shutter.name), pause, sleep, lock, off), state),
         );
         row.el = h('li', { class: `shutter${shutter.enabled ? '' : ' disabled'}`, 'data-shutter': shutter.name }, main, stop, controls ? h('div', { class: 'level' }, controls) : null);
         return row;

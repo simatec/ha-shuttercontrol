@@ -13,6 +13,7 @@ export const domainOf = entityId => String(entityId).split('.')[0];
 export const LEVEL_DOMAINS = ['cover', 'number', 'input_number'];
 const NUMBER_DOMAINS = ['sensor', 'number', 'input_number'];
 const BOOLEAN_DOMAINS = ['binary_sensor', 'input_boolean', 'switch', 'calendar', 'schedule'];
+const LOCK_DOMAINS = [...BOOLEAN_DOMAINS, 'lock'];
 const CONTACT_DOMAINS = ['binary_sensor', 'sensor', 'input_boolean', 'switch', 'input_select', 'select'];
 /** Covers that are a window or a door */
 const CONTACT_COVERS = ['window', 'door', 'garage', 'gate'];
@@ -26,6 +27,7 @@ export const ENTITY_KINDS = {
         CONTACT_DOMAINS.includes(domainOf(state.entity_id)) ||
         (domainOf(state.entity_id) === 'cover' && CONTACT_COVERS.includes(state.attributes.device_class)),
     boolean: state => BOOLEAN_DOMAINS.includes(domainOf(state.entity_id)),
+    lock: state => LOCK_DOMAINS.includes(domainOf(state.entity_id)),
     temperature: state => {
         const domain = domainOf(state.entity_id);
         return (
@@ -45,8 +47,18 @@ export const ENTITY_KINDS = {
     },
 };
 
-export function entityName(state) {
-    return String(state?.attributes?.friendly_name || state?.entity_id || '');
+/** Name of the area of an entity, or of its device */
+function areaName(hass, entityId) {
+    const entity = hass?.entities?.[entityId];
+    const area = entity?.area_id || hass?.devices?.[entity?.device_id]?.area_id;
+    return String(hass?.areas?.[area]?.name || '');
+}
+
+/** With `hass` the area is added if the name does not contain it: many devices are just called "Shutter" */
+export function entityName(state, hass) {
+    const name = String(state?.attributes?.friendly_name || state?.entity_id || '');
+    const area = hass && state?.attributes?.friendly_name ? areaName(hass, state.entity_id) : '';
+    return area && !name.toLowerCase().includes(area.toLowerCase()) ? `${name} ${area}` : name;
 }
 
 export function isUnavailable(state) {
@@ -222,7 +234,7 @@ export function findEntities(hass, kind, query, all) {
         if (!all && filter && !filter(state)) {
             continue;
         }
-        const name = entityName(state);
+        const name = entityName(state, hass);
         const text = `${name} ${state.entity_id}`.toLowerCase();
         if (words.every(word => text.includes(word))) {
             result.push({ id: state.entity_id, name, state });

@@ -153,7 +153,7 @@ Darunter gibt es eine Karte für jeden Bereich, den mindestens ein Gerät zum Ö
 
 ![Dialog des Wohnbereichs mit den Zeiten von heute und dem Schalter für die Automatik](../img/de/area-dialog.png)
 
-Jedes Gerät hat eine eigene Zeile mit einem kleinen Bild des Fensters, seinem Zustand und einem Schieberegler. Geräte ohne Position haben stattdessen zwei Buttons. Während ein Gerät fährt, erscheint ein Button zum Stoppen, wenn das Gerät das unterstützt. Fahren und Stoppen zählen hier als [manuelle Fahrt](#manueller-modus). Eine kleine durchgestrichene Uhr neben dem Namen bedeutet, dass eine Automatik dieses Geräts ausgeschaltet ist. Weitere Zeichen zeigen **Pausiert** und „Jemand schläft“.
+Jedes Gerät hat eine eigene Zeile mit einem kleinen Bild des Fensters, seinem Zustand und einem Schieberegler. Geräte ohne Position haben stattdessen zwei Buttons. Während ein Gerät fährt, erscheint ein Button zum Stoppen, wenn das Gerät das unterstützt. Fahren und Stoppen zählen hier als [manuelle Fahrt](#manueller-modus). Eine kleine durchgestrichene Uhr neben dem Namen bedeutet, dass eine Automatik dieses Geräts ausgeschaltet ist. Weitere Zeichen zeigen **Pausiert**, „Jemand schläft“ und „Das Schließen ist gesperrt“.
 
 Wähle den Namen eines Geräts aus, um seine Details zu sehen. Dort schaltest du automatisches Öffnen, Schließen, den Sonnenschutz und die **Pause** ein und aus. Bei Jalousien und Markisen mit Neigung gibt es dort auch einen Schieberegler dafür:
 
@@ -214,7 +214,7 @@ Die Einstellungen eines Geräts haben drei Tabs: **Allgemein**, **Sonnenschutz**
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | **Entität des Rollladens** | – | Die `cover`-, `number`- oder `input_number`-Entität, die den Rollladen fährt |
-| **Name** | Name der Entität | Muss eindeutig sein. Aus ihm entstehen die Namen der Entitäten |
+| **Name** | Name der Entität, dazu ihr Bereich in Home Assistant, falls er noch nicht darin steht | Muss eindeutig sein. Aus ihm entstehen die Namen der Entitäten |
 | **Gerätetyp** | Rollladen | **Rollladen**, **Jalousie** (siehe [Jalousien](#jalousien)) oder **Markise** (siehe [Markisen](#markisen)). Zwischen Rollladen und Jalousie bleiben alle Einstellungen, mit der Markise ändern sich die Positionen |
 | **Aktiv** | an | Aus: Das Gerät wird gar nicht gesteuert, auch nicht bei Alarmen |
 
@@ -245,6 +245,7 @@ Bei einer [Jalousie](#jalousien) folgt hier die Karte **Lamellen**.
 | **Zustand bei gekipptem Fenster** (zum zweiten Kontakt) | an, falls passend | Pflichtfeld, nur mit dem zweiten Kontakt sichtbar: der Zustand, der „gekippt“ bedeutet |
 | **Rollladen bei Änderung am Fenster bewegen**, bei Markisen **Markise bei Änderung am Fenster bewegen** | Aus | Ob sich der Rollladen bewegt, wenn das Fenster geöffnet oder geschlossen wird |
 | **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)** | Aus | Was die Automatik bei offenem Fenster darf: nichts (**Aus**), nur öffnen, nur schließen oder beides |
+| **Entität, die das Schließen sperrt** | – | Zum Beispiel eine Garagentür oder ein Türschloss. Solange sie an ist (Schloss: nicht verriegelt), schließt die Automatik nicht, siehe [Schließen sperren](#schließen-sperren) |
 | **Position bei offenem Fenster** | 100 % | Position für das offene Fenster |
 | **Position bei gekipptem Fenster** | 50 % | Position für das gekippte Fenster. Nur sichtbar, wenn ein Zustand für das gekippte Fenster gewählt ist |
 | **Diese Positionen auch verwenden, wenn eine Automatik bei offenem oder gekipptem Fenster schließt** | aus | Lüftungsposition am Abend, siehe [Lüften](#lüften) |
@@ -319,7 +320,7 @@ Mit **nie höher fahren** ändert sich trotzdem der Modus: Alles, was danach kom
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| **Beim Öffnen des Fensters auch bei ausgeschalteter Automatik fahren** | aus | Gilt für das Öffnen und das Schließen des Fensters: Der Rollladen fährt dann auch, wenn seine Schalter für automatisches Öffnen oder Schließen aus sind |
+| **Bei Änderung am Fenster auch bei ausgeschalteter Automatik fahren** | aus | Gilt für das Öffnen und das Schließen des Fensters: Der Rollladen fährt dann auch, wenn seine Schalter für automatisches Öffnen oder Schließen aus sind |
 | **Erst in Zwischenposition fahren und später ganz schließen** | aus | Schließt in zwei Schritten, siehe [Zwischenposition](#zwischenposition) |
 | **Position in der Zwischenposition** | 50 % | Position des ersten Schritts |
 | **Verzögerung beim Öffnen des Fensters** | 0 s | Wartezeit, bevor der Rollladen auf das geöffnete Fenster reagiert |
@@ -563,7 +564,7 @@ Vom höchsten zum niedrigsten Vorrang:
 4. **Bedienung von Hand.** Der Schieberegler oder Befehl für ein einzelnes Gerät, die Fernbedienung, das Dashboard und die Buttons. Ein einzelner Schieberegler wird bei Rollläden nie gesperrt
 5. **Pause.** Die Automatik bewegt nichts
 6. **Manueller Modus** mit den Einstellungen **nicht automatisch öffnen** oder **schließen**. Das späte Schließen gilt trotzdem
-7. **Schlaf.** Verhindert nur das Öffnen
+7. **Schlaf** und **Entität, die das Schließen sperrt.** Der Schlaf verhindert nur das Öffnen, die Sperre nur das Schließen
 8. **Fenster.** Fahrten durch Öffnen und Schließen des Fensters und die Lüftungsposition
 9. **Zeitplan.** Bereiche, Sonnenaufgang und Sonnenuntergang, goldene Stunde, Sonnenhöhe, Helligkeitssensor, Zwischenposition und spätes Schließen. Es gilt, was zuletzt kommt. **Sommer**, **Weihnachtsposition** und **Zwischenposition** ändern, ob und wohin beim Schließen gefahren wird. Das späte Schließen beachtet weder den Schalter für automatisches Schließen noch Sommer und Weihnachten
 10. **Sonnenschutz.** Beginnt nur aus der offenen Position und nicht im manuellen Modus
@@ -773,7 +774,7 @@ Mit **Rollladen bei Änderung am Fenster bewegen** bewegt sich der Rollladen, we
 | **Öffnen und Schließen** | fährt hoch auf die Position für das offene oder gekippte Fenster | fährt zurück oder auf die Position, die inzwischen gilt |
 
 - Beim Öffnen fährt der Rollladen nur, wenn er weiter geschlossen ist als die Position für das Fenster
-- Ist der Schalter **Automatisch öffnen** des Rollladens aus, fährt er nicht hoch. Ist **Automatisch schließen** aus, fährt er nicht zurück. Mit **Beim Öffnen des Fensters auch bei ausgeschalteter Automatik fahren** änderst du das
+- Ist der Schalter **Automatisch öffnen** des Rollladens aus, fährt er nicht hoch. Ist **Automatisch schließen** aus, fährt er nicht zurück. Mit **Bei Änderung am Fenster auch bei ausgeschalteter Automatik fahren** änderst du das
 - **Verzögerung beim Öffnen des Fensters** und **Verzögerung beim Schließen des Fensters** verhindern Fahrten, wenn das Fenster nur kurz offen ist. Nach der Wartezeit wird das Fenster noch einmal geprüft
 
 ### Lüften
@@ -783,6 +784,16 @@ Mit **Diese Positionen auch verwenden, wenn eine Automatik bei offenem oder geki
 - Die Wartezeit ist **Wartezeit bis zur Prüfung**, standardmäßig 60 Sekunden
 - Bei offenem Fenster und **Position bei offenem Fenster** funktioniert es genauso, wenn **Automatik auch bei offenem Fenster oder offener Tür (Aussperrschutz)** das Schließen erlaubt
 - Es gilt nicht für Buttons und nicht während eines Frostalarms
+
+### Schließen sperren
+
+Wähle bei **Entität, die das Schließen sperrt** etwas, das unabhängig vom Fensterkontakt des Rollladens offen sein kann, zum Beispiel die Garagentür, durch die noch jemand ins Haus kommt. Solange sie an ist, schließen weder Zeitplan, Sonnenhöhe und Helligkeitssensor noch spätes Schließen, Zwischenposition, das Schließen des Fensters oder das Ende eines Alarms.
+
+- Geht sie aus und war inzwischen ein Schließen fällig (und danach kein Öffnen), wird es jetzt nachgeholt
+- Öffnen, Sonnenschutz, Buttons, die Bedienung von Hand und Alarme funktionieren weiter
+- Bei einem Schloss (`lock`) gilt alles außer „verriegelt“ als an
+- Ist die Entität nicht verfügbar, gilt ihr letzter Wert. War er nie bekannt, gilt sie als aus
+- Markisen haben das Feld nicht
 
 ### Beispiel: Terrassentür
 
@@ -1092,7 +1103,7 @@ Die IDs eines eigenen Bereichs enthalten seinen Namen, zum Beispiel `button.shut
 | Rollladen, Jalousie, Markise | `cover`, `number`, `input_number`. Ein `cover` verwendet Positionen von 0 (geschlossen) bis 100 (offen). Eine `number` darf andere Werte verwenden, zum Beispiel 0 bis 255 |
 | Fensterkontakt | Eine Entität mit festen Zuständen: `binary_sensor`, ein Griffsensor, `input_select`, `select`, `input_boolean`, `switch` oder ein `cover` für ein Fenster oder eine Tür. Zahlen werden als Zahlen verglichen (`0` und `0.0` sind gleich), Texte genau so, wie sie sind |
 | Lamellen | `cover` mit einstellbarer Neigung (oder dessen Position), `number` oder `input_number` |
-| Alarme, Urlaub, Automatik eines Bereichs, Pause, Schlaf, zusätzliche Bedingung | Nur Entitäten mit den Zuständen an / aus: `binary_sensor`, `input_boolean`, `switch`, `calendar` oder `schedule` |
+| Alarme, Urlaub, Automatik eines Bereichs, Pause, Schlaf, Sperre des Schließens (auch `lock`), zusätzliche Bedingung | Nur Entitäten mit den Zuständen an / aus: `binary_sensor`, `input_boolean`, `switch`, `calendar` oder `schedule` |
 | Temperatur, Helligkeit | Jede Entität mit einer Zahl als Zustand |
 | Feiertage, Schulferien | `calendar` oder eine Entität mit den Zuständen an / aus |
 
@@ -1130,7 +1141,7 @@ Bei jeder Fahrt, die ShutterControl sendet, löst es das Ereignis `shuttercontro
 | `window_open` / `window_closed` / `ventilation` | Fenster und Lüftungsposition |
 | `alarm_wind` / `alarm_rain` / `alarm_frost` / `alarm_fire` / `alarm_end` | Alarme |
 | `button` / `panel` | Button / Schieberegler im Panel |
-| `catch_up` / `pause_end` / `sleep_end` / `manual_end` | Nachgeholt / Ende von Pause, Schlaf, manuellem Modus |
+| `catch_up` / `pause_end` / `sleep_end` / `lock_end` / `manual_end` | Nachgeholt / Ende von Pause, Schlaf, Sperre des Schließens, manuellem Modus |
 
 Denselben Grund zeigt der Sensor **Letzte automatische Aktion** im Attribut **Grund**, dort zusätzlich `manual` (von Hand bewegt).
 
@@ -1284,7 +1295,7 @@ Prüfe in dieser Reihenfolge:
 7. Ist gerade Sommer und **Im Sommer nicht schließen** an?
 8. Wurde der Rollladen kurz vorher bewegt? Siehe **Nur öffnen, wenn die letzte Bewegung so lange her ist**
 9. Ist ein Feueralarm aktiv, oder war heute einer aktiv?
-10. Ist eine [Pause](#pause) aktiv, schläft laut Entität jemand (nur Öffnen), oder steht das Gerät im manuellen Modus mit **nicht automatisch öffnen** oder **schließen**?
+10. Ist eine [Pause](#pause) aktiv, schläft laut Entität jemand (nur Öffnen), ist das [Schließen gesperrt](#schließen-sperren), oder steht das Gerät im manuellen Modus mit **nicht automatisch öffnen** oder **schließen**?
 
 ### Der Sonnenschutz beginnt nicht
 

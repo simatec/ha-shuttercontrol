@@ -19,7 +19,7 @@ from .acknowledge import (
     set_control_from_trigger,
 )
 from .after_alarm import forget_decision, is_held
-from .applies import forget_unused, manual_ended, pause_ended, sleep_ended
+from .applies import forget_unused, lock_ended, manual_ended, pause_ended, sleep_ended
 from .areas import BASE_AREAS, BASE_TOKENS, own_areas, own_tokens
 from .awning import (
     AWNING_DEFAULTS,
@@ -55,7 +55,7 @@ from .js import (
     truthy,
 )
 from .level import is_same_after_start, shutter_level
-from .permission import is_asleep, is_paused
+from .permission import is_asleep, is_closing_locked, is_paused
 from .reasons import CATCH_UP, MANUAL_END
 from .set_shutter import set_shutter_state
 from .shutter_alarm import (
@@ -440,6 +440,7 @@ class Shuttercontrol:
                 ("sunConditionEntity", self.res_sun_condition, "condition of the sun protection"),
                 ("pauseEntity", self.res_conditions, "pause"),
                 ("sleepEntity", self.res_conditions, "sleep"),
+                ("closeLockEntity", self.res_conditions, "lock of the closing"),
                 ("name", self.res_shutter_state, "Shutter State"),
             ):
                 for shutter in self.shutter_settings:
@@ -625,13 +626,15 @@ class Shuttercontrol:
         await acknowledge_command(host, state_id, state)
 
     async def _conditions_changed(self) -> None:
-        """A pause or the sleep has begun or ended."""
+        """A pause, the sleep or the lock of the closing has begun or ended."""
         host = self.host
         rows = self.shutter_settings or []
         no_pause: list[ShutterSettings] = []
         awake: list[ShutterSettings] = []
+        unlocked: list[ShutterSettings] = []
         for row in rows:
             paused, asleep = await is_paused(host, row), await is_asleep(host, row)
+            locked = await is_closing_locked(host, row)
             if paused and not row.paused:
                 # drives that wait are void
                 mark(row, PAUSE)
@@ -640,10 +643,13 @@ class Shuttercontrol:
                 no_pause.append(row)
             if row.asleep and not asleep:
                 awake.append(row)
-            row.paused, row.asleep = paused, asleep
-        if not no_pause and not awake:
+            if row.locked and not locked:
+                unlocked.append(row)
+            row.paused, row.asleep, row.locked = paused, asleep, locked
+        if not no_pause and not awake and not unlocked:
             return
         await sleep_ended(host, rows, [row for row in awake if is_enabled(row)])
+        await lock_ended(host, rows, [row for row in unlocked if is_enabled(row)])
         await pause_ended(host, rows, [row for row in no_pause if is_enabled(row)])
         for row in no_pause:
             if row.return_after_pause and host.config["pauseCatchUp"] is True:
@@ -1311,6 +1317,7 @@ class Shuttercontrol:
         rows = self.shutter_settings or []
         for row in rows:
             row.paused, row.asleep = await is_paused(host, row), await is_asleep(host, row)
+            row.locked = await is_closing_locked(host, row)
             state = await host.get_foreign_state(row["name"])
             if row.last_level is None and state is not None and is_finite(level := parse_float(state.val)):
                 row.last_level = level

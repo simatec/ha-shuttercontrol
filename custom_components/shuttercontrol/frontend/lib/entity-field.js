@@ -183,7 +183,7 @@ export function createEntityField(ctx, { id, labelId, helpId, kind, value, onSel
         }
         shown = { id: current, state };
         symbol.replaceChildren(...(current ? [stateIcon(ctx.hass, state)] : []));
-        setText(name, state ? entityName(state) : current || t('Select object ID'));
+        setText(name, state ? entityName(state, ctx.hass) : current || t('Select object ID'));
         setText(entityId, state ? current : '');
         field.classList.toggle('no-value', !current);
     }

@@ -101,6 +101,7 @@ const newSettings = {
     manualEnd: '0',
     pauseEntity: '',
     sleepEntity: '',
+    closeLockEntity: '',
 };
 const newShutter = { ...original.newShutter, ...newSettings, ...awningSettings, ...blindSettings };
 const shutter = (shutterName, name, changes = {}) => ({ ...newShutter, shutterName, name, ...changes });
@@ -3399,6 +3400,79 @@ tests['overview: pause of all devices'] = async open => {
     await page.evaluate(() => window.mock.setValue('control.pause', true));
     await page.evaluate(() => window.mock.emit({ states: {}, running: false }));
     assert.equal(await page.locator('.chip.paused').count(), 0);
+};
+
+tests['settings: names with the area'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig({ events: [] }) });
+    await page.evaluate(() => {
+        window.mock.registry = {
+            entities: { 'cover.a': { device_id: 'd1' }, 'cover.b': { device_id: 'd1', area_id: 'office' }, 'cover.c': { area_id: 'kitchen' }, 'cover.d': {} },
+            devices: { d1: { area_id: 'kitchen' } },
+            areas: { kitchen: { name: 'Küche' }, office: { name: 'Arbeitszimmer' } },
+        };
+        for (const [id, name] of [['a', 'Rollladen'], ['b', 'Rollladen'], ['c', 'Rollladen küche rechts'], ['d', 'Rollladen']]) {
+            window.mock.setEntity(`cover.${id}`, 'open', { friendly_name: name, current_position: 100, supported_features: 15 });
+        }
+    });
+    await page.evaluate(() => window.mock.push());
+    await goto(page, 'shutters');
+    // the suggestions of the assistant
+    await action(page, 'add-first').click();
+    await action(page, 'wizard-start').click();
+    await page.locator('.wizard-body', { hasText: 'Rollladen Arbeitszimmer' }).waitFor();
+    await cell(page, 'name').locator('.picker').click();
+    const shown = () => page.locator('dialog .entity-item').evaluateAll(els =>
+        els.filter(el => /^cover\.[a-d]$/.test(el.dataset.entity)).map(el => el.querySelector('.entity-name').textContent));
+    assert.deepEqual(await shown(), ['Rollladen', 'Rollladen Arbeitszimmer', 'Rollladen Küche', 'Rollladen küche rechts']);
+    await page.locator('dialog input[type="search"]').fill('arbeitszimmer');
+    assert.deepEqual(await shown(), ['Rollladen Arbeitszimmer']);
+    await page.keyboard.press('Enter');
+    assert.equal(await cell(page, 'shutterName').locator('input').inputValue(), 'Rollladen Arbeitszimmer');
+    assert.equal(await cell(page, 'name').locator('.picker').innerText().then(text => text.split('\n')[0]), 'Rollladen Arbeitszimmer');
+};
+
+tests['design: lists, menus and dialogs are opaque with a translucent theme'] = async open => {
+    const page = await open({ language: 'de', config: makeConfig() });
+    await page.evaluate(() => {
+        for (const name of ['--ha-card-background', '--card-background-color', '--primary-background-color']) {
+            document.documentElement.style.setProperty(name, 'rgba(20, 40, 60, 0.3)');
+        }
+    });
+    // the page below must not be seen: an opaque color under the color of the card
+    const isOpaque = background => /^(rgb\(|color\(srgb [\d. ]+\)$)/.test(background);
+    const color = (locator, pseudo) => locator.evaluate((el, name) => getComputedStyle(el, name).backgroundColor, pseudo);
+    await openEditor(page);
+    const select = page.locator('.editor .select-field select:visible').first();
+    if (await page.evaluate(() => CSS.supports('appearance', 'base-select'))) {
+        const picker = await color(select, '::picker(select)');
+        assert.ok(isOpaque(picker), `picker: ${picker}`);
+    }
+    await cell(page, 'name').locator('.picker').click();
+    const dialog = await color(page.locator('dialog[open]'));
+    assert.ok(isOpaque(dialog), `dialog: ${dialog}`);
+    await page.keyboard.press('Escape');
+    await closeEditor(page);
+    await row(page, 0).locator('[data-action$="-menu"]').click();
+    const menu = await color(page.locator('.menu:visible'));
+    assert.ok(isOpaque(menu), `menu: ${menu}`);
+    if (process.env.SCREENSHOTS) {
+        await page.screenshot({ path: `${process.env.SCREENSHOTS}/translucent.png` });
+    }
+};
+
+tests['overview: lock of the closing'] = async open => {
+    const config = makeConfig();
+    config.events = config.events.map(event => ({ ...event, enabled: true, typeUp: 'off', typeDown: 'off' }));
+    config.events[0] = { ...config.events[0], typeUp: 'living', typeDown: 'living', closeLockEntity: 'input_boolean.presence' };
+    const page = await openAt(open, '05:00', { config: { ...config, astroDelayUp: 0, astroDelayDown: 0 } });
+    const marks = () => tile(page, 'Küche').locator('.held:visible').evaluateAll(els => els.map(el => el.title));
+    const tips = async () => (await page.locator('.day-drive').evaluateAll(els => els.map(el => el.dataset.tip))).join('\n');
+    assert.deepEqual(await marks(), ['Das Schließen ist gesperrt']);
+    assert.equal(await tips(), 'öffnet 06:00: Wohnbereich');
+    await page.evaluate(() => window.mock.setEntity('input_boolean.presence', 'off', {}));
+    await page.clock.runFor(100);
+    assert.deepEqual(await marks(), []);
+    assert.match(await tips(), /schließt/);
 };
 
 tests['overview: pause, sleep and manual mode of single devices'] = async open => {

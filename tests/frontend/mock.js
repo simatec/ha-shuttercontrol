@@ -136,6 +136,7 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
     };
     const makeHass = () => ({
         states: mock.states,
+        ...mock.registry,
         language,
         locale: { language, number_format: 'language' },
         themes: { darkMode: dark },
@@ -190,7 +191,7 @@ export function setup({ config, defaults, language = 'en', dark = false, narrow 
         const held = mock.config.events.map(event => {
             const device = event.shutterName.replace(/[.;, ]/g, '_');
             const own = !!mock.values[`shutters.pause.${device}`]?.val || isOn(event.pauseEntity);
-            return [device, { paused: paused || own, sleep: event.deviceType !== 'awning' && isOn(event.sleepEntity) }];
+            return [device, { paused: paused || own, sleep: event.deviceType !== 'awning' && isOn(event.sleepEntity), locked: event.deviceType !== 'awning' && isOn(event.closeLockEntity) }];
         });
         return { paused, held: Object.fromEntries(held) };
     };

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from .after_alarm import BUTTON, RETURN, SCHEDULE, is_held, is_moved_by_window, save_position
+from .after_alarm import BUTTON, RETURN, SCHEDULE, forget_decision, is_held, is_moved_by_window, save_position
 from .awning import ALARM_ACTIONS, active_alarm, enabled_awnings, is_awning, retracted_level, start_hold
 from .blind import ventilates
+from .due import note_due
 from .js import device_name, is_enabled, is_finite, js_str, loose_eq, parse_float, to_number, truthy
 from .level import shutter_level
-from .permission import VENTILATION, WINDOW, more_open, why_blocked
+from .permission import LOCKED, VENTILATION, WINDOW, is_closed_position, is_closing_locked, more_open, why_blocked
 from .reasons import ALARM_END, ALARM_REASONS
 from .set_shutter import set_shutter_info, set_shutter_state
 from .types import ShutterSettings, State
@@ -154,6 +155,19 @@ class _ShutterAlarm:
         if current is None:
             return
         level = current[1]
+        if (
+            (is_closed_position(row, target, action) or target == parse_float(self.levels["alarmFrost"]))
+            and row.after_alarm != BUTTON
+            and more_open(row, level, target)
+            and await is_closing_locked(self.adapter, row)
+        ):
+            self.adapter.log.info(f"Alarm ended for {self.name}, but the closing is locked - nothing sent")
+            self._set_target(level, "none")
+            forget_decision(row)
+            row.stored_drive = None
+            await set_shutter_info(self.adapter, self.rows, row, self.name_device, reason=ALARM_END)
+            note_due(self.adapter, row, "down", target, LOCKED)
+            return
         window = await read_window(self.adapter, row)
         before, decided, waited = row.before_alarm, row.after_alarm, row.stored_drive
 

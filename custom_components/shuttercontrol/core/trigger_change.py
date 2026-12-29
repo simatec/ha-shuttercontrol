@@ -7,10 +7,21 @@ from typing import Any
 from .after_alarm import BUTTON as BUTTON_DRIVE, RETURN
 from .awning import extends_upwards, is_awning
 from .blind import OPEN_ACTIONS, is_blind, slats, turns, ventilates
-from .due import note_missed
+from .due import note_due, note_missed
 from .js import device_name, is_enabled, js_str, loose_eq, parse_float, parse_int, to_number, truthy
 from .level import shutter_level
-from .permission import MAKE_UP, OFF, PAUSE, WINDOW, is_paused, more_open, why_blocked
+from .permission import (
+    LOCKED,
+    MAKE_UP,
+    OFF,
+    PAUSE,
+    WINDOW,
+    is_closed_position,
+    is_closing_locked,
+    is_paused,
+    more_open,
+    why_blocked,
+)
 from .reasons import WINDOW_CLOSED, WINDOW_OPEN
 from .schedule import for_each
 from .set_shutter import set_shutter_info, set_shutter_state
@@ -165,7 +176,11 @@ class _TriggerChange:
     async def _may_return(self, level: Any) -> bool:
         """Check whether the shutter may leave the position it has because of the window."""
         adapter, row = self.adapter, self.row
-        if row.stored_drive in (BUTTON_DRIVE, RETURN):
+        if row.stored_drive == BUTTON_DRIVE:
+            return True
+        if row.stored_drive == RETURN and not (
+            is_closed_position(row, row["triggerHeight"], row["triggerAction"]) and await is_closing_locked(adapter, row)
+        ):
             return True
         trigger_height = parse_float(row["triggerHeight"])
         opening = level is not None and more_open(row, trigger_height, level)
@@ -190,7 +205,11 @@ class _TriggerChange:
             blocked = None
         if blocked is not None:
             adapter.log.debug(f"{self.name}: no drive after closing the window ({blocked})")
-            note_missed(row, blocked, opening=opening)
+            if blocked == LOCKED:
+                # it closes after the end of the lock, whoever wanted it
+                note_due(adapter, row, "down", trigger_height, blocked)
+            else:
+                note_missed(row, blocked, opening=opening)
             row.return_after_pause = blocked == PAUSE and row["dueMissed"] != PAUSE
         return blocked is None
 

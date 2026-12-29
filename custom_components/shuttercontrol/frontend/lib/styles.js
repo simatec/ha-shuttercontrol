@@ -6,6 +6,12 @@ export const STYLES = `
 :host {
     --bg: var(--primary-background-color, #fafafa);
     --surface: var(--ha-card-background, var(--card-background-color, #fff));
+    /*
+     * Themes can have a transparent card and page. What covers other content needs an opaque background: the card on the
+     * page on the contrary of the text, so it can be read in any case
+     */
+    --cover-base: var(--primary-background-color, #fafafa);
+    --cover: linear-gradient(var(--card-background-color, #fff) 0 0), linear-gradient(var(--bg) 0 0), var(--cover-base);
     --text: var(--primary-text-color, #212121);
     --text-2: var(--secondary-text-color, #727272);
     --line: var(--divider-color, rgba(0, 0, 0, 0.12));
@@ -35,6 +41,9 @@ export const STYLES = `
     font-size: 14px;
     line-height: 20px;
     -webkit-font-smoothing: antialiased;
+}
+@supports (color: rgb(from red r g b)) {
+    :host { --cover-base: rgb(from var(--text) calc(255 - r) calc(255 - g) calc(255 - b) / 1); }
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -170,8 +179,8 @@ button:disabled { cursor: default; }
 .btn.fab { height: 48px; padding: 0 20px 0 16px; border-radius: 24px; font-size: 16px; color: var(--on-accent); background: var(--accent); box-shadow: var(--shadow-l); }
 .btn.fab .icon { width: 24px; height: 24px; }
 .btn.fab:hover:not(:disabled) { background: var(--accent); filter: brightness(0.94); }
-.btn.fab:disabled { opacity: 1; color: var(--text-2); background: var(--surface); }
-.fabs.dirty .btn.fab.add { color: var(--accent); background: var(--surface); }
+.btn.fab:disabled { opacity: 1; color: var(--text-2); background: var(--cover); }
+.fabs.dirty .btn.fab.add { color: var(--accent); background: var(--cover); }
 @container app (max-width: 759px) {
     .fabs { bottom: calc(73px + var(--safe-bottom)); flex-direction: column; align-items: flex-end; }
 }
@@ -245,7 +254,7 @@ input[type='time'].input { min-width: 0; }
         margin: 4px 0;
         padding: 4px;
         color: var(--text);
-        background: var(--surface);
+        background: var(--cover);
         border: 1px solid var(--line);
         border-radius: 8px;
         box-shadow: var(--shadow);
@@ -682,7 +691,7 @@ label.list-row { cursor: pointer; }
     max-height: min(85vh, 85dvh);
     padding: 0;
     color: var(--text);
-    background: var(--surface);
+    background: var(--cover);
     border: 0;
     border-radius: 24px;
     box-shadow: var(--shadow-l);
@@ -731,7 +740,7 @@ label.list-row { cursor: pointer; }
 .picker-note { padding: 12px 16px; color: var(--text-2); text-align: center; }
 .show-all { display: flex; margin: 8px auto; }
 
-.menu { position: fixed; inset: auto; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); margin: 0; padding: 4px; overflow: auto; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.menu { position: fixed; inset: auto; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); margin: 0; padding: 4px; overflow: auto; color: var(--text); background: var(--cover); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
 .menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 14px; border-radius: 4px; }
 .menu-item .icon { width: 20px; height: 20px; color: var(--text-2); }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--hover); outline-offset: -2px; }

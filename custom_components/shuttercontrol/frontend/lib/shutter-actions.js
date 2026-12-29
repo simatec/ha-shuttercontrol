@@ -10,7 +10,7 @@ import { clone } from './store.js';
 /** Name for a shutter with this entity */
 export function nameOfEntity(ctx, id, index) {
     const state = ctx.hass?.states?.[id];
-    const name = state ? entityName(state) : '';
+    const name = state ? entityName(state, ctx.hass) : '';
     return name && name !== id ? name : `${ctx.t('Device')}${index + 1}`;
 }
 

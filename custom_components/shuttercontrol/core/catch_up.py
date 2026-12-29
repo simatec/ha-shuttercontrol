@@ -18,7 +18,7 @@ from .due import START, is_opening_due, manual_minutes, note_due, note_protectio
 from .is_summer_time import check_in_summer_not_down
 from .js import device_name, is_enabled, is_finite, js_str, loose_eq, parse_float, truthy
 from .level import is_same_after_start, shutter_level
-from .permission import OFF, PAUSE, SCHEDULE, SLEEP, why_blocked
+from .permission import LOCKED, OFF, PAUSE, SCHEDULE, SLEEP, why_blocked
 from .reasons import CATCH_UP
 from .schedule import drive_delay
 from .shutter_alarm import alarm_entities, missed_alarm_end, waits_for_alarm_end
@@ -30,6 +30,8 @@ from .waits import PERSON, is_void, mark, start_wait
 # wait this long for the values of cover, window and alarms (milliseconds)
 MAX_WAIT: Final = 300000
 _STEP: Final = 5000
+# values of dueMissed that are made up for
+_OPEN: Final = (START, PAUSE, SLEEP, LOCKED)
 _TIME = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)")
 
 
@@ -121,13 +123,17 @@ def _entities(adapter: Any, row: ShutterSettings) -> Iterable[str]:
     """Everything that decides about a drive."""
     yield row["name"]
     yield from alarm_entities(adapter, row)
-    for entity_id in (row["triggerID"], adapter.config["pauseEntity"], row["pauseEntity"], row["sleepEntity"]):
+    conditions = (row["pauseEntity"], row["sleepEntity"], row["closeLockEntity"])
+    for entity_id in (row["triggerID"], adapter.config["pauseEntity"], *conditions):
         if entity_id:
             yield entity_id
 
 
 async def catch_up(adapter: Any, rows: list[ShutterSettings], times: Times) -> None:
-    """Drives and ends of alarms that were missed, and drives that a pause or a sleeping person blocked before."""
+    """Drives and ends of alarms that were missed, and drives that were blocked before.
+
+    By a pause, a sleeping person or closeLockEntity.
+    """
     late: set[int] = set()
     last_alive = adapter.last_alive_ms()
     enabled = [row for row in rows if is_enabled(row)]
@@ -152,7 +158,7 @@ async def catch_up(adapter: Any, rows: list[ShutterSettings], times: Times) -> N
 
     def is_open(row: ShutterSettings) -> bool:
         """There is still something to make up for."""
-        return row["dueMissed"] in (START, PAUSE, SLEEP) or (row.catching_up and waits_for_alarm_end(row))
+        return row["dueMissed"] in _OPEN or (row.catching_up and waits_for_alarm_end(row))
 
     waiting = [row for row in enabled if is_open(row)]
     for row in rows:
@@ -170,7 +176,7 @@ async def catch_up(adapter: Any, rows: list[ShutterSettings], times: Times) -> N
                 if not await _is_moved_by_person(adapter, row):
                     before = start_wait()
                     back = (row["alarmTriggerLevel"], row["alarmTriggerAction"])
-                    if row["dueMissed"] in (START, PAUSE, SLEEP):
+                    if row["dueMissed"] in _OPEN:
                         await _make_up(adapter, rows, row, wait, late=id(row) in late, started=started)
                     if row.catching_up and waits_for_alarm_end(row):
                         if back != (row["alarmTriggerLevel"], row["alarmTriggerAction"]) and is_held(row):
@@ -187,7 +193,7 @@ async def catch_up(adapter: Any, rows: list[ShutterSettings], times: Times) -> N
             break
         await adapter.delay(_STEP)
     for row in waiting:
-        if row["dueMissed"] in (START, PAUSE, SLEEP):
+        if row["dueMissed"] in _OPEN:
             adapter.log.info(
                 f"{js_str(row['shutterName'])}: a missed drive is not made up for, cover, window or alarm have no value"
             )
@@ -252,7 +258,7 @@ async def _make_up(
     if row["dueMissed"] != START:
         blocked = await why_blocked(adapter, row, SCHEDULE, opening=opening)
         if blocked is not None and blocked != OFF:
-            # the end of the pause or the sleep makes up for it
+            # the end of the pause, the sleep or the lock makes up for it
             return
         if row["dueMissed"] == PAUSE and adapter.config["pauseCatchUp"] is not True:
             settle_due(row)

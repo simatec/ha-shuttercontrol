@@ -1,7 +1,8 @@
 """Drive to the position that applies now, after something has held the shutter back.
 
-The end of a pause, of the sleep and of the manual mode, and drives that were missed while the integration was not
-running. What the schedule wants is in the row (due.py), everything else is checked like for a drive of the schedule.
+The end of a pause, of the sleep, of the lock of the closing and of the manual mode, and drives that were missed while
+the integration was not running. What the schedule wants is in the row (due.py), everything else is checked like for a
+drive of the schedule.
 """
 
 from __future__ import annotations
@@ -11,8 +12,8 @@ from typing import Any, Final
 from .awning import publish_state
 from .due import MOVED, forget_due, is_opening_due, manual_minutes, settle_due
 from .js import is_enabled, js_str, parse_float
-from .permission import PAUSE, SLEEP
-from .reasons import MANUAL_END, PAUSE_END, SLEEP_END
+from .permission import LOCKED, PAUSE, SLEEP
+from .reasons import LOCK_END, MANUAL_END, PAUSE_END, SLEEP_END
 from .schedule import Closing, Opening, close_row, drive_delay, open_row
 from .sun_protect import protection_applies
 from .types import ShutterSettings
@@ -25,6 +26,7 @@ CLOSED: Final = "Down_MakeUp"
 _TEXTS: Final = {
     PAUSE_END: "End of the pause",
     SLEEP_END: "End of the sleep",
+    LOCK_END: "End of the lock of the closing",
     MANUAL_END: "End of the manual mode",
 }
 
@@ -82,6 +84,14 @@ async def sleep_ended(adapter: Any, rows: list[ShutterSettings], ended: list[Shu
     for row in ended:
         if row["dueMissed"] == SLEEP and is_opening_due(row):
             await drive_to_applicable(adapter, rows, row, SLEEP_END, wait)
+
+
+async def lock_ended(adapter: Any, rows: list[ShutterSettings], ended: list[ShutterSettings]) -> None:
+    """Nothing prevents the closing any more: close the shutters whose closing came due in the meantime."""
+    wait = start_wait()
+    for row in ended:
+        if row["dueMissed"] == LOCKED and is_opening_due(row) is False:
+            await drive_to_applicable(adapter, rows, row, LOCK_END, wait)
 
 
 async def manual_ended(adapter: Any, rows: list[ShutterSettings], row: ShutterSettings) -> None:
