@@ -44,6 +44,7 @@ SHUTTER_SENSORS: Final = ("autoState", "autoLevel")
 CONF_EVENTS: Final = "events"
 CONF_AREAS: Final = "areas"
 CONF_LAST_AREA: Final = "lastArea"
+CONF_LAST_DEVICE: Final = "lastDevice"
 CONF_PUBLIC_HOLIDAYS: Final = "publicHolidays"
 CONF_PUBLIC_HOLIDAY_SOURCE: Final = "publicHolInstance"
 CONF_PUBLIC_HOLIDAY_SOURCE_TOMORROW: Final = "publicHolInstanceTomorrow"
@@ -166,6 +167,8 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "areas": [],
     # highest number an own area ever had: a new area must not inherit the entities of a deleted one
     "lastArea": 0,
+    # the same for the ids of the devices
+    "lastDevice": 0,
     # entity that pauses the automatic of all devices; make up for missed drives at the end of the pause
     "pauseEntity": "",
     "pauseCatchUp": False,
@@ -214,6 +217,8 @@ DOWN_TYPES: Final = ("off", "sunset", "elevation", "goldenhour", "lightsensor", 
 # A new shutter, as the "add shutter" button of the original creates it. Numbers are stored as strings on
 # purpose: the logic relies on it ("0" is a value, an empty string is a missing value).
 DEFAULT_SHUTTER: Final[dict[str, Any]] = {
+    # never changes, unlike the name and the entity: "device1", given by the backend
+    "id": "",
     "enabled": True,
     "shutterName": "",
     "name": "",

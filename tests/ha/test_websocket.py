@@ -21,9 +21,9 @@ async def test_config(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clie
     result = (await client.receive_json())["result"]
     assert result["defaults"] == DEFAULT_CONFIG
     assert result["entry_id"] == loaded.entry_id
-    assert result["version"] == "0.9.0"
+    assert result["version"] == "0.9.1"
     config = result["config"]
-    assert config == {**DEFAULT_CONFIG, "events": [shutter()]}
+    assert config == {**DEFAULT_CONFIG, "lastDevice": 1, "events": [shutter(id="device1")]}
 
     config["events"].append({**shutter("Bath", "cover.bath"), "currentAction": "up", "heightDown": 0})
     config["astroDelayUp"] = 12
@@ -32,7 +32,7 @@ async def test_config(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clie
     assert response["success"] and response["result"] == {"success": True}
     await hass.async_block_till_done()
     assert loaded.options["astroDelayUp"] == 12
-    assert loaded.options["events"][1] == {**shutter("Bath", "cover.bath"), "heightDown": "0"}
+    assert loaded.options["events"][1] == {**shutter("Bath", "cover.bath"), "id": "device2", "heightDown": "0"}
     assert len(StubCore.instances) == 2
     assert hass.states.get("switch.bath_automatic_up") is not None
 

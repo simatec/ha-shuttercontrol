@@ -38,7 +38,7 @@ export function addShutter(ctx, shutter = newShutter(ctx)) {
 /** Adds a copy below the shutter and shows its settings */
 export function copyShutter(ctx, index) {
     const { store, t } = ctx;
-    const copy = clone(store.shutters[index]);
+    const copy = { ...clone(store.shutters[index]), id: '' };
     copy.shutterName = `${copy.shutterName} (${t('copy')})`;
     const shutters = [...store.shutters];
     shutters.splice(index + 1, 0, copy);

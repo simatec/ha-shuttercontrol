@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import re
 from typing import Any
 
@@ -24,6 +25,18 @@ def translation_key(name: str) -> str:
     return _WORD_START.sub("_", name).lower()
 
 
+def unique_id(state_id: str, device_ids: Mapping[str, str]) -> str | None:
+    """Unique id of the entity of a state, None if its device is not configured any more.
+
+    The states of a device contain its name. This can be changed, so the unique id contains the permanent id instead.
+    """
+    parts = state_id.split(".", 2)
+    if parts[0] != "shutters" or len(parts) < 3:
+        return f"{DOMAIN}_{state_id}"
+    _, channel, device = parts
+    return f"{DOMAIN}_{device_ids[device]}_{channel}" if device in device_ids else None
+
+
 class ShuttercontrolEntity(Entity):
     """An entity that shows one state of the core. It belongs to the main device.
 
@@ -37,7 +50,7 @@ class ShuttercontrolEntity(Entity):
         """Initialize the entity."""
         self._host = host
         self._state_id = state_id
-        self._attr_unique_id = f"{DOMAIN}_{state_id}"
+        self._attr_unique_id = unique_id(state_id, host.device_ids)
         name = state_id.split(".")[1]
         # own and renamed areas: a general name with the name of the area
         if (parts := split_area_state(state_id)) and (area := area_name(host.config, parts[1])):
@@ -68,4 +81,4 @@ class ShutterEntity(ShuttercontrolEntity):
     def __init__(self, host: HassHost, channel: str, device: str) -> None:
         """Initialize the entity for the state shutters.<channel>.<device>."""
         super().__init__(host, f"shutters.{channel}.{device}")
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, f"shutter_{device}")})
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, host.device_ids[device])})

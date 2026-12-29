@@ -1,4 +1,8 @@
 ## Changelog
+### 0.9.1 (2026-12-29)
+* (simatec) devices have a permanent id: after changing the name or the entity all entities, their history and the switches stay, existing installations are converted
+* (simatec) full license text of SunCalc
+
 ### 0.9.0 (2026-12-29)
 * (simatec) entity that locks the closing, e.g. a garage door or a door lock, the closing is made up for afterwards
 * (simatec) lists, menus and dialogs are opaque with themes that have translucent cards

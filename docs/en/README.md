@@ -214,7 +214,7 @@ The settings of a device have three tabs: **General**, **Sun protection** and **
 | Setting | Default | Meaning |
 |---|---|---|
 | **Shutter entity** | – | The `cover`, `number` or `input_number` that moves the shutter |
-| **Name** | name of the entity, with its area in Home Assistant if the name does not contain it | Must be unique. The names of the entities are based on it |
+| **Name** | name of the entity, with its area in Home Assistant if the name does not contain it | Must be unique. The names of the entities are based on it. If you change the name or the entity later, the device in Home Assistant, its entity ids, the history and the switches stay |
 | **Device type** | Shutter | **Shutter**, **Venetian blind** (see [Venetian blinds](#venetian-blinds)) or **Awning** (see [Awnings](#awnings)). Between shutter and venetian blind all settings are kept, the awning changes the positions |
 | **Active** | on | Off: the device is not controlled at all, not even by alarms |
 

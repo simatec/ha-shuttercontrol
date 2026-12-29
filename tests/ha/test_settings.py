@@ -224,7 +224,8 @@ def test_blind() -> None:
 
 def test_shutter_of_an_older_version() -> None:
     """Rows without the settings of awnings are valid and stay shutters."""
-    old = {key: value for key, value in shutter().items() if not key.startswith(("deviceType", "awning", "blind"))}
+    new = ("id", "deviceType", "awning", "blind")
+    old = {key: value for key, value in shutter().items() if not key.startswith(new)}
     saved = validate_config({"events": [old]})["events"][0]
     assert "deviceType" not in saved
     assert {key: saved[key] for key in old} == old
@@ -283,7 +284,7 @@ def test_notations_of_new_settings() -> None:
 def test_configuration_of_an_older_panel() -> None:
     """Without all new keys: valid, everything is off, the rows are not extended by functions."""
     old = {key: value for key, value in DEFAULT_CONFIG.items() if key not in NEW_CONFIG and "DownL" not in key}
-    row = {key: value for key, value in shutter().items() if key not in NEW_ROW}
+    row = {key: value for key, value in shutter().items() if key not in (*NEW_ROW, "id")}
     saved = validate_config({**old, "areas": [{"id": "area1", "name": "Office"}], "events": [row]})
     assert {key: saved[key] for key in NEW_CONFIG} == {key: DEFAULT_CONFIG[key] for key in NEW_CONFIG}
     assert {key: saved["events"][0][key] for key in row} == row

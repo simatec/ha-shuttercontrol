@@ -14,6 +14,7 @@ from .const import (
     CONF_AREAS,
     CONF_EVENTS,
     CONF_LAST_AREA,
+    CONF_LAST_DEVICE,
     CONTACT_FIELDS,
     CONTACT_STATE_FIELDS,
     DEFAULT_AREA,
@@ -37,6 +38,7 @@ from .foreign import contact_value
 
 _TIME = re.compile(r"^(\d{1,2}):(\d{2})(?::\d{2})?$")
 _ICON = re.compile(r"[\w-]+:[\w-]+", re.ASCII)
+_DEVICE_ID = re.compile(r"device[1-9]\d{0,8}")
 _DATE = re.compile(r"^(\d{2})\.(\d{2})\.?$")
 
 _TIME_FIELDS = tuple(
@@ -199,6 +201,49 @@ def _optional_time(value: Any) -> str | None:
     return "" if value is None or not str(value).strip() else _time(value)
 
 
+def row_name(row: Mapping[str, Any]) -> str:
+    """Last part of the state ids of a shutter. The core uses the id of the level when a shutter has no name."""
+    return device_name(row.get("shutterName") or row.get("name") or "")
+
+
+def device_ids(options: Mapping[str, Any]) -> dict[str, str]:
+    """Permanent id of the shutters by device name, see assign_device_ids()."""
+    result: dict[str, str] = {}
+    for row in options.get(CONF_EVENTS) or []:
+        if (name := row_name(row)) and row.get("id"):
+            result.setdefault(name, row["id"])
+    return result
+
+
+def assign_device_ids(config: dict[str, Any], previous: Mapping[str, Any] | None = None) -> None:
+    """Give every shutter without an id its permanent id, in place.
+
+    The device and the entities in Home Assistant belong to this id, so the name and the entity can be changed. Without
+    an id (an import, an old panel in the cache of a browser) a shutter with the name of a stored one is this one.
+    The id of a deleted shutter is never given to another one.
+    """
+    rows, before = config[CONF_EVENTS], previous or {}
+    numbers = [int(_number(options.get(CONF_LAST_DEVICE)) or 0) for options in (config, before)]
+    used: set[str] = set()
+    for row in rows:
+        row_id = row.get("id")
+        row["id"] = row_id if isinstance(row_id, str) and _DEVICE_ID.fullmatch(row_id) and row_id not in used else ""
+        used.add(row["id"])
+    known = device_ids(before)
+    numbers += [int(row_id.removeprefix("device")) for row_id in (*used, *known.values()) if row_id]
+    last = max(numbers)
+    for row in rows:
+        if row["id"]:
+            continue
+        row_id = known.get(row_name(row), "")
+        if not row_id or row_id in used:
+            last += 1
+            row_id = f"device{last}"
+        row["id"] = row_id
+        used.add(row_id)
+    config[CONF_LAST_DEVICE] = last
+
+
 def last_area(options: Mapping[str, Any]) -> int:
     """Highest number an own area has or had. It is never given to another area."""
     ids = [str(area.get("id")) for area in options.get(CONF_AREAS) or []]
@@ -206,11 +251,11 @@ def last_area(options: Mapping[str, Any]) -> int:
     return max(int(_number(options.get(CONF_LAST_AREA)) or 0), *used, 0)
 
 
-def validate_config(raw: Any) -> dict[str, Any]:
+def validate_config(raw: Any, previous: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Check a configuration from the panel and return the version to be stored.
 
     Values that only differ in their notation ("5:00", "true", "12,5") are converted. Raises InvalidConfig
-    with all problems found.
+    with all problems found. `previous` is the stored configuration.
     """
     if not isinstance(raw, Mapping):
         raise InvalidConfig("The configuration is not an object")
@@ -299,6 +344,7 @@ def validate_config(raw: Any) -> dict[str, Any]:
     if errors:
         raise InvalidConfig("; ".join(errors))
     config[CONF_LAST_AREA] = last_area(config)
+    assign_device_ids(config, previous)
     return config
 
 

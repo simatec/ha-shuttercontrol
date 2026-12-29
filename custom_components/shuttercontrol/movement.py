@@ -64,7 +64,7 @@ def async_report_movement(
     entry_id: str,
     entity_id: str,
     name: str,
-    device: str,
+    device_id: str | None,
     position: Any,
     tilt: Any,
     reason: str,
@@ -75,7 +75,7 @@ def async_report_movement(
     """Fire the event of a movement and write the entry in the logbook."""
     data = {"entity_id": entity_id, "name": name, "position": position, "reason": reason, "action": action}
     # async_get_device() is deprecated and its successor does not exist in the oldest supported version
-    identifier = (DOMAIN, f"shutter_{device}")
+    identifier = (DOMAIN, device_id)
     for found in dr.async_entries_for_config_entry(dr.async_get(hass), entry_id):
         if identifier in found.identifiers:
             data["device_id"] = found.id

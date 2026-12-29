@@ -903,7 +903,8 @@ function sameValues(a, b) {
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object') {
         return false;
     }
-    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    // the ids of new devices are given by the backend, nothing shows them
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)].filter(key => !['id', 'lastDevice'].includes(key)));
     return [...keys].every(key => sameValues(a[key], b[key]));
 }
 

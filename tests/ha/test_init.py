@@ -11,8 +11,10 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.shuttercontrol.const import CONTROL_BUTTONS, CONTROL_SWITCHES, DOMAIN, INFO_TIMES
+from custom_components.shuttercontrol.entity import unique_id
 from custom_components.shuttercontrol.hass_host import HassHost, storage_key
 from custom_components.shuttercontrol.panel import sidebar_title
+from custom_components.shuttercontrol.settings import device_ids
 from homeassistant.components import frontend
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -25,7 +27,10 @@ COMPONENT = Path(__file__).parents[2] / "custom_components" / DOMAIN
 
 def entity_id(hass: HomeAssistant, platform: str, state_id: str) -> str | None:
     """Entity id of a state."""
-    return er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{DOMAIN}_{state_id}")
+    ids = device_ids(hass.config_entries.async_entries(DOMAIN)[0].options)
+    if (entity_unique_id := unique_id(state_id, ids)) is None:
+        return None
+    return er.async_get(hass).async_get_entity_id(platform, DOMAIN, entity_unique_id)
 
 
 def find_device(hass: HomeAssistant, identifier: str) -> dr.DeviceEntry | None:
@@ -98,10 +103,10 @@ async def test_entities(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     expected = {f"control.{name}" for name in CONTROL_BUTTONS + CONTROL_SWITCHES}
     expected |= {f"info.{name}" for name in (*INFO_TIMES, "Elevation", "Azimut", "Xmas")}
     channels = ("autoUp", "autoDown", "autoSun", "pause", "autoState", "autoLevel")
-    expected |= {f"shutters.{name}.Kitchen" for name in channels}
-    assert ids == {f"{DOMAIN}_{state_id}" for state_id in expected}
+    expected |= {f"device1_{name}" for name in channels}
+    assert ids == {f"{DOMAIN}_{name}" for name in expected}
 
-    main, device = find_device(hass, DOMAIN), find_device(hass, "shutter_Kitchen")
+    main, device = find_device(hass, DOMAIN), find_device(hass, "device1")
     assert (main.name, device.name, device.via_device_id) == ("ShutterControl", "Kitchen", main.id)
     assert registry.async_get("switch.kitchen_automatic_up").device_id == device.id
     assert registry.async_get("switch.shuttercontrol_holiday").device_id == main.id
@@ -165,8 +170,8 @@ async def test_deleted_shutter(
     hass.config_entries.async_update_entry(entry, options={**entry.options, "events": [shutter()]})
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert entity_id(hass, "switch", "shutters.autoUp.Bath_room") is None
-    assert find_device(hass, "shutter_Bath_room") is None
+    assert hass.states.get("switch.bath_room_automatic_up") is None
+    assert find_device(hass, "device2") is None
     assert "Detected that custom integration" not in caplog.text  # deprecated calls
     assert entity_id(hass, "switch", "shutters.autoUp.Kitchen")
 

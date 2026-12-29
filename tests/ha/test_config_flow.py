@@ -63,7 +63,7 @@ async def test_options_flow(hass: HomeAssistant, stub_core: type[StubCore]) -> N
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     options = entry.options
-    assert options["events"] == [shutter()]
+    assert options["events"] == [shutter(id="device1")]
     assert options["W_shutterDownLiving"] == "21:11"
     assert (options["publicHolInstance"], options["publicHolInvert"]) == ("binary_sensor.workday", True)
     assert options["publicHolidays"] is True  # a new source is meant to be used
