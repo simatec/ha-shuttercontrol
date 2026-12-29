@@ -1,11 +1,13 @@
 ## Changelog
+### 0.9.1 (2026-12-29)
+* (simatec) devices have a permanent id: after changing the name or the entity all entities, their history and the switches stay, existing installations are converted
+* (simatec) full license text of SunCalc
+
 ### 0.9.0 (2026-12-29)
 * (simatec) entity that locks the closing, e.g. a garage door or a door lock, the closing is made up for afterwards
 * (simatec) lists, menus and dialogs are opaque with themes that have translucent cards
 * (simatec) the name of a new device contains its area, the list of the entities shows and finds it too
 * (simatec) clearer name and help for moving at the window while the automatic is switched off
-* (simatec) devices have a permanent id: after changing the name or the entity all entities, their history and the switches stay, existing installations are converted
-* (simatec) full license text of SunCalc
 
 ### 0.8.0 (2026-12-28)
 * (simatec) venetian blinds as device type, their slats are tilted for closing, sun protection and windows

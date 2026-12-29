@@ -21,7 +21,7 @@ async def test_config(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clie
     result = (await client.receive_json())["result"]
     assert result["defaults"] == DEFAULT_CONFIG
     assert result["entry_id"] == loaded.entry_id
-    assert result["version"] == "0.9.0"
+    assert result["version"] == "0.9.1"
     config = result["config"]
     assert config == {**DEFAULT_CONFIG, "lastDevice": 1, "events": [shutter(id="device1")]}
 
