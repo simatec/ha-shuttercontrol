@@ -215,7 +215,7 @@ const STEP_FIELDS = {
         ],
     },
     extras: {
-        main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'sleepEntity', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
+        main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'sleepEntity', 'closeLockEntity', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
         more: ['awningTiltUp', 'awningTiltDown', 'awningTiltWait', 'awningTravelTime', 'blindTiltWait', ...DEVICE_EXTRAS],
     },
     alarms: { main: ['awningRetracted', 'awningAlarmHold'] },
@@ -1075,7 +1075,7 @@ export class WizardView {
         };
         const optionText = (options, value) => labelText(t, options.find(option => option.value === value)?.label ?? value, store.draft);
         const list = attrs => attrs.filter(attr => isTrue(shutter[attr])).map(attr => t(shownField(FIELDS.get(attr), shutter).label));
-        const nameOf = entityId => (ctx.hass?.states?.[entityId] ? entityName(ctx.hass.states[entityId]) : entityId);
+        const nameOf = entityId => (ctx.hass?.states?.[entityId] ? entityName(ctx.hass.states[entityId], ctx.hass) : entityId);
         /** The settings that are different from the ones of a new shutter */
         const changed = attrs =>
             attrs
@@ -1114,7 +1114,7 @@ export class WizardView {
                 const tiltUnit = domainOf(shutter.awningTiltEntity || shutter.name) === 'cover' ? ' %' : '';
                 return isAwning(shutter)
                     ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}${tiltUnit}`), ...changed(DEVICE_EXTRAS)]
-                    : orOff([...list(EXTRAS), ...changed(['sleepEntity', 'blindTiltWait', ...DEVICE_EXTRAS])]);
+                    : orOff([...list(EXTRAS), ...changed(['sleepEntity', 'closeLockEntity', 'blindTiltWait', ...DEVICE_EXTRAS])]);
             }
             default:
                 return [...orOff(list(ALARMS.map(({ attr }) => attr))), isAwning(shutter) && `${t('Alarm position')}: ${retractedLevel(shutter)} %`].filter(Boolean);

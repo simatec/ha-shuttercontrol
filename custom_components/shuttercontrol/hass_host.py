@@ -167,7 +167,11 @@ class HassHost(Host):
         self._holds: dict[str, Any] = {}
         self._hold_entities = {
             self.config["pauseEntity"],
-            *(row[key] for row in self.config[CONF_EVENTS] for key in ("pauseEntity", "sleepEntity")),
+            *(
+                row[key]
+                for row in self.config[CONF_EVENTS]
+                for key in ("pauseEntity", "sleepEntity", "closeLockEntity")
+            ),
         } - {"", None}
         self._alive: int | None = None
         # positions of the devices at the end of the previous run
@@ -494,7 +498,10 @@ class HassHost(Host):
     def _condition(self, entity_id: str | None) -> bool | None:
         """Last known on/off value, None: never known."""
         state = self._foreign.get(entity_id) if entity_id else None
-        return None if state is None or state.val is None else to_bool(state.val)
+        if state is None or state.val is None:
+            return None
+        # a lock is on like a binary sensor for locks: it is not locked
+        return state.val != "locked" if entity_id.startswith("lock.") else to_bool(state.val)
 
     async def get_condition(self, entity_id: str) -> bool | None:
         """On/off value of a condition, the last known one while the entity is not available."""
@@ -518,6 +525,7 @@ class HassHost(Host):
                     or self._condition(row["pauseEntity"]) is True,
                     # the opening of an awning is to retract it, this is always allowed
                     "sleep": not is_awning(row) and self._condition(row["sleepEntity"]) is True,
+                    "locked": not is_awning(row) and self._condition(row["closeLockEntity"]) is True,
                 }
         return {"paused": paused, "held": held}
 

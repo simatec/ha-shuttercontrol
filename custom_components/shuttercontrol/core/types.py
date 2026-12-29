@@ -88,9 +88,10 @@ class ShutterSettings(Settings):
     person_moves: int | None = None
     # running timer of `manualEnd`
     manual_timer: Any = None
-    # last known results of the pause and the sleep entity
+    # last known results of pauseEntity, sleepEntity and closeLockEntity
     paused: bool = False
     asleep: bool = False
+    locked: bool = False
 
 
 class AdapterConfig(Settings):

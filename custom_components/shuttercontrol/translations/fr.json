@@ -128,6 +128,7 @@
               "button": "Bouton",
               "catch_up": "Mouvement manqué rattrapé",
               "pause_end": "Fin de la pause",
+              "lock_end": "La fermeture n'est plus bloquée",
               "sleep_end": "Plus personne ne dort",
               "manual_end": "Fin du mode manuel",
               "panel": "Commandé dans le panneau",

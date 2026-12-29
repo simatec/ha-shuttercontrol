@@ -484,6 +484,7 @@ export function getNewShutter(shutterName, config = {}) {
         manualEnd: '0',
         pauseEntity: '',
         sleepEntity: '',
+        closeLockEntity: '',
         deviceType: 'shutter',
         awningRetracted: '',
         awningTiltEntity: '',
@@ -733,6 +734,7 @@ export const SHUTTER_TABS = [
                     select('autoDrive', 'Automatic operation when trigger deviation', DRIVE_OPTIONS, {
                         awning: { label: 'Automatic also with an open window or door' },
                     }),
+                    entity('closeLockEntity', 'Entity that locks the closing', 'lock', { visible: isShutter, help: 'closing lock help' }),
                     level('triggerDrive', 'height for trigger'),
                     level('triggerDriveTildet', 'height for trigger tildet', {
                         visible: isTiltedKnown,
@@ -884,6 +886,7 @@ export const SHUTTER_TABS = [
                     checkbox(
                         'ignoreTriggerAutoState',
                         'Ignore the status of autoUp and autoDown when opening the window',
+                        { help: 'ignore auto help' },
                     ),
                     checkbox('betweenPosition', 'First move to an intermediate position and close later', { visible: isShutter }),
                     level('betweenPositionLevel', 'shutter height in the intermediate position', {
@@ -919,6 +922,7 @@ export const SHUTTER_ENTITY_FIELDS = [
     'sunConditionEntity',
     'pauseEntity',
     'sleepEntity',
+    'closeLockEntity',
     'awningTiltEntity',
     'blindTiltEntity',
 ];

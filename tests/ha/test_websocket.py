@@ -21,7 +21,7 @@ async def test_config(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_clie
     result = (await client.receive_json())["result"]
     assert result["defaults"] == DEFAULT_CONFIG
     assert result["entry_id"] == loaded.entry_id
-    assert result["version"] == "0.8.0"
+    assert result["version"] == "0.9.0"
     config = result["config"]
     assert config == {**DEFAULT_CONFIG, "events": [shutter()]}
 
@@ -130,15 +130,17 @@ async def test_set_state(
 async def test_holds(hass: HomeAssistant, stub_core: type[StubCore], hass_ws_client: WebSocketGenerator) -> None:
     """The panel is told what holds a device, also by an entity that is not available."""
     pause, own_pause, sleep = "input_boolean.pause", "input_boolean.own_pause", "input_boolean.sleep"
+    door = "lock.garage"
     rows = [
-        shutter(pauseEntity=own_pause, sleepEntity=sleep),
+        shutter(pauseEntity=own_pause, sleepEntity=sleep, closeLockEntity=door),
         shutter("Bath room", "cover.bath"),
-        shutter("Roof", "cover.roof", deviceType="awning", sleepEntity=sleep),
+        shutter("Roof", "cover.roof", deviceType="awning", sleepEntity=sleep, closeLockEntity=door),
     ]
+    hass.states.async_set(door, "locked")
     for entity_id in (pause, own_pause, sleep):
         hass.states.async_set(entity_id, "off")
     entry = await setup(hass, make_entry(*rows, pauseEntity=pause))
-    for entity_id in (pause, own_pause, sleep):
+    for entity_id in (pause, own_pause, sleep, door):
         await entry.runtime_data.get_condition(entity_id)  # the core subscribes them
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "shuttercontrol/states/subscribe"})
@@ -158,6 +160,10 @@ async def test_holds(hass: HomeAssistant, stub_core: type[StubCore], hass_ws_cli
 
     everything = ["Kitchen", "Bath_room", "Roof"]
     assert await receive() == (False, [], [])
+    for state, locked in (("unlocked", ["Kitchen"]), ("locked", [])):
+        hass.states.async_set(door, state)
+        held = (await client.receive_json())["event"]["held"]
+        assert [name for name, hold in held.items() if hold["locked"]] == locked
     hass.states.async_set(sleep, "on")
     assert await receive() == (False, [], ["Kitchen"])
     hass.states.async_set(sleep, "unavailable")

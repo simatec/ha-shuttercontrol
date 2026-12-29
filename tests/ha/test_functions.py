@@ -139,6 +139,25 @@ async def test_sleep(hass: HomeAssistant, freezer: FrozenDateTimeFactory, unavai
     await unload(hass, entry)
 
 
+@pytest.mark.parametrize(("door", "still_open", "shut"), [(FLAG, "on", "off"), ("lock.garage", "unlocked", "locked")])
+async def test_lock_of_the_closing(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, door: str, still_open: str, shut: str
+) -> None:
+    """The closing waits until the garage is closed, also if its state is lost for a while."""
+    cover = SimulatedCover(hass, position=100)
+    hass.states.async_set(door, still_open)
+    entry = await setup(hass, make_entry(shutter(**LIVING, closeLockEntity=door), **CLOSE))
+    await run_for(hass, freezer, 10)
+    hass.states.async_set(door, "unavailable")
+    await run_for(hass, freezer, 360, 5)
+    assert cover.commands == []
+    hass.states.async_set(door, shut)
+    await run_for(hass, freezer, 60, 2)
+    assert cover.commands == [0]
+    assert hass.states.get(ACTION).attributes["reason"] == "lock_end"
+    await unload(hass, entry)
+
+
 async def test_nobody_known_to_sleep(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
     """An entity that never had a value does not block the opening."""
     cover = SimulatedCover(hass, position=0)

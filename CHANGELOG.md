@@ -1,4 +1,10 @@
 ## Changelog
+### 0.9.0 (2026-12-29)
+* (simatec) entity that locks the closing, e.g. a garage door or a door lock, the closing is made up for afterwards
+* (simatec) lists, menus and dialogs are opaque with themes that have translucent cards
+* (simatec) the name of a new device contains its area, the list of the entities shows and finds it too
+* (simatec) clearer name and help for moving at the window while the automatic is switched off
+
 ### 0.8.0 (2026-12-28)
 * (simatec) venetian blinds as device type, their slats are tilted for closing, sun protection and windows
 * (simatec) sun protection with an additional condition, lowest and highest elevation and a waiting time before the start

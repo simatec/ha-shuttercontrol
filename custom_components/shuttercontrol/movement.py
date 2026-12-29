@@ -38,6 +38,7 @@ REASONS: dict[str, tuple[str, str]] = {
     reasons.BUTTON: ("Button", "Taste"),
     reasons.CATCH_UP: ("Missed drive made up for", "Verpasste Fahrt nachgeholt"),
     reasons.PAUSE_END: ("End of the pause", "Ende der Pause"),
+    reasons.LOCK_END: ("The closing is not locked any more", "Das Schließen ist nicht mehr gesperrt"),
     reasons.SLEEP_END: ("Nobody is asleep any more", "Niemand schläft mehr"),
     reasons.MANUAL_END: ("End of the manual mode", "Ende des manuellen Modus"),
     reasons.PANEL: ("Operated in the panel", "Im Panel bedient"),

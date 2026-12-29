@@ -289,6 +289,7 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
     "neverRaiseOnClose": False,
     "pauseEntity": "",
     "sleepEntity": "",
+    "closeLockEntity": "",
     # second window contact and its state that means "tilted"
     "triggerIDTilted": "",
     "triggerTiltedState": "on",
@@ -322,6 +323,7 @@ SHUTTER_ENTITY_FIELDS: Final = (
     "sunConditionEntity",
     "pauseEntity",
     "sleepEntity",
+    "closeLockEntity",
     "triggerIDTilted",
 )
 

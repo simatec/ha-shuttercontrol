@@ -24,6 +24,7 @@ BUTTON: Final = "button"
 CATCH_UP: Final = "catch_up"
 PAUSE_END: Final = "pause_end"
 SLEEP_END: Final = "sleep_end"
+LOCK_END: Final = "lock_end"
 MANUAL_END: Final = "manual_end"
 # a person used the slider of the panel: not sent by the core, only used by the runtime
 PANEL: Final = "panel"
@@ -50,6 +51,7 @@ REASONS: Final = (
     CATCH_UP,
     PAUSE_END,
     SLEEP_END,
+    LOCK_END,
     MANUAL_END,
     PANEL,
 )

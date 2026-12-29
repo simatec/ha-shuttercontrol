@@ -128,6 +128,7 @@
               "button": "Botón",
               "catch_up": "Movimiento perdido recuperado",
               "pause_end": "Fin de la pausa",
+              "lock_end": "El cierre ya no está bloqueado",
               "sleep_end": "Ya no duerme nadie",
               "manual_end": "Fin del modo manual",
               "panel": "Accionado en el panel",

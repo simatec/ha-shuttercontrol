@@ -153,7 +153,7 @@ Below, there is one card for each area that at least one device uses for opening
 
 ![Dialog of the living area with the times of today and the switch for the automatic](../img/en/area-dialog.png)
 
-Every device has its own row with a small picture of the window, its state and a slider. Devices without positions have two buttons instead. While a device moves, a button to stop appears, if the device supports it. Moving and stopping here count as [manual drives](#manual-mode). A small clock with a line through it next to the name means that an automatic of this device is switched off. Other marks show **Paused** and that somebody is sleeping.
+Every device has its own row with a small picture of the window, its state and a slider. Devices without positions have two buttons instead. While a device moves, a button to stop appears, if the device supports it. Moving and stopping here count as [manual drives](#manual-mode). A small clock with a line through it next to the name means that an automatic of this device is switched off. Other marks show **Paused**, that somebody is sleeping and that the closing is locked.
 
 Select the name of a device to see its details. There you can switch its automatic opening, closing, sun protection and **Pause** on and off. For venetian blinds and awnings with a tilt there is also a slider for it:
 
@@ -214,7 +214,7 @@ The settings of a device have three tabs: **General**, **Sun protection** and **
 | Setting | Default | Meaning |
 |---|---|---|
 | **Shutter entity** | – | The `cover`, `number` or `input_number` that moves the shutter |
-| **Name** | name of the entity | Must be unique. The names of the entities are based on it |
+| **Name** | name of the entity, with its area in Home Assistant if the name does not contain it | Must be unique. The names of the entities are based on it |
 | **Device type** | Shutter | **Shutter**, **Venetian blind** (see [Venetian blinds](#venetian-blinds)) or **Awning** (see [Awnings](#awnings)). Between shutter and venetian blind all settings are kept, the awning changes the positions |
 | **Active** | on | Off: the device is not controlled at all, not even by alarms |
 
@@ -245,6 +245,7 @@ For a [venetian blind](#venetian-blinds) the card **Slats** follows here.
 | **State when the window is tilted** (for the second contact) | on, if it fits | Required, only visible with the second contact: the state that means "tilted" |
 | **Shutters move when the window / door status changes**, for awnings **Awning moves when the window / door status changes** | Off | Whether the shutter moves when the window is opened or closed |
 | **Use automatic control even when the window / door is open (lock-out protection)** | Off | What the automatic may do while the window is open: nothing (**Off**), only open, only close, or both |
+| **Entity that locks the closing** | – | For example a garage door or a door lock. While it is on (lock: not locked), the automatic does not close, see [Lock the closing](#lock-the-closing) |
 | **Position when opening the window or door** | 100 % | Position for the open window |
 | **Position when the window or door is tilted** | 50 % | Position for the tilted window. Only visible if a state for the tilted window is selected |
 | **Also use these positions when an automatic closes with an open or tilted window** | off | Ventilation position in the evening, see [Ventilation](#ventilation) |
@@ -319,7 +320,7 @@ With **Never move up** the mode still changes: everything that comes later (for 
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Also move when the window is opened while the automatic is switched off** | off | Applies to opening and to closing the window: the shutter then also moves if its switches for automatic opening or closing are off |
+| **Also move when the window changes while the automatic is switched off** | off | Applies to opening and to closing the window: the shutter then also moves if its switches for automatic opening or closing are off |
 | **First move to an intermediate position and close later** | off | Closes in two steps, see [Intermediate position](#intermediate-position) |
 | **Position in the intermediate position** | 50 % | Position of the first step |
 | **Delay when the window is opened** | 0 s | Waiting time before the shutter reacts to the opened window |
@@ -563,7 +564,7 @@ From the highest to the lowest priority:
 4. **Manual operation.** The slider or command for a single device, the remote control, the dashboard and the buttons. A single slider is never blocked for shutters
 5. **Pause.** The automatic moves nothing
 6. **Manual mode** with the settings **no automatic opening** or **closing**. The late closing still applies
-7. **Sleep.** Only prevents opening
+7. **Sleep** and **Entity that locks the closing.** Sleep only prevents opening, the lock only prevents closing
 8. **Window.** Drives caused by opening and closing the window, and the ventilation position
 9. **Schedule.** Areas, sunrise and sunset, golden hour, elevation, light sensor, intermediate position and late closing. Whichever comes last applies. **Summer**, **Christmas position** and **intermediate position** change whether and where closing goes. The late closing ignores the switch for automatic closing, summer and Christmas
 10. **Sun protection.** Only starts from the open position and not in manual mode
@@ -773,7 +774,7 @@ With **Drive to the position after the window has been closed** (default) the de
 | **Open and close** | moves up to the position for the open or tilted window | moves back, or to the position that applies by now |
 
 - When opening, the shutter only moves if it is more closed than the position for the window
-- If the switch **Automatic opening** of the shutter is off, it does not move up. If **Automatic closing** is off, it does not move back. **Also move when the window is opened while the automatic is switched off** changes this
+- If the switch **Automatic opening** of the shutter is off, it does not move up. If **Automatic closing** is off, it does not move back. **Also move when the window changes while the automatic is switched off** changes this
 - **Delay when the window is opened** and **Delay when the window is closed** prevent movements if the window is only open for a moment. The window is checked again after the delay
 
 ### Ventilation
@@ -783,6 +784,16 @@ With **Also use these positions when an automatic closes with an open or tilted 
 - The waiting time is **Waiting time before the check**, 60 seconds by default
 - It works the same way with an open window and **Position when opening the window or door**, if **Use automatic control even when the window / door is open (lock-out protection)** allows closing
 - It does not apply to buttons and not during a frost alarm
+
+### Lock the closing
+
+Under **Entity that locks the closing** select something that can be open independently of the window contact of the shutter, for example the garage door through which somebody still comes into the house. While it is on, neither the schedule, elevation and light sensor nor the late closing, intermediate position, closing the window or the end of an alarm closes.
+
+- When it turns off and a closing was due in the meantime (and no opening after it), it is done now
+- Opening, sun protection, buttons, manual operation and alarms still work
+- A lock (`lock`) counts as on in every state except "locked"
+- If the entity is not available, its last value applies. If it was never known, it counts as off
+- Awnings do not have the field
 
 ### Example: patio door
 
@@ -1092,7 +1103,7 @@ The ids of an own area contain its name, for example `button.shuttercontrol_open
 | Shutter, venetian blind, awning | `cover`, `number`, `input_number`. A `cover` uses positions from 0 (closed) to 100 (open). A `number` may use other values, for example 0 to 255 |
 | Window contact | An entity with fixed states: `binary_sensor`, a handle sensor, `input_select`, `select`, `input_boolean`, `switch`, or a `cover` for a window or door. Numbers are compared as numbers (`0` and `0.0` are the same), texts exactly as they are |
 | Slats | `cover` with a tilt that can be set (or its position), `number` or `input_number` |
-| Alarms, vacation, automatic of an area, pause, sleep, additional condition | Only entities with the states on / off: `binary_sensor`, `input_boolean`, `switch`, `calendar` or `schedule` |
+| Alarms, vacation, automatic of an area, pause, sleep, lock of the closing (also `lock`), additional condition | Only entities with the states on / off: `binary_sensor`, `input_boolean`, `switch`, `calendar` or `schedule` |
 | Temperature, brightness | Any entity with a number as its state |
 | Public holidays, school holidays | `calendar` or an entity with the states on / off |
 
@@ -1130,7 +1141,7 @@ For every drive that ShutterControl sends it fires the event `shuttercontrol_mov
 | `window_open` / `window_closed` / `ventilation` | Window and ventilation position |
 | `alarm_wind` / `alarm_rain` / `alarm_frost` / `alarm_fire` / `alarm_end` | Alarms |
 | `button` / `panel` | Button / slider in the panel |
-| `catch_up` / `pause_end` / `sleep_end` / `manual_end` | Made up / end of pause, sleep, manual mode |
+| `catch_up` / `pause_end` / `sleep_end` / `lock_end` / `manual_end` | Made up / end of pause, sleep, lock of the closing, manual mode |
 
 The sensor **Last automatic action** shows the same reason in the attribute **Reason**, there also `manual` (moved by hand).
 
@@ -1284,7 +1295,7 @@ Check in this order:
 7. Is it summer and **Do not close shutters in summer** on?
 8. Was the shutter moved shortly before? See **Open only if the last move was this long ago**
 9. Is a fire alarm active, or was one active today?
-10. Is a [pause](#pause) active, is somebody sleeping according to the entity (opening only), or is the device in manual mode with **no automatic opening** or **closing**?
+10. Is a [pause](#pause) active, is somebody sleeping according to the entity (opening only), is the [closing locked](#lock-the-closing), or is the device in manual mode with **no automatic opening** or **closing**?
 
 ### The sun protection does not start
 

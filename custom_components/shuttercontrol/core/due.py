@@ -4,7 +4,7 @@ It is remembered in the row (dueAction, dueLevel, dueTime), but only while a fun
 `dueMissed` tells why it was not carried out:
 
 - "start": its turn has not come yet, or it came due while the integration was not running
-- "manual", "sleep", "pause": blocked by the manual mode, a sleeping person or a pause
+- "manual", "sleep", "locked", "pause": blocked by the manual mode, a sleeping person, closeLockEntity or a pause
 - "moved": a person moved the shutter during the pause, it stays there after the pause
 """
 
@@ -47,6 +47,7 @@ def needs_due(adapter: Host, row: ShutterSettings) -> bool:
         truthy(config["catchUp"])
         or truthy(config["pauseCatchUp"])
         or truthy(row["sleepEntity"])
+        or truthy(row["closeLockEntity"])
         or loose_eq(row["manualHoldsUp"], True)
         or loose_eq(row["manualHoldsDown"], True)
         or manual_minutes(row) > 0

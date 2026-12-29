@@ -128,6 +128,7 @@
               "button": "按钮",
               "catch_up": "已补做错过的动作",
               "pause_end": "暂停结束",
+              "lock_end": "关闭不再被锁定",
               "sleep_end": "已无人睡眠",
               "manual_end": "手动模式结束",
               "panel": "在面板中操作",
