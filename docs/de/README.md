@@ -214,7 +214,7 @@ Die Einstellungen eines Geräts haben drei Tabs: **Allgemein**, **Sonnenschutz**
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
 | **Entität des Rollladens** | – | Die `cover`-, `number`- oder `input_number`-Entität, die den Rollladen fährt |
-| **Name** | Name der Entität, dazu ihr Bereich in Home Assistant, falls er noch nicht darin steht | Muss eindeutig sein. Aus ihm entstehen die Namen der Entitäten |
+| **Name** | Name der Entität, dazu ihr Bereich in Home Assistant, falls er noch nicht darin steht | Muss eindeutig sein. Aus ihm entstehen die Namen der Entitäten. Änderst du später den Namen oder die Entität, bleiben das Gerät in Home Assistant, seine Entitäts-IDs, der Verlauf und die Schalterstellungen erhalten |
 | **Gerätetyp** | Rollladen | **Rollladen**, **Jalousie** (siehe [Jalousien](#jalousien)) oder **Markise** (siehe [Markisen](#markisen)). Zwischen Rollladen und Jalousie bleiben alle Einstellungen, mit der Markise ändern sich die Positionen |
 | **Aktiv** | an | Aus: Das Gerät wird gar nicht gesteuert, auch nicht bei Alarmen |
 

@@ -99,7 +99,7 @@ async def ws_config_save(
     entry = entries[0]
     try:
         # settings the panel does not know are kept
-        config = validate_config({**entry.options, **msg["config"]})
+        config = validate_config({**entry.options, **msg["config"]}, entry.options)
         # an import may bring a lower number
         config[CONF_LAST_AREA] = max(config[CONF_LAST_AREA], last_area(entry.options))
     except InvalidConfig as err:

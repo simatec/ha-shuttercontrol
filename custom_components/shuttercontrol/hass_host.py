@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 import inspect
+import json
 import logging
 from typing import Any
 
@@ -50,11 +51,14 @@ from .foreign import DriveCommand, convert_text, drive_command, is_cover, is_mov
 from .holidays import HolidayProvider
 from .movement import async_report_movement
 from .scheduler import CronTime
-from .settings import restore_contact_states, runtime_config, shutter_ids, strip_runtime_fields
+from .settings import device_ids, restore_contact_states, row_name, runtime_config, shutter_ids, strip_runtime_fields
 from .states import default_states, is_deleted_area_state
 from .tilt import tilt_axis
 
 _LOGGER = logging.getLogger(__package__)
+
+# state of the core with the runtime values of all devices as JSON
+_CURRENT_STATES = "shutters.currentStates"
 
 # A cover that is still "opening"/"closing" after this time, or that still reports the old position after a
 # command, is not waited for any longer (seconds).
@@ -181,6 +185,8 @@ class HassHost(Host):
         # tilt of the blinds when their position was taken over
         self._tilts: dict[str, float] = {}
 
+        # the states contain the name of a device, everything that is kept belongs to its permanent id
+        self.device_ids = device_ids(self.config)
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
         self._save_handle: asyncio.TimerHandle | None = None
 
@@ -204,7 +210,7 @@ class HassHost(Host):
 
     async def async_load(self) -> None:
         """Restore the states of the last run."""
-        data = await self._store.async_load() or {}
+        data = follow_names(await self._store.async_load() or {}, self.config)
         self.states = {key: _state_from_dict(value) for key, value in data.get("states", {}).items()}
         for state_id in [key for key in self.states if is_deleted_area_state(key, self.config)]:
             del self.states[state_id]
@@ -311,6 +317,8 @@ class HassHost(Host):
             "aliases": {key: dict(alias) for key, alias in self._aliases.items()},
             "blinds": self._blinds.pending(),
             "reasons": dict(self.reasons),
+            # the names in the states above
+            "devices": {device_id: name for name, device_id in self.device_ids.items()},
             # a core that never started has not missed less than before
             "alive": self._last_alive if self._alive is None else self._alive,
         }
@@ -699,7 +707,7 @@ class HassHost(Host):
                 entry_id=self.entry.entry_id,
                 entity_id=row["name"],
                 name=row["shutterName"],
-                device=device,
+                device_id=self.device_ids.get(device),
                 position=position if is_finite(position) else None,
                 tilt=tilt(),
                 reason=reason,
@@ -1337,6 +1345,47 @@ class HassHost(Host):
 def storage_key(entry_id: str) -> str:
     """Name of the store of a config entry."""
     return f"{DOMAIN}.{entry_id}"
+
+
+def follow_names(data: dict[str, Any], config: Mapping[str, Any]) -> dict[str, Any]:
+    """Stored data with the current names of the devices: a renamed device keeps its states."""
+    before: dict[str, str] = data.get("devices") or {}
+    names = {device_id: name for name, device_id in device_ids(config).items()}
+    renamed = {old: names[device_id] for device_id, old in before.items() if names.get(device_id, old) != old}
+    # a deleted device whose name is used by another one now
+    replaced = {old for device_id, old in before.items() if device_id not in names} & set(names.values())
+    if not renamed and not replaced:
+        return data
+
+    def follow(values: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
+        result = {}
+        for key, value in values.items():
+            head, name = key, None
+            if not prefix:
+                head, name = "", key
+            elif key.startswith(prefix) and key.count(".") >= 2:
+                channel, name = key.removeprefix(prefix).split(".", 1)
+                head = f"{prefix}{channel}."
+            if name is None:
+                result[key] = value
+            elif name in renamed:
+                result[f"{head}{renamed[name]}"] = value
+            elif name not in replaced:
+                result[key] = value
+        return result
+
+    data = {**data, "reasons": follow(data.get("reasons", {}))}
+    for key in ("states", "objects"):
+        data[key] = follow(data.get(key, {}), "shutters.")
+    if stored := data["states"].get(_CURRENT_STATES):
+        full = {row_name(row): row["shutterName"] for row in config[CONF_EVENTS]}
+        try:
+            rows = follow(json.loads(stored["val"]))
+            rows = {name: {**row, "shutterName": full.get(name, row.get("shutterName"))} for name, row in rows.items()}
+        except (TypeError, ValueError, AttributeError):
+            return data
+        data["states"][_CURRENT_STATES] = {**stored, "val": json.dumps(rows)}
+    return data
 
 
 async def async_remove_store(hass: HomeAssistant, entry_id: str) -> None:

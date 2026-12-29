@@ -78,6 +78,8 @@ class ShuttercontrolFlowHandler(ConfigFlow, domain=DOMAIN):
     """Config flow for ShutterControl."""
 
     VERSION = 1
+    # 2: permanent ids of the devices
+    MINOR_VERSION = 2
 
     @staticmethod
     @callback

@@ -83,7 +83,7 @@ export function openImportDialog(ctx, onImport) {
         () => {
             let result;
             try {
-                result = importConfig(area.value, ctx.store.defaults);
+                result = importConfig(area.value, ctx.store.defaults, ctx.store.saved.events);
             } catch (e) {
                 error.textContent = t(e.message);
                 return;

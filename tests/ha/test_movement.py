@@ -107,7 +107,7 @@ async def test_event(hass: HomeAssistant, stub_core: type[StubCore], logbook: bo
         {
             "entity_id": "cover.kitchen",
             "name": "Kitchen",
-            "device_id": find_device(hass, "shutter_Kitchen").id,
+            "device_id": find_device(hass, "device1").id,
             "position": 20,
             "reason": "schedule",
             "action": "down",

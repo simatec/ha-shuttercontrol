@@ -275,7 +275,7 @@ const toBoolean = value => value === true || value === 'true' || value === 1;
  * @returns {{ config: object, ignored: string[] }}
  * @throws {Error} with a translation key as message
  */
-export function importConfig(text, defaults) {
+export function importConfig(text, defaults, current = []) {
     let data;
     try {
         data = JSON.parse(text.replace(/^\uFEFF/, ''));
@@ -344,6 +344,11 @@ export function importConfig(text, defaults) {
             }
         }
         shutter.shutterName = toStr(shutter.shutterName);
+        // the file of another installation has the same ids for other devices
+        const isSame = ({ id, shutterName, name }) => id === shutter.id && (shutterName === shutter.shutterName || (name && name === shutter.name));
+        if (!current.some(isSame)) {
+            shutter.id = '';
+        }
         config.events.push(shutter);
     }
     return { config, ignored: [...ignored] };

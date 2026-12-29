@@ -376,6 +376,7 @@ export const settingsFields = config =>
 /** Settings that older backups do not contain */
 export const EXTRA_KEYS = {
     lastArea: 0,
+    lastDevice: 0,
     publicHolInstanceTomorrow: '',
     schoolfreeInstanceTomorrow: '',
     publicHolInvert: false,
@@ -423,6 +424,8 @@ export const RUNTIME_FIELDS = [
  */
 export function getNewShutter(shutterName, config = {}) {
     return {
+        // permanent id, given by the backend when it is saved
+        id: '',
         enabled: true,
         shutterName,
         name: '',

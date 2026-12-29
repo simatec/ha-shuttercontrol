@@ -35,6 +35,7 @@ const defaults = {
     iconChildren: '',
     areas: [],
     lastArea: 0,
+    lastDevice: 0,
     W_shutterDownLivingMin: '',
     WE_shutterDownLivingMin: '',
     W_shutterDownSleepMin: '',
@@ -88,6 +89,7 @@ const blindSettings = {
 };
 /** Settings of a shutter that came later */
 const newSettings = {
+    id: '',
     triggerIDTilted: '',
     triggerTiltedState: 'on',
     sunProtectStartDely: '0',
@@ -1055,7 +1057,7 @@ tests['wizard: every setting of a shutter can be reached'] = async open => {
         seen.add(value);
     }
     // the settings of an awning and of a blind have a test of their own
-    assert.deepEqual(Object.keys(await wizardShutter(page)).filter(attr => !seen.has(attr) && !/^(awning|blind)/.test(attr)), []);
+    assert.deepEqual(Object.keys(await wizardShutter(page)).filter(attr => !seen.has(attr) && attr !== 'id' && !/^(awning|blind)/.test(attr)), []);
 };
 
 tests['wizard: areas, positions and behavior of a door'] = async open => {
@@ -3617,6 +3619,40 @@ tests['wizard: later settings are saved and only mentioned if they are set'] = a
         ['triggerID', 'triggerIDTilted', 'triggerTiltedState', 'sunConditionEntity', 'sunElevationMin', 'sunElevationMax', 'sunProtectStartDely', 'sleepEntity', 'manualEnd', 'tolerance'].map(attr => event[attr]),
         ['', 'binary_sensor.tilted', 'on', 'binary_sensor.workday', '20', '60', '5', 'input_boolean.presence', '60', '2'],
     );
+};
+
+tests['devices: permanent ids'] = async open => {
+    const events = [shutter('Küche', 'cover.kitchen', { id: 'device1' }), shutter('Bad', 'cover.bedroom', { id: 'device2' })];
+    const page = await open({ language: 'de', config: makeConfig({ events, lastDevice: 2 }) });
+    // a copy is another device, a renamed one is the same
+    await goto(page, 'shutters');
+    await rowAction(page, row(page, 0), 'copy');
+    assert.deepEqual((await draft(page)).events.map(e => e.id), ['device1', '', 'device2']);
+    await fill(cell(page, 'shutterName').locator('input'), 'Flur');
+    // the backend gives the id, the page stays as it is
+    await page.evaluate(() => {
+        const { emit } = window.mock;
+        window.mock.emit = message => {
+            window.mock.config.events.forEach(event => (event.id ||= 'device3'));
+            window.mock.config.lastDevice = 3;
+            emit(message);
+        };
+        document.querySelector('shuttercontrol-panel')?.shadowRoot.querySelector('.editor')?.setAttribute('data-kept', '');
+    });
+    const kept = await page.locator('.editor[data-kept]').count();
+    await save(page);
+    assert.deepEqual((await draft(page)).events.map(e => e.id), ['device1', 'device3', 'device2']);
+    assert.equal(await page.locator('.editor[data-kept]').count(), kept);
+    // an import: only the same devices keep their ids
+    const ids = await page.evaluate(async file => {
+        const { importConfig } = await import(performance.getEntriesByType('resource').find(entry => entry.name.includes('/lib/store.js')).name);
+        const { defaults, saved } = window.mock.panel.store;
+        const result = importConfig(JSON.stringify(file), defaults, saved.events);
+        return [result.config.events.map(event => event.id), result.ignored];
+    }, { events: [
+        { ...events[0], shutterName: 'Esszimmer' }, { ...events[1], name: 'cover.simple' }, { ...events[0], name: 'cover.simple', id: 'device3' }, { shutterName: 'Alt', name: 'cover.x' },
+    ] });
+    assert.deepEqual(ids, [['device1', 'device2', '', ''], []]);
 };
 
 tests['import: a file without the later settings'] = async open => {
