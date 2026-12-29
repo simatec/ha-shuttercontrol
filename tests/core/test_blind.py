@@ -356,6 +356,24 @@ def test_manual_mode_and_its_end() -> None:
     assert state(result) == ("sunProtect", 0, 50)
 
 
+@pytest.mark.parametrize("kind", ["off", "only outside temperature"])
+def test_automatic_button_with_half_open_slats_in_the_evening(kind: str) -> None:
+    """Closed, slats at 50 by a person: no sun protection, so the schedule still opens in the morning."""
+    row = blind(type=kind, typeUp="sunrise", typeDown="off")
+    slats = {"begin": "1:00", "states": {"t.o": 10}}
+    events = [("1:10", press("sunProtect")), ("3:01", press("autoAll"))]
+    # the reset of the night in between forgets the action
+    assert state(run(row, *events, end="4:00", **slats))[:2] == ("down", 0)
+    assert run(row, *events, end="12:00", **slats).level() == 100
+
+
+def test_action_at_without_sun_protection() -> None:
+    assert action_at(settings(type="off", heightDownSun="0", currentAction="none"), 0, 50) == "down"
+    # opened and closed are the same position, the sun protection has another one
+    always_down = settings(type="off", heightUp="0", heightDownSun="30", currentAction="none")
+    assert action_at(always_down, 0, 50) in ("up", "down")
+
+
 def test_block_manu_mode_knows_the_slats() -> None:
     """Driven to the closed position by a person: the tilt tells whether it is the night or the sun protection."""
     result = run(blind(), ("12:00", move("A", 0)), config={"blockManuMode": True}, end="13:00")

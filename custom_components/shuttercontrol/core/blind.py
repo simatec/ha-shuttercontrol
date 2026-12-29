@@ -144,6 +144,9 @@ def action_at(row: ShutterSettings, level: Any, tilt: float | None, *, keep: boo
     current = "sunProtect" if current in SUN_ACTIONS else "down" if current in CLOSED_ACTIONS else current
     if keep and current in actions:
         return current
+    if row["type"] == "off" and "down" in actions:
+        # half open slats of a closed blind are no sun protection if there is none
+        actions = [action for action in actions if action != "sunProtect"]
     if tilt is not None:
         known = [(abs(wanted - tilt), action) for action in actions if (wanted := slats(row, action, level)) is not None]
         if known:

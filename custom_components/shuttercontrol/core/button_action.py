@@ -7,7 +7,7 @@ from typing import Any
 from .after_alarm import BUTTON as BY, decide
 from .areas import own_area_button
 from .awning import is_awning, is_closed_for_the_day
-from .blind import action_at, is_blind
+from .blind import SUN_ACTIONS, action_at, is_blind
 from .due import person_moved
 from .js import device_name, is_enabled, js_str, loose_eq, parse_float
 from .level import shutter_level
@@ -16,6 +16,7 @@ from .reasons import BUTTON as BY_BUTTON
 from .schedule import drive_delay
 from .set_shutter import set_shutter_info, set_shutter_state
 from .shutter_alarm import active_shutter_alarm, check_frost_alarm, is_fire_alarm
+from .sun_protect import protection_applies
 from .types import ShutterSettings
 from .waits import BUTTON, PERSON, is_void, mark, start_wait
 from .window import read_window, store_drive
@@ -191,6 +192,15 @@ class _Button:
                 row["alarmTriggerAction"] = self._action_of(row["alarmTriggerLevel"]) or "none"
             return
         action = self._action_of(current, here=True)
+        if (
+            is_blind(row)
+            and action == "sunProtect"
+            and row["currentAction"] not in SUN_ACTIONS
+            and loose_eq(current, row["heightDown"])
+            and not await protection_applies(self.adapter, self.rows, row)
+        ):
+            # a closed blind with half open slats: without sun it would not be opened by the schedule
+            action = "down"
         level = row[{"sunProtect": "heightDownSun", "down": "heightDown"}.get(action or "up", "heightUp")]
         self._remember(level, action or "up")
         marks = row.marks

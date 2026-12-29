@@ -136,6 +136,20 @@ def test_all_closings_do_not_raise(down: str) -> None:
         assert len(result.drives) == count
 
 
+def test_closed_after_the_window_when_the_intermediate_position_did_not_raise() -> None:
+    """Held at 30 instead of 40 and ventilated with 50: the end of the intermediate time still closes it."""
+    row = slit(
+        triggerID="win.A", triggerState="0", triggerStateTilted="1", triggerDrive="50", triggerDriveTildet="50",
+        triggerChange="upDown", autoDrive="upDown", useOpenWindowLevel=True, driveAfterClose=True,
+        betweenPosition=True, betweenPositionLevel="40", heightDownSun="30", trigDelyUp="0", trigDelyDown="0",
+    )  # fmt: skip
+    result = day(
+        row, ("13:00", move("A", 30)), ("23:00", put("win.A", "0")), begin="2:00",
+        states={"dev.A": 100, "win.A": "2"}, config={"betweenPositionTime": "22:00"}, end="23:30",
+    )  # fmt: skip
+    assert result.level() == 20
+
+
 def test_the_intermediate_position_does_not_raise() -> None:
     row = slit(heightDown="0", betweenPosition=True, betweenPositionLevel="40")
     config = {"betweenPositionTime": "22:00"}

@@ -318,7 +318,8 @@ async def close_row(
             turned = turns(row, final)
             row["currentHeight"] = level
             row["currentAction"] = final
-            if released and (current != level or plan.reset_there or is_blind(row)):
+            renew = is_blind(row) or loose_eq(row["neverRaiseOnClose"], True)
+            if released and (current != level or plan.reset_there or renew):
                 row["triggerHeight"] = level
                 row["triggerAction"] = final
             if current != level:
