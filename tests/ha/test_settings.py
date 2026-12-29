@@ -153,6 +153,16 @@ def test_area_without_times() -> None:
         validate_config({**DEFAULT_CONFIG, "areas": [{**area, "W_shutterDown": "x"}]})
 
 
+def test_assigned_area() -> None:
+    """A device can belong to an area without using its times, the area has to exist."""
+    changes = {"areas": [{"id": "area1", "name": "Terrace"}]}
+    for value, expected in (("area1", "area1"), ("sleep", "sleep"), ("", ""), (None, "")):
+        row = shutter(typeUp="lightsensor", typeDown="elevation", area=value)
+        assert validate_config({**DEFAULT_CONFIG, **changes, "events": [row]})["events"][0]["area"] == expected
+    with pytest.raises(InvalidConfig, match="area: 'area2' does not exist"):
+        validate_config({**DEFAULT_CONFIG, **changes, "events": [shutter(area="area2")]})
+
+
 def test_levels_of_number_entities() -> None:
     """Only covers are limited to 100, number entities may work with 0-255."""
     for entity in ("number.a", "input_number.a"):

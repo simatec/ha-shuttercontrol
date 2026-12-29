@@ -192,19 +192,33 @@ export function createArea(t, draft, saved) {
     return { id, name, icon: '', ...NEW_AREA };
 }
 
+const AREA_TYPE = /^(living|sleep|children|area[1-9]\d*)(-auto)?$/;
+
+/** The shutter opens or closes (`typeUp`, `typeDown`) with the times of an area */
+export const isAreaType = type => AREA_TYPE.test(toStr(type));
+
+/** Id of the area whose buttons drive the shutter for `typeUp` or `typeDown`: the one of the type or the assigned one */
+export function areaIdOf(shutter, attr) {
+    const type = toStr(shutter[attr]);
+    return AREA_TYPE.exec(type)?.[1] ?? (type === 'manual-only' ? '' : toStr(shutter.area));
+}
+
 /** The area a shutter is shown in: the one that opens it, otherwise the one that closes it. Undefined without area. */
 export function areaOfShutter(config, shutter) {
-    const find = type => getAreas(config).find(area => type === area.id || type === `${area.id}-auto`);
-    return find(shutter.typeUp) || find(shutter.typeDown);
+    const ids = [areaIdOf(shutter, 'typeUp'), areaIdOf(shutter, 'typeDown'), toStr(shutter.area)];
+    return ids.map(id => getAreas(config).find(area => area.id === id)).find(Boolean);
 }
 
-/** Indexes of the shutters that use an area for opening or closing */
+/** The assigned area only counts for drives that do not follow an area */
+export const usesAssignedArea = shutter => !isAreaType(shutter.typeUp) || !isAreaType(shutter.typeDown);
+
+/** Indexes of the shutters that use an area for opening or closing or are assigned to it */
 export function shuttersOfArea(shutters, id) {
-    const types = [id, `${id}-auto`];
-    return shutters.flatMap((s, index) => (types.includes(s.typeUp) || types.includes(s.typeDown) ? [index] : []));
+    const uses = s => ['typeUp', 'typeDown'].some(attr => areaIdOf(s, attr) === id) || (usesAssignedArea(s) && s.area === id);
+    return shutters.flatMap((s, index) => (uses(s) ? [index] : []));
 }
 
-/** Moves the shutters of an area into another one. The variant "automatic" is kept, `off` has no variants. */
+/** Moves the shutters of an area into another one. The variant "automatic" is kept, `off` has no variants and no area. */
 export function moveShutters(shutters, from, to) {
     const convert = type => {
         if (type === from) {
@@ -214,7 +228,8 @@ export function moveShutters(shutters, from, to) {
     };
     return shutters.map(s => {
         const [typeUp, typeDown] = [convert(s.typeUp), convert(s.typeDown)];
-        return typeUp === s.typeUp && typeDown === s.typeDown ? s : { ...s, typeUp, typeDown };
+        const area = s.area === from ? (to === 'off' ? '' : to) : s.area;
+        return typeUp === s.typeUp && typeDown === s.typeDown && area === s.area ? s : { ...s, typeUp, typeDown, area };
     });
 }
 

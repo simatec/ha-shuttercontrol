@@ -26,6 +26,7 @@ AREA_TIMES = ("upTime", "downTime")
 
 _TIME_KEYS = tuple(f"{week}_shutter{key}" for week in ("W", "WE") for key in ("UpMin", "UpMax", "Down", "DownMin"))
 _OWN_DOWN_ACTION = re.compile(r"Down_Area[1-9]\d*Time")
+_AREA_TYPE = re.compile(rf"({'|'.join(BASE_AREAS)}|{AREA_ID.pattern})(-auto)?")
 _OWN_BUTTON = re.compile(rf"({'|'.join(AREA_BUTTONS)})(Area[1-9]\d*)")
 
 
@@ -80,6 +81,17 @@ def has_times(config: Mapping[str, Any], area: str) -> bool:
     """
     area_id = area.removesuffix("-auto")
     return config.get(f"{area_id}Automatic") != f"{area_id}SunProtect"
+
+
+def area_of(row: Mapping[str, Any], key: str) -> str:
+    """Area whose buttons drive the shutter, for "typeUp" or "typeDown", empty without one.
+
+    The area that opens or closes the shutter, otherwise the one the shutter is assigned to. "manual-only" has none.
+    """
+    value = row[key]
+    if match := _AREA_TYPE.fullmatch(str(value)):
+        return match[1]
+    return "" if value == "manual-only" else row.get("area") or ""
 
 
 def is_own_down_action(action: str) -> bool:

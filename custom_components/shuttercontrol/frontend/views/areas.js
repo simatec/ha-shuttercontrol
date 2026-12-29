@@ -181,10 +181,12 @@ export class AreasView {
         const { t, store } = ctx;
         const name = areaText(t, store.draft, area, 'name');
         const used = shuttersOfArea(store.shutters, area.id).map(index => toStr(store.shutters[index].shutterName) || `#${index + 1}`);
+        const isType = store.shutters.some(({ typeUp, typeDown }) => [typeUp, typeDown].some(type => [area.id, `${area.id}-auto`].includes(type)));
         const id = uid('target');
         const target = selectInput(
             { id },
-            h('option', { value: 'off' }, t('off')),
+            // a device that is only assigned to the area keeps its type of control
+            h('option', { value: 'off' }, t(isType ? 'off' : 'Without an area')),
             getAreas(store.draft)
                 .filter(other => other.id !== area.id)
                 .map(other => h('option', { value: other.id }, areaText(t, store.draft, other, 'name'))),
@@ -199,7 +201,7 @@ export class AreasView {
                           { class: 'area-usage' },
                           h('p', null, t('These shutters use the area:')),
                           h('ul', null, used.map(shutter => h('li', null, shutter))),
-                          h('div', null, h('label', { for: id }, t('Type of control of these shutters after that')), target.el),
+                          h('div', null, h('label', { for: id }, t(isType ? 'Type of control of these shutters after that' : 'Area')), target.el),
                       )
                     : null,
             ],

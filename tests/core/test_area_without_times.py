@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from custom_components.shuttercontrol.const import DEFAULT_AREA
-from custom_components.shuttercontrol.core.areas import expand_areas, has_times
+from custom_components.shuttercontrol.core.areas import area_of, expand_areas, has_times
 
 from .virtual import Day, day, move, press, put, restart, shutter
 
@@ -129,3 +129,42 @@ def test_delays_of_the_other_areas(without: str) -> None:
     assert result.world.reasons == off.world.reasons
     times = [ms for ms, *_ in result.world.reasons]
     assert len(times) == 3 and len(set(times)) == 3
+
+
+@pytest.mark.parametrize(
+    ("up", "down", "expected"),
+    [
+        ("lightsensor", "elevation", ("area1", "area1")),
+        ("off", "manual-only", ("area1", "")),
+        ("living-auto", "lightsensor", ("living", "area1")),
+        ("area12", "sleep", ("area12", "sleep")),
+    ],
+)
+def test_area_of(up: str, down: str, expected: tuple[str, str]) -> None:
+    row = {"typeUp": up, "typeDown": down, "area": "area1"}
+    assert (area_of(row, "typeUp"), area_of(row, "typeDown")) == expected
+    assert area_of({"typeUp": "off"}, "typeUp") == ""
+
+
+@pytest.mark.parametrize("area", AREAS)
+def test_assigned_device(area: str) -> None:
+    """A device that does not follow the times of its area: the buttons of the area drive it, nothing else changes."""
+    token = area.capitalize()
+
+    def simulate(assigned: str, *events: Any, end: str) -> list[Any]:
+        rows = [
+            shutter("A", typeUp="lightsensor", typeDown="elevation", elevation="20", area=assigned),
+            shutter("B", typeUp="off", typeDown="manual-only", area=assigned),
+        ]
+        states = {"dev.A": 100, "dev.B": 50}
+        settings = {"driveDelayUpLiving": 2}
+        if area == "area1":
+            settings["areas"] = [{**DEFAULT_AREA, "id": "area1", "name": "Terrace"}]
+            expand_areas(settings)
+        return day(rows, *events, config=settings, states=states, begin="2:00", end=end).drives
+
+    assert simulate(area, end="1 23:00") == simulate("", end="1 23:00")
+    buttons = (("3:00", press(f"close{token}")), ("4:00", press(f"open{token}")))
+    assert not simulate("", *buttons, end="5:00")
+    drives = {(entry[0], entry[1]) for entry in simulate(area, *buttons, end="5:00")}
+    assert drives == {("A", "03:00"), ("A", "04:00"), ("B", "04:00")}

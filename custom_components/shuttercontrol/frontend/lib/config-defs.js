@@ -24,7 +24,7 @@
  *   check()                own check instead of checkField()
  * }
  */
-import { areaText, areaTypes, checkAreaName, getAreas, getSetting, isSunProtectOnly } from './areas.js';
+import { areaText, areaTypes, checkAreaName, getAreas, getSetting, isSunProtectOnly, usesAssignedArea } from './areas.js';
 import { isTrue, toStr } from './dom.js';
 import { canTilt, contactDefaults, isEntityId, tiltedDefault } from './ha.js';
 
@@ -449,6 +449,7 @@ export function getNewShutter(shutterName, config = {}) {
         triggerTiltedState: 'on',
         typeUp: 'sunrise',
         typeDown: 'sunset',
+        area: '',
         heightUp: '100',
         heightDown: '0',
         triggerDrive: '100',
@@ -596,6 +597,12 @@ export const typeUpOptions = config => [
     option('manual-only'),
 ];
 
+/** Areas a device can be assigned to */
+const assignedAreaOptions = config => [
+    option('', 'Without an area'),
+    ...getAreas(config).map(area => option(area.id, areaLabel(area, 'name'))),
+];
+
 const DRIVE_OPTIONS = [
     option('off'),
     option('onlyUp', 'only up'),
@@ -653,6 +660,7 @@ export const SHUTTER_TABS = [
                 fields: [
                     select('typeUp', 'type up', typeUpOptions, { strict: true }),
                     select('typeDown', 'type down', typeDownOptions, { strict: true }),
+                    select('area', 'Area', assignedAreaOptions, { strict: true, visible: usesAssignedArea, help: 'device area help' }),
                     number('lightValueUp', 'Brightness value for up with lightsensor', 0, 100000, {
                         step: 1,
                         unit: 'lux',

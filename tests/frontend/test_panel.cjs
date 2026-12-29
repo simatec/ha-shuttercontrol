@@ -90,6 +90,7 @@ const blindSettings = {
 /** Settings of a shutter that came later */
 const newSettings = {
     id: '',
+    area: '',
     triggerIDTilted: '',
     triggerTiltedState: 'on',
     sunProtectStartDely: '0',
@@ -2741,6 +2742,43 @@ tests['overview: area with only sun protection has no drives'] = async open => {
     await section.locator('[data-action="area-details"]').click();
     assert.match(await page.locator('dialog[open]').innerText(), /nicht nach Zeit/);
     assert.equal(await page.locator('dialog[open] input').count(), 0);
+};
+
+tests['areas: a device without area times is assigned'] = async open => {
+    const config = makeConfig({ areas: [ownArea(1, 'Terrasse')] });
+    config.events = config.events.map(event => ({ ...event, enabled: true, typeUp: 'off', typeDown: 'off' }));
+    config.events[0] = { ...config.events[0], typeUp: 'living', typeDown: 'living' };
+    config.events[1] = { ...config.events[1], typeUp: 'lightsensor', typeDown: 'elevation' };
+    const page = await open({ language: 'de', config });
+    await openEditor(page, 0);
+    assert.equal(await cell(page, 'area').isVisible(), false);
+    await cell(page, 'typeDown').locator('select').selectOption('lightsensor');
+    assert.equal(await cell(page, 'area').isVisible(), true);
+    await cell(page, 'area').locator('select').selectOption('sleep');
+    await closeEditor(page);
+    await openEditor(page, 1);
+    assert.deepEqual((await optionTexts(cell(page, 'area'))).map(([value]) => value), ['', 'living', 'sleep', 'children', 'area1']);
+    await cell(page, 'area').locator('select').selectOption('area1');
+    await closeEditor(page);
+    const saved = await save(page);
+    assert.deepEqual(saved.events.slice(0, 3).map(e => e.area), ['sleep', 'area1', '']);
+    await goto(page, 'overview');
+    const section = id => page.locator(`.section[data-area="${id}"]`);
+    assert.equal(await section('area1').locator('[data-shutter="Wohnzimmer links"]').count(), 1);
+    // nobody uses the times of the area
+    assert.equal(await section('area1').locator('.section-times').innerText(), '');
+    assert.equal(await section('area1').locator('input[data-state="control.autoArea1"]').count(), 0);
+    assert.equal(await section('living').locator('[data-shutter="Küche"]').count(), 1);
+    assert.match(await section('sleep').innerText(), /Küche/);
+    // the deleted area leaves the type of control as it is
+    await openSettings(page, 'areas');
+    await rowAction(page, areaCard(page, 'area1'), 'area-delete');
+    const dialog = page.locator('dialog');
+    assert.deepEqual(await dialog.locator('li').allInnerTexts(), ['Wohnzimmer links']);
+    assert.deepEqual((await optionTexts(dialog))[0], ['off', 'Ohne Bereich']);
+    await dialog.locator('.btn.danger').click();
+    const event = (await draft(page)).events[1];
+    assert.deepEqual([event.typeUp, event.typeDown, event.area], ['lightsensor', 'elevation', '']);
 };
 
 tests['areas: add, edit, reorder and save'] = async open => {

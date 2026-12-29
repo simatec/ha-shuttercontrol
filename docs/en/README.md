@@ -144,7 +144,7 @@ The card at the top is a summary:
 
 The line and **Next** only show moves with a fixed time: areas, sunrise, sunset and golden hour. Moves by light sensor are only shown if [**Open at the latest**](#light-sensor) is set. Moves by elevation of the sun, sun protection, late closing and the second step of the intermediate position are not shown. An open window, an alarm or the setting **Open only if the last move was this long ago** can still prevent a shown move.
 
-Below, there is one card for each area that at least one device uses for opening or closing:
+Below, there is one card for each area with at least one device:
 
 - Below the name are the opening and closing time of today. An [area without drive times](#area-without-drive-times) shows **Only sun protection** there and has no button for the automatic
 - The first button switches the automatic of the area on and off. The arrows and the sun open the devices, move them into the sun protection and close them
@@ -224,6 +224,7 @@ The settings of a device have three tabs: **General**, **Sun protection** and **
 |---|---|---|
 | **Open by** | Sunrise | What opens the shutter, see [Types of control](#types-of-control) |
 | **Close by** | Sunset | What closes the shutter |
+| **Area** | Without an area | Only if **Open by** or **Close by** is not an area: assigns the device to an area, see [Assigning a device to an area](#assigning-a-device-to-an-area) |
 | **Brightness value for opening with light sensor** | global value | Only with the type **Light sensor**. Empty: the value of the page Settings is used |
 | **Brightness value for closing with light sensor** | global value | Only with the type **Light sensor**. Empty: the value of the page Settings is used |
 | **Position when open** | 100 % | Position of the open shutter |
@@ -357,7 +358,7 @@ The deviation only applies to the end of a drive that ShutterControl started, ne
 
 ## Areas
 
-An area is a group of devices with common times or [without drive times](#area-without-drive-times). The living area, the sleeping area and the children's area are built in. A device belongs to an area if you select the area under **Open by** or **Close by**. It can use one area for opening and another one for closing.
+An area is a group of devices with common times or [without drive times](#area-without-drive-times). The living area, the sleeping area and the children's area are built in. A device belongs to an area if you select the area under **Open by** or **Close by** or [assign it](#assigning-a-device-to-an-area). It can use one area for opening and another one for closing.
 
 ![Page Areas with the settings of the living area](../img/en/areas.png)
 
@@ -400,6 +401,16 @@ There is one column of times for the **Working week** and one for the **Weekend*
 - If you rename an area, the ids of its entities stay the same. If you delete it, its entities are removed
 
 If several areas drive at the same time, they do this one after the other: living area, sleeping area, children's area, then the own areas in their order. Within an area the devices with the addition **(automatic)** drive last.
+
+### Assigning a device to an area
+
+A device can belong to an area even if it does not follow its times, for example with **Light sensor**, **Elevation of the sun**, **Sunrise** or **Off**. Select the **Area** in the settings of the device under **Automatic**.
+
+- The overview shows the device in this area
+- The buttons of the area move it as well. Exception: a direction with **Manual only** is not driven
+- This does not change when it opens and closes. The switch **Automatic** of the area has no effect on these drives either
+- If only one direction follows an area, the assignment applies to the other one. The overview shows the device in the area that opens it
+- If no device follows the times of the area, the overview shows no times and no button for the automatic there
 
 ### Area without drive times
 

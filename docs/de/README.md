@@ -144,7 +144,7 @@ Die Karte ganz oben ist eine Zusammenfassung:
 
 Die Linie und **Als Nächstes** zeigen nur Fahrten mit fester Uhrzeit: Bereiche, Sonnenaufgang, Sonnenuntergang und goldene Stunde. Fahrten nach Helligkeitssensor stehen dort nur, wenn [**Spätestens öffnen**](#helligkeitssensor) eingestellt ist. Fahrten nach Sonnenhöhe, der Sonnenschutz, das späte Schließen und der zweite Schritt der Zwischenposition fehlen dort. Ein offenes Fenster, ein Alarm oder die Einstellung **Nur öffnen, wenn die letzte Bewegung so lange her ist** kann eine angezeigte Fahrt noch verhindern.
 
-Darunter gibt es eine Karte für jeden Bereich, den mindestens ein Gerät zum Öffnen oder Schließen verwendet:
+Darunter gibt es eine Karte für jeden Bereich, zu dem mindestens ein Gerät gehört:
 
 - Unter dem Namen stehen die Öffnungs- und Schließzeit von heute. Bei einem [Bereich ohne Fahrzeiten](#bereich-ohne-fahrzeiten) steht dort **Nur Sonnenschutz** und der Button für die Automatik fehlt
 - Der erste Button schaltet die Automatik des Bereichs ein und aus. Mit den Pfeilen und der Sonne öffnest du die Geräte, fährst sie in den Sonnenschutz und schließt sie
@@ -224,6 +224,7 @@ Die Einstellungen eines Geräts haben drei Tabs: **Allgemein**, **Sonnenschutz**
 |---|---|---|
 | **Öffnen nach** | Sonnenaufgang | Was den Rollladen öffnet, siehe [Arten der Steuerung](#arten-der-steuerung) |
 | **Schließen nach** | Sonnenuntergang | Was den Rollladen schließt |
+| **Bereich** | Ohne Bereich | Nur wenn **Öffnen nach** oder **Schließen nach** kein Bereich ist: ordnet das Gerät einem Bereich zu, siehe [Gerät einem Bereich zuordnen](#gerät-einem-bereich-zuordnen) |
 | **Helligkeit zum Öffnen** | globaler Wert | Nur bei der Art **Helligkeitssensor**. Leer: Es gilt der Wert der Seite Einstellungen |
 | **Helligkeit zum Schließen** | globaler Wert | Nur bei der Art **Helligkeitssensor**. Leer: Es gilt der Wert der Seite Einstellungen |
 | **Position geöffnet** | 100 % | Position des offenen Rollladens |
@@ -357,7 +358,7 @@ Die Abweichung gilt nur für das Ende einer Fahrt, die ShutterControl gestartet 
 
 ## Bereiche
 
-Ein Bereich ist eine Gruppe von Geräten mit gemeinsamen Zeiten oder [ohne Fahrzeiten](#bereich-ohne-fahrzeiten). Wohnbereich, Schlafbereich und Kinderbereich sind fest eingebaut. Ein Gerät gehört zu einem Bereich, wenn du den Bereich bei **Öffnen nach** oder **Schließen nach** auswählst. Es kann für das Öffnen einen anderen Bereich verwenden als für das Schließen.
+Ein Bereich ist eine Gruppe von Geräten mit gemeinsamen Zeiten oder [ohne Fahrzeiten](#bereich-ohne-fahrzeiten). Wohnbereich, Schlafbereich und Kinderbereich sind fest eingebaut. Ein Gerät gehört zu einem Bereich, wenn du den Bereich bei **Öffnen nach** oder **Schließen nach** auswählst oder es ihm [zuordnest](#gerät-einem-bereich-zuordnen). Es kann für das Öffnen einen anderen Bereich verwenden als für das Schließen.
 
 ![Seite Bereiche mit den Einstellungen des Wohnbereichs](../img/de/areas.png)
 
@@ -400,6 +401,16 @@ Für die Zeiten gibt es eine Spalte **Arbeitswoche** und eine Spalte **Wochenend
 - Benennst du einen Bereich um, bleiben die IDs seiner Entitäten gleich. Löschst du ihn, werden seine Entitäten entfernt
 
 Fahren mehrere Bereiche zur gleichen Zeit, fahren sie nacheinander: Wohnbereich, Schlafbereich, Kinderbereich, dann die eigenen Bereiche in ihrer Reihenfolge. Innerhalb eines Bereichs fahren die Geräte mit dem Zusatz **(Automatik)** zuletzt.
+
+### Gerät einem Bereich zuordnen
+
+Ein Gerät kann auch dann zu einem Bereich gehören, wenn es nicht nach dessen Zeiten fährt, zum Beispiel nach **Helligkeitssensor**, **Sonnenhöhe (Elevation)**, **Sonnenaufgang** oder bei **Aus**. Wähle dafür in den Einstellungen des Geräts unter **Automatik** den **Bereich**.
+
+- Das Gerät steht in der Übersicht unter diesem Bereich
+- Die Buttons des Bereichs fahren es mit. Ausnahme: Eine Richtung mit **Nur manuell** wird nicht gefahren
+- Wann es öffnet und schließt, ändert sich nicht. Auch der Schalter **Automatik** des Bereichs wirkt nicht auf diese Fahrten
+- Fährt nur eine Richtung nach einem Bereich, gilt die Zuordnung für die andere. Die Übersicht zeigt das Gerät in dem Bereich, der es öffnet
+- Fährt kein Gerät nach den Zeiten des Bereichs, zeigt die Übersicht dort keine Zeiten und keinen Button für die Automatik
 
 ### Bereich ohne Fahrzeiten
 

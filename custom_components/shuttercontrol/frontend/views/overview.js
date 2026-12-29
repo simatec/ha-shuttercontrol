@@ -4,7 +4,7 @@
 import { button, h, icon, iconButton, isTrue, setText, switchInput } from '../lib/dom.js';
 import { openDialog, toast } from '../lib/dialogs.js';
 import { canTilt, domainOf, entityName, entityValue, formatLevel, formatNumber, isOn, isUnavailable, levelInfo } from '../lib/ha.js';
-import { areaIcon, areaOfShutter, areaText, getAreas, getSetting, isSunProtectOnly } from '../lib/areas.js';
+import { areaIcon, areaIdOf, areaOfShutter, areaText, getAreas, getSetting, isSunProtectOnly } from '../lib/areas.js';
 import { splitColumns } from '../lib/columns.js';
 import { deviceName, extendedLevel, isAwning, isBlind, labelText, retractedLevel, typeDownOptions, typeUpOptions } from '../lib/config-defs.js';
 import { countText } from '../lib/plural.js';
@@ -187,6 +187,7 @@ export class OverviewView {
                           dayLevels: [event.heightUp, event.heightDownSun].filter(level => !isBlind(event) || Number(level) !== Number(event.heightDown)),
                           holds: { up: isTrue(event.manualHoldsUp), down: isTrue(event.manualHoldsDown) },
                           area: areaOfShutter(config, event)?.id,
+                          closingArea: areaIdOf(event, 'typeDown'),
                       },
                   ]
                 : [],
@@ -637,14 +638,16 @@ export class OverviewView {
 
     /**
      * The shutters of an area: `own` are shown in it, `closing` are opened by another area and shown there, `automatic`
-     * use the switch of the area.
+     * use the switch of the area, `hasTimes`: at least one uses the times of the area.
      */
     shuttersOf(area) {
         const automaticType = `${area.id}-auto`;
         const own = this.shutters.filter(shutter => shutter.area === area.id);
-        const closing = this.shutters.filter(shutter => shutter.area !== area.id && [area.id, automaticType].includes(shutter.typeDown));
+        const closing = this.shutters.filter(shutter => shutter.area !== area.id && shutter.closingArea === area.id);
         const all = [...own, ...closing];
-        return { own, closing, all, automatic: all.filter(({ typeUp, typeDown }) => [typeUp, typeDown].includes(automaticType)) };
+        // devices can also only be assigned to the area
+        const hasTimes = all.some(({ typeUp, typeDown }) => [typeUp, typeDown].some(type => [area.id, automaticType].includes(type)));
+        return { own, closing, all, hasTimes, automatic: all.filter(({ typeUp, typeDown }) => [typeUp, typeDown].includes(automaticType)) };
     }
 
     closingNote(closing) {
@@ -654,7 +657,7 @@ export class OverviewView {
     renderArea(area) {
         const { t } = this.ctx;
         const text = kind => areaText(t, this.config, area, kind);
-        const { own, closing } = this.shuttersOf(area);
+        const { own, closing, hasTimes } = this.shuttersOf(area);
         const section = this.section(areaIcon(this.config, area), text('name'), own.length ? this.renderShutters(own) : null, this.closingNote(closing));
         section.dataset.area = area.id;
         const [head] = section.children;
@@ -666,7 +669,9 @@ export class OverviewView {
             h(
                 'div',
                 { class: 'section-times' },
-                sunOnly
+                !hasTimes
+                    ? null
+                    : sunOnly
                     ? h('span', { class: 'times-badge' }, icon('sun-angle'), t('Only sun protection'))
                     : [
                           this.areaTime(`info.upTime${area.token}`, 'opens %s', 'arrow-up'),
@@ -676,7 +681,7 @@ export class OverviewView {
         );
         // the heading stays a heading, the button lies on top of it
         main.append(h('button', { type: 'button', class: 'cover', 'aria-label': name, title: name, 'data-action': 'area-details', onclick: () => this.openArea(area) }));
-        if (!sunOnly) {
+        if (hasTimes && !sunOnly) {
             head.append(this.stateChip(`control.auto${area.token}`, text('auto'), 'refresh-auto', t('Automatic'), { title: text('auto') }));
         }
         head.append(
@@ -701,7 +706,7 @@ export class OverviewView {
     openArea(area) {
         const { t } = this.ctx;
         const text = kind => areaText(t, this.config, area, kind);
-        const { closing, all, automatic } = this.shuttersOf(area);
+        const { closing, all, automatic, hasTimes } = this.shuttersOf(area);
         const updaters = [];
         const time = (id, label, iconName) => {
             const value = h('span', { class: 'value' });
@@ -724,7 +729,9 @@ export class OverviewView {
             {
                 title: text('name'),
                 content: [
-                    isSunProtectOnly(this.config, area) ? h('p', { class: 'info-note' }, t('area sun protection help')) : schedule(),
+                    hasTimes && !isSunProtectOnly(this.config, area)
+                        ? schedule()
+                        : h('p', { class: 'info-note' }, t(hasTimes ? 'area sun protection help' : 'area without times help')),
                     closing.length ? h('p', { class: 'info-note' }, this.closingNote(closing).textContent) : null,
                 ],
                 actions: [

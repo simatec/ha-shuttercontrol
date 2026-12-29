@@ -331,7 +331,8 @@ def validate_config(raw: Any, previous: Mapping[str, Any] | None = None) -> dict
             errors.append(f"{key}: one of {', '.join(choices)} is expected")
 
     _validate_areas(config, errors)
-    areas = {key for area in (*BASE_AREAS, *own_areas(config)) for key in (area, f"{area}-auto")}
+    area_ids = (*BASE_AREAS, *own_areas(config))
+    areas = {key for area in area_ids for key in (area, f"{area}-auto")}
 
     names: dict[str, str] = {}
     for index, row in enumerate(config[CONF_EVENTS], start=1):
@@ -340,6 +341,9 @@ def validate_config(raw: Any, previous: Mapping[str, Any] | None = None) -> dict
             # an empty value: the core uses its default value
             if row.get(key) and str(row[key]) not in areas.union(types):
                 errors.append(f"Device {index} ({row['shutterName']}): {key}: '{row[key]}' does not exist")
+        row["area"] = str(row.get("area") or "").strip()
+        if row["area"] and row["area"] not in area_ids:
+            errors.append(f"Device {index} ({row['shutterName']}): area: '{row['area']}' does not exist")
 
     if errors:
         raise InvalidConfig("; ".join(errors))

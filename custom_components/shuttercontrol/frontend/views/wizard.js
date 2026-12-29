@@ -197,7 +197,7 @@ const DEVICE_EXTRAS = ['neverRaiseOnClose', 'manualHoldsUp', 'manualHoldsDown', 
 const STEP_FIELDS = {
     device: { main: ['name', 'shutterName', 'blindTiltEntity'], more: ['enabled'] },
     open: { main: ['lightValueUp', 'heightUp', 'blindTiltUp'] },
-    close: { main: ['lightValueDown', 'elevation', 'heightDown', 'blindTiltDown'] },
+    close: { main: ['lightValueDown', 'elevation', 'area', 'heightDown', 'blindTiltDown'] },
     window: {
         main: ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerIDTilted', 'triggerTiltedState', 'triggerChange', 'autoDrive', 'triggerDrive', 'triggerDriveTildet', 'blindTiltVent'],
         more: ['driveAfterClose', 'useOpenWindowLevel', 'ignoreTriggerAutoState', 'trigDelyUp', 'trigDelyDown'],
@@ -860,9 +860,9 @@ export class WizardView {
                 onSelect: choose,
             }),
             automaticCard,
-            h('h3', { class: 'wizard-subtitle' }, t('Without an area')),
+            h('h3', { class: 'wizard-subtitle' }, t('Without the times of an area')),
             this.choice({
-                label: t('Without an area'),
+                label: t('Without the times of an area'),
                 options: others.map(({ value, label }) => ({
                     value,
                     text: t(label),
@@ -1095,13 +1095,17 @@ export class WizardView {
             const area = areaTypes(store.draft).find(([value]) => value === type)?.[1];
             return area && isSunProtectOnly(store.draft, area) ? [t('Only sun protection')] : [];
         };
+        const assignedArea = () => {
+            const field = FIELDS.get('area');
+            return shutter.area && field.visible(shutter) ? [`${t(field.label)}: ${optionText(field.options(store.draft), shutter.area)}`] : [];
+        };
         switch (id) {
             case 'device':
                 return [shutter.shutterName, shutter.name, ...changed(['blindTiltEntity']), !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
             case 'open':
                 return [optionText(typeUpOptions(store.draft), shutter.typeUp), ...sunOnlyText(shutter.typeUp), position('heightUp'), ...slats('blindTiltUp')];
             case 'close':
-                return [optionText(typeDownOptions(store.draft), shutter.typeDown), ...sunOnlyText(shutter.typeDown), position('heightDown'), ...slats('blindTiltDown')];
+                return [optionText(typeDownOptions(store.draft), shutter.typeDown), ...sunOnlyText(shutter.typeDown), ...assignedArea(), position('heightDown'), ...slats('blindTiltDown')];
             case 'window': {
                 if (state.contact === 'none') {
                     return [t('No contact')];

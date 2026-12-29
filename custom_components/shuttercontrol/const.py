@@ -227,6 +227,8 @@ DEFAULT_SHUTTER: Final[dict[str, Any]] = {
     "triggerStateTilted": "none",
     "typeUp": "sunrise",
     "typeDown": "sunset",
+    # area for drives that do not follow an area: only groups the device (overview, buttons), empty: none
+    "area": "",
     "heightUp": "100",
     "heightDown": "0",
     "triggerDrive": "100",
