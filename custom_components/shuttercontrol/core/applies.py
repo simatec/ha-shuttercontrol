@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from .areas import has_times
 from .awning import publish_state
 from .due import MOVED, forget_due, is_opening_due, manual_minutes, settle_due
 from .js import is_enabled, js_str, parse_float
@@ -111,7 +112,9 @@ async def manual_ended(adapter: Any, rows: list[ShutterSettings], row: ShutterSe
         row.sun_return = "due"
         return
     row.sun_return = None
-    one_way = any(row[key] in ("off", "manual-only") for key in ("typeUp", "typeDown"))
+    one_way = any(
+        row[key] in ("off", "manual-only") or not has_times(adapter.config, row[key]) for key in ("typeUp", "typeDown")
+    )
     if one_way and not decided:
         # The other drives are up to the person: nobody knows which of the two positions applies now, unless the
         # schedule wanted something during the manual mode

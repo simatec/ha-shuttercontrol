@@ -146,7 +146,7 @@ export class ConfigStore {
         }
         for (const shutter of config.events) {
             for (const field of SHUTTER_FIELDS) {
-                if (field.visible && !field.visible(shutter) && checkField(field, shutter[field.attr], shutter)?.blocking) {
+                if (field.visible && !field.visible(shutter) && checkField(field, shutter[field.attr], shutter, config)?.blocking) {
                     shutter[field.attr] = ROW_TEMPLATE[field.attr];
                 }
             }

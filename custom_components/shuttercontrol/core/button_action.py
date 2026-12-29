@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .after_alarm import BUTTON as BY, decide
-from .areas import own_area_button
+from .areas import area_of, own_area_button
 from .awning import is_awning, is_closed_for_the_day
 from .blind import SUN_ACTIONS, action_at, is_blind
 from .due import person_moved
@@ -38,7 +38,7 @@ def _selected(rows: list[ShutterSettings], action: str, area: str) -> list[Shutt
     """Shutters of the button."""
     if area:
         key = "typeUp" if action == "open" else "typeDown"
-        return [row for row in rows if row[key] in (area, f"{area}-auto")]
+        return [row for row in rows if area_of(row, key) == area]
     key = "typeDown" if action in ("close", "sunProtect") else "typeUp"
     return [row for row in rows if row[key] != "manual-only"]
 

@@ -20,7 +20,7 @@ from .acknowledge import (
 )
 from .after_alarm import forget_decision, is_held
 from .applies import forget_unused, lock_ended, manual_ended, pause_ended, sleep_ended
-from .areas import BASE_AREAS, BASE_TOKENS, own_areas, own_tokens
+from .areas import BASE_AREAS, BASE_TOKENS, has_times, own_areas, own_tokens
 from .awning import (
     AWNING_DEFAULTS,
     AWNING_RUNTIME_FIELDS,
@@ -1438,6 +1438,12 @@ class Shuttercontrol:
         log = self.log
         log.debug("Travel times of the shutters are calculated")
 
+        # areas without drive times have none to show, also not the ones of an earlier setting
+        for area in self.area_tokens:
+            if not has_times(config, area.lower()):
+                self._set_info(f"upTime{area}", None)
+                self._set_info(f"downTime{area}", None)
+
         if not self._has_valid_coordinates():
             log.warning("cannot calculate astrodata ... please check your config for latitude und longitude!!")
             return
@@ -1507,21 +1513,29 @@ class Shuttercontrol:
         # the area jobs get the delays as values - plan them only after _delay_calc()
         up, down = self.up_time, self.down_time
         living, sleep, children = self.auto_living_str, self.auto_sleep_str, self.auto_children_str
-        self._run_task(shutter_up_living(host, up["Living"], living, rows), "shutterUpLiving")
-        self._run_task(shutter_up_sleep(host, up["Sleep"], self.delay_up, sleep, rows), "shutterUpSleep")
-        self._run_task(
-            shutter_up_children(host, up["Children"], self.delay_up_children, children, rows), "shutterUpChildren"
-        )
-        self._run_task(shutter_down_living(host, down["Living"], living, rows), "shutterDownLiving")
-        self._run_task(
-            shutter_down_children(host, down["Children"], self.delay_down_children, children, rows),
-            "shutterDownChildren",
-        )
-        self._run_task(shutter_down_sleep(host, down["Sleep"], self.delay_down, sleep, rows), "shutterDownSleep")
+        if has_times(config, "living"):
+            self._run_task(shutter_up_living(host, up["Living"], living, rows), "shutterUpLiving")
+        if has_times(config, "sleep"):
+            self._run_task(shutter_up_sleep(host, up["Sleep"], self.delay_up, sleep, rows), "shutterUpSleep")
+        if has_times(config, "children"):
+            self._run_task(
+                shutter_up_children(host, up["Children"], self.delay_up_children, children, rows), "shutterUpChildren"
+            )
+        if has_times(config, "living"):
+            self._run_task(shutter_down_living(host, down["Living"], living, rows), "shutterDownLiving")
+        if has_times(config, "children"):
+            self._run_task(
+                shutter_down_children(host, down["Children"], self.delay_down_children, children, rows),
+                "shutterDownChildren",
+            )
+        if has_times(config, "sleep"):
+            self._run_task(shutter_down_sleep(host, down["Sleep"], self.delay_down, sleep, rows), "shutterDownSleep")
         self._run_task(shutter_down_late(host, rows), "shutterDownLate")
         shutter_up_brightness_latest(host, rows)
         self._run_task(shutter_down_complete(host, self.delay_down, rows), "shutterDownComplete")
         for area_id, area in zip(own_areas(config), self.own_tokens, strict=True):
+            if not has_times(config, area_id):
+                continue
             auto = self.auto_own[area]
             self._run_task(
                 shutter_up_area(host, area_id, up[area], self.delay_up_own[area], auto, rows), f"shutterUp{area}"
@@ -1538,6 +1552,8 @@ class Shuttercontrol:
         to the earliest time) only exists for the living area on working days and for the own areas.
         """
         config = self.config
+        if not has_times(config, area.lower()):
+            return
         day = self.day_str
         schoolfree = config[f"schoolfree{area}Area"] is True
         weekend = (
@@ -1591,6 +1607,8 @@ class Shuttercontrol:
         The living area and the own areas compare the times as numbers, the sleep and children area as strings.
         """
         config = self.config
+        if not has_times(config, area.lower()):
+            return
         day = self.day_str
         schoolfree = config[f"schoolfree{area}Area"] is True
         weekend = (
@@ -1701,6 +1719,8 @@ class Shuttercontrol:
             return
 
         def count(key: str, area: str, auto: Any) -> int:
+            if not has_times(self.config, area):
+                return 0
             types = (area, f"{area}-auto") if auto is True else (area,)
             return sum(1 for d in rows if d[key] in types and is_enabled(d))
 
@@ -1712,6 +1732,12 @@ class Shuttercontrol:
             self.delay_down = count("typeDown", "living", self.auto_living_str)
         if self.down_time["Sleep"] == self.down_time["Children"]:
             self.delay_down_children = self.delay_down + count("typeDown", "sleep", self.auto_sleep_str)
+        # without drive times the sleep area is not between the two others
+        if not has_times(self.config, "sleep"):
+            if self.up_time["Living"] == self.up_time["Children"]:
+                self.delay_up_children = count("typeUp", "living", self.auto_living_str)
+            if self.down_time["Living"] == self.down_time["Children"]:
+                self.delay_down_children = count("typeDown", "living", self.auto_living_str)
 
         # an own area waits for all areas before it that drive at the same time
         auto_values = [self.auto_living_str, self.auto_sleep_str, self.auto_children_str, *self.auto_own.values()]
