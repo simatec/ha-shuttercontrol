@@ -8,6 +8,9 @@
     "number",
     "workday"
   ],
+  "categories": [
+    "blinds_curtains"
+  ],
   "codeowners": [
     "@simatec"
   ],
