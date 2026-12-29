@@ -1,9 +1,9 @@
 /**
  * The drives of today, calculated from the configuration and the times of the backend. Drives that depend on a
- * sensor or on the height of the sun have no time and are not part of it.
+ * sensor or on the height of the sun have no time and are not part of it, except for the latest opening by brightness.
  */
 import { areaText, getAreas } from './areas.js';
-import { deviceName } from './config-defs.js';
+import { deviceName, parseNumber } from './config-defs.js';
 
 /** Minutes since midnight of a time like `06:30`, null if there is none */
 export function toMinutes(time) {
@@ -39,6 +39,26 @@ function isInPeriod(today, start, end) {
     return from <= to ? from <= today && today <= to : today >= from || today <= to;
 }
 
+/** Modes of a shutter that was closed for the night, and modes that rule this out */
+const NIGHT_MODES = ['down', 'middle', 'Xmas', 'frost', 'OpenInSunProtect'];
+const DAY_MODES = ['up', 'sunProtect', 'manu_sunProtect'];
+
+/**
+ * The shutter is still closed for the night, so it opens at the latest opening. After the nightly reset, with an open
+ * window, during an alarm and in the manual mode the mode does not tell it, then the position decides.
+ *
+ * @param {string} mode state of the backend
+ * @param {any} level current position
+ * @param {any[]} dayLevels positions of the open shutter and of the sun protection
+ */
+export function isClosedForNight(mode, level, dayLevels) {
+    if (NIGHT_MODES.includes(mode) || DAY_MODES.includes(mode)) {
+        return NIGHT_MODES.includes(mode);
+    }
+    const position = parseNumber(level);
+    return Number.isFinite(position) && !dayLevels.some(value => parseNumber(value) === position);
+}
+
 /** Drives that follow the sun: type of the shutter, state with the time, setting with the delay in minutes */
 const SUN_TYPES = {
     up: { sunrise: 'info.Sunrise', 'goldenhour End': 'info.GoldenHourEnd', delay: 'astroDelayUp' },
@@ -52,10 +72,14 @@ const SUN_TYPES = {
  * @param {object} config saved configuration
  * @param {object} values states of the backend
  * @param {{ name: string, enabled: boolean, typeUp: string, typeDown: string, inSummerNotDown: boolean }[]} shutters
- * @param {number} monthDay today, see getNow()
+ * @param {{ monthDay: number, minutes: number }} now see getNow()
+ * @param {object} [checks]
+ * @param {(shutter: object, direction: 'up' | 'down') => boolean} [checks.isHeld] the automatic does not move the shutter
+ *   at the moment. Drives in the past are kept.
+ * @param {(shutter: object) => boolean} [checks.isNight] see isClosedForNight()
  * @returns {{ minutes: number, time: string, direction: 'up' | 'down', names: string[] }[]}
  */
-export function getDrives(t, config, values, shutters, monthDay) {
+export function getDrives(t, config, values, shutters, { monthDay, minutes: now }, { isHeld = () => false, isNight = () => true } = {}) {
     const areas = getAreas(config);
     const summer = isInPeriod(monthDay, config.SummerStart, config.SummerEnd);
     const drives = new Map();
@@ -74,13 +98,20 @@ export function getDrives(t, config, values, shutters, monthDay) {
                     minutes = toMinutes(values[`info.${direction}Time${area.token}`]?.val);
                     name = areaText(t, config, area, 'name');
                 }
+            } else if (direction === 'up' && type === 'lightsensor') {
+                // only if the light sensor does not open it before
+                const latest = toMinutes(config.lightsensorUpMax);
+                if (latest > now && isNight(shutter)) {
+                    minutes = latest;
+                    name = t('%s (at the latest)', name);
+                }
             } else {
                 minutes = toMinutes(values[SUN_TYPES[direction][type]]?.val);
                 if (minutes !== null) {
                     minutes = (minutes + (Number(config[SUN_TYPES[direction].delay]) || 0) + 1440) % 1440;
                 }
             }
-            if (minutes === null) {
+            if (minutes === null || (minutes > now && isHeld(shutter, direction))) {
                 continue;
             }
             const key = `${minutes}-${direction}`;

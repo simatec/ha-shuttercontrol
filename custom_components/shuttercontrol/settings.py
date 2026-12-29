@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
+import math
 import re
 from typing import Any
 
@@ -13,6 +14,7 @@ from .const import (
     CONF_AREAS,
     CONF_EVENTS,
     CONF_LAST_AREA,
+    CONTACT_FIELDS,
     CONTACT_STATE_FIELDS,
     DEFAULT_AREA,
     DEFAULT_CONFIG,
@@ -27,6 +29,7 @@ from .const import (
     SHUTTER_ENTITY_FIELDS,
     UP_TYPES,
 )
+from .contacts import WindowContact
 from .core.areas import AREA_ID, BASE_AREAS, BASE_TOKENS, expand_areas, own_areas
 from .core.js import device_name, is_enabled, is_nan, js_str, to_number
 from .core.types import AdapterConfig, ShutterSettings
@@ -38,6 +41,11 @@ _DATE = re.compile(r"^(\d{2})\.(\d{2})\.?$")
 
 _TIME_FIELDS = tuple(
     key for key, value in DEFAULT_CONFIG.items() if isinstance(value, str) and re.fullmatch(r"\d{2}:\d{2}", value)
+)
+# times that may be empty
+_OPTIONAL_TIME_FIELDS = (
+    "lightsensorUpMax",
+    *(f"{week}_shutterDown{token}Min" for week in ("W", "WE") for token in BASE_TOKENS),
 )
 _DATE_FIELDS = ("SummerStart", "SummerEnd", "XMasStart", "XMasEnd")
 _BOOL_FIELDS = tuple(key for key, value in DEFAULT_CONFIG.items() if isinstance(value, bool))
@@ -58,10 +66,12 @@ _ENTITY_FIELDS = (
     "alarmRain",
     "alarmFrost",
     "alarmFire",
+    "pauseEntity",
 )
 _AUTOMATICS = ("Time", "SunriseSunset", "GoldenHour")
 _CHOICES = {f"{area}Automatic": tuple(f"{area}{mode}" for mode in _AUTOMATICS) for area in BASE_AREAS}
-_AREA_TIMES = tuple(key for key in DEFAULT_AREA if "_shutter" in key)
+_AREA_TIMES = tuple(key for key, value in DEFAULT_AREA.items() if "_shutter" in key and value)
+_AREA_OPTIONAL_TIMES = tuple(key for key, value in DEFAULT_AREA.items() if "_shutter" in key and not value)
 
 _ROW_NUMBERS = (
     *(key for key, value in DEFAULT_SHUTTER.items() if isinstance(value, str) and value.isdigit()),
@@ -71,7 +81,19 @@ _ROW_NUMBERS = (
     "awningTiltUp",
     "awningTiltDown",
     "awningTiltSun",
+    "blindTiltUp",
+    "blindTiltVent",
+    "sunElevationMin",
+    "sunElevationMax",
 )
+# smallest and largest value of a number, and what is expected
+_ROW_LIMITS = {
+    "tolerance": (0, 100, "a tolerance between 0 and 100 is expected"),
+    "sunElevationMin": (-90, 90, "an elevation between -90 and 90 is expected"),
+    "sunElevationMax": (-90, 90, "an elevation between -90 and 90 is expected"),
+    "sunProtectStartDely": (0, math.inf, "the time must not be negative"),
+    "manualEnd": (0, math.inf, "the time must not be negative"),
+}
 _ROW_LEVELS = (
     "heightUp",
     "heightDown",
@@ -82,7 +104,13 @@ _ROW_LEVELS = (
     "betweenPositionLevel",
     "awningRetracted",
 )
-_ROW_TILTS = ("awningTiltMiddle", "awningTiltUp", "awningTiltDown", "awningTiltSun")
+# setting with a tilt -> setting with the entity it belongs to
+_ROW_TILTS = {
+    **dict.fromkeys(("awningTiltMiddle", "awningTiltUp", "awningTiltDown", "awningTiltSun"), "awningTiltEntity"),
+    **dict.fromkeys(("blindTiltDown", "blindTiltUp", "blindTiltSun", "blindTiltVent"), "blindTiltEntity"),
+}
+# entity of the tilt -> type of the device it is used for
+_TILT_ENTITIES = {"awningTiltEntity": "awning", "blindTiltEntity": "blind"}
 _ROW_FLAGS = tuple(key for key, value in DEFAULT_SHUTTER.items() if isinstance(value, bool))
 
 
@@ -114,6 +142,10 @@ def runtime_config(options: Mapping[str, Any]) -> AdapterConfig:
         for key in CONTACT_STATE_FIELDS:
             if (state := row.get(key)) not in (None, ""):
                 row[key] = contact_value(row["triggerID"], state)
+        if (contact := WindowContact.from_row(row)) is not None:
+            # the core sees one contact with three states
+            row["triggerID"] = contact.contact_id
+            row["triggerState"], row["triggerStateTilted"] = contact.CLOSED, contact.TILTED
     expand_areas(config)
     return config
 
@@ -121,9 +153,9 @@ def runtime_config(options: Mapping[str, Any]) -> AdapterConfig:
 def restore_contact_states(
     rows: list[dict[str, Any]], stored: list[Mapping[str, Any]] | None
 ) -> list[dict[str, Any]]:
-    """Put the configured states of the window contacts back into rows of the core, see runtime_config()."""
+    """Put the configured window contacts and their states back into rows of the core, see runtime_config()."""
     for row, original in zip(rows, stored or [], strict=False):
-        for key in CONTACT_STATE_FIELDS:
+        for key in CONTACT_FIELDS:
             row.pop(key, None)
             if key in original:
                 row[key] = original[key]
@@ -160,6 +192,11 @@ def _time(value: Any) -> str | None:
     if not match or int(match[1]) > 23 or int(match[2]) > 59:
         return None
     return f"{int(match[1]):02d}:{match[2]}"
+
+
+def _optional_time(value: Any) -> str | None:
+    """Time as HH:MM or an empty text."""
+    return "" if value is None or not str(value).strip() else _time(value)
 
 
 def last_area(options: Mapping[str, Any]) -> int:
@@ -214,6 +251,18 @@ def validate_config(raw: Any) -> dict[str, Any]:
             errors.append(f"{key}: a time as HH:MM is expected")
         else:
             config[key] = time
+    for key in _OPTIONAL_TIME_FIELDS:
+        if (time := _optional_time(config[key])) is None:
+            errors.append(f"{key}: a time as HH:MM or nothing is expected")
+        else:
+            config[key] = time
+    # wrong times are reported above
+    earliest, limit = _time(config["lightsensorUpTime"]), _time(config["lightsensorUpMax"])
+    if earliest and limit and limit <= earliest:
+        errors.append("lightsensorUpMax: the time has to be later than lightsensorUpTime")
+    for token in BASE_TOKENS:
+        for week in ("W", "WE"):
+            _check_earliest(config, f"{week}_shutterDown{token}", "", errors)
     for key in _DATE_FIELDS:
         text = str(config[key]).strip()
         match = _DATE.match(text)
@@ -251,6 +300,13 @@ def validate_config(raw: Any) -> dict[str, Any]:
         raise InvalidConfig("; ".join(errors))
     config[CONF_LAST_AREA] = last_area(config)
     return config
+
+
+def _check_earliest(settings: Mapping[str, Any], latest: str, label: str, errors: list[str]) -> None:
+    """The earliest closing must not be later than the latest one. Wrong times are reported elsewhere."""
+    earliest, limit = _time(settings[f"{latest}Min"]), _time(settings[latest])
+    if earliest and limit and earliest > limit:
+        errors.append(f"{label}{latest}Min: the earliest closing {earliest} is later than the latest closing {limit}")
 
 
 def _validate_areas(config: dict[str, Any], errors: list[str]) -> None:
@@ -299,6 +355,13 @@ def _validate_areas(config: dict[str, Any], errors: list[str]) -> None:
                 errors.append(f"{label}: {key}: a time as HH:MM is expected")
             else:
                 area[key] = time
+        for key in _AREA_OPTIONAL_TIMES:
+            if (time := _optional_time(area[key])) is None:
+                errors.append(f"{label}: {key}: a time as HH:MM or nothing is expected")
+            else:
+                area[key] = time
+        for week in ("W", "WE"):
+            _check_earliest(area, f"{week}_shutterDown", f"{label}: ", errors)
         if (number := _number(area["driveDelayUp"])) is None:
             errors.append(f"{label}: driveDelayUp: a number is expected")
         elif number < 0:
@@ -337,7 +400,7 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
         row[key] = str(row.get(key) or "").strip()
         if row[key] and not valid_entity_id(row[key]):
             errors.append(f"{label}: {key}: '{row[key]}' is no entity id")
-        elif key in ("name", "awningTiltEntity") and row[key] and row[key].split(".", 1)[0] not in LEVEL_DOMAINS:
+        elif key in ("name", *_TILT_ENTITIES) and row[key] and row[key].split(".", 1)[0] not in LEVEL_DOMAINS:
             errors.append(f"{label}: '{row[key]}' cannot be driven, use a cover, number or input_number entity")
     if not row["name"] and is_enabled(row):
         errors.append(f"{label}: the entity is missing")
@@ -345,16 +408,22 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
     # a missing type is a shutter: configurations of older versions
     if (device_type := row.get("deviceType") or "shutter") not in DEVICE_TYPES:
         errors.append(f"{label}: deviceType: one of {', '.join(DEVICE_TYPES)} is expected")
-    if row["awningTiltEntity"] and row["awningTiltEntity"] == row["name"]:
+    for key, tilted_type in _TILT_ENTITIES.items():
+        if not row[key] or row[key] != row["name"]:
+            continue
         if row["name"].startswith("cover."):
-            row["awningTiltEntity"] = ""  # the tilt of the entity itself
-        elif device_type == "awning":
-            errors.append(f"{label}: awningTiltEntity: position and tilt need different entities")
+            row[key] = ""  # the tilt of the entity itself
+        elif device_type == tilted_type:
+            errors.append(f"{label}: {key}: position and tilt need different entities")
 
     for key in CONTACT_STATE_FIELDS:
         if (state := row.get(key)) is not None:
             # kept as it is, also the "true" and "false" of older versions, see contact_value()
             row[key] = js_str(state).strip() or "none"
+    if (state := row.get("triggerTiltedState")) is not None:
+        row["triggerTiltedState"] = js_str(state).strip() or DEFAULT_SHUTTER["triggerTiltedState"]
+    if row["triggerIDTilted"] and row["triggerIDTilted"] == row["triggerID"]:
+        errors.append(f"{label}: triggerIDTilted: the two window contacts need different entities")
     for key in _ROW_FLAGS:
         if (value := row.get(key)) is None:
             continue
@@ -373,12 +442,16 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
             errors.append(f"{label}: {key}: a number is expected")
             continue
         row[key] = js_str(number)
-        if key in ("awningTiltWait", "awningTravelTime") and number < 1:
+        if key in _ROW_LIMITS:
+            smallest, largest, text = _ROW_LIMITS[key]
+            if not smallest <= number <= largest:
+                errors.append(f"{label}: {key}: {text}")
+        if key in ("awningTiltWait", "awningTravelTime", "blindTiltWait") and number < 1:
             errors.append(f"{label}: {key}: a time of at least 1 second is expected")
         if key == "awningAlarmHold" and number < 0:
             errors.append(f"{label}: {key}: the time must not be negative")
         # a number entity has a range of its own, also with negative values
-        if key in _ROW_TILTS and not row["awningTiltEntity"].startswith(("number.", "input_number.")):
+        if key in _ROW_TILTS and not row[_ROW_TILTS[key]].startswith(("number.", "input_number.")):
             if not 0 <= number <= 100:
                 errors.append(f"{label}: {key}: a tilt between 0 and 100 is expected")
         if key not in _ROW_LEVELS:
@@ -388,6 +461,9 @@ def _validate_shutter(row: dict[str, Any], index: int, names: dict[str, str], er
                 errors.append(f"{label}: {key}: a position between 0 and 100 is expected")
         elif number < 0:
             errors.append(f"{label}: {key}: a position of at least 0 is expected")
+    lowest, highest = _number(row.get("sunElevationMin")), _number(row.get("sunElevationMax"))
+    if lowest is not None and highest is not None and lowest >= highest:
+        errors.append(f"{label}: sunElevationMax: the value has to be greater than sunElevationMin")
     if device_type == "awning":
         # empty: the position of the opened awning. An alarm must never leave the awning extended
         extended = _number(row.get("heightDownSun") or "100")

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configura ShutterControl",
-        "description": "ShutterControl muove tapparelle e tende da sole in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nDispositivi, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **Controllo tapparelle**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
+        "description": "ShutterControl muove tapparelle, veneziane e tende da sole in base a orario, posizione del sole, temperatura, luminosità, contatti delle finestre e allarmi.\n\nDispositivi, orari e tutte le altre impostazioni si configurano in seguito nella barra laterale, in **Controllo tapparelle**. I campi seguenti sono facoltativi e possono essere modificati in seguito.",
         "data": {
           "publicHolInstance": "Giorni festivi",
           "publicHolInvert": "L'entità è un sensore di giorno lavorativo"
@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "Ultima azione automatica"
+        "name": "Ultima azione automatica",
+        "state_attributes": {
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "schedule": "Orario",
+              "light_sensor": "Sensore di luminosità",
+              "elevation": "Elevazione del sole",
+              "intermediate_position": "Fine della posizione intermedia",
+              "late_closing": "Chiusura tardiva",
+              "sun_protection_start": "Inizio della protezione solare",
+              "sun_protection_end": "Fine della protezione solare",
+              "heat_protection": "Protezione dal calore",
+              "window_open": "Finestra aperta",
+              "window_closed": "Finestra chiusa",
+              "ventilation": "Posizione di ventilazione",
+              "alarm_wind": "Allarme vento",
+              "alarm_rain": "Allarme pioggia",
+              "alarm_frost": "Allarme gelo",
+              "alarm_fire": "Allarme incendio",
+              "alarm_end": "Fine dell'allarme",
+              "button": "Pulsante",
+              "catch_up": "Movimento perso recuperato",
+              "pause_end": "Fine della pausa",
+              "sleep_end": "Nessuno dorme più",
+              "manual_end": "Fine della modalità manuale",
+              "panel": "Azionato nel pannello",
+              "manual": "Azionato manualmente"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "Posizione attuale"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "Modalità Natale"
+      },
+      "pause": {
+        "name": "Pausa"
       },
       "auto_living": {
         "name": "Modalità automatica zona giorno"

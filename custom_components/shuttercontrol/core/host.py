@@ -6,6 +6,13 @@ implementation lives in hass_host.py, the tests use a host with virtual time.
 State ids: own states are relative ("control.autoAll", "shutters.autoUp.Kitchen"), foreign states are
 Home Assistant entity ids (or arbitrary ids in the tests). Events always carry full ids
 (f"{namespace}.control.autoAll" for own states).
+
+Own states that the runtime creates, deletes and acknowledges: control.pause and shutters.pause.<device> (bool, no state
+means off). The core only reads them and reacts to their events.
+
+Fields the core stores in a shutter row and in shutters.currentStates, never part of the configuration: RUNTIME_FIELDS
+and AWNING_RUNTIME_FIELDS (adapter.py, awning.py) plus sunProtectEndtimerid. New are dueAction, dueLevel, dueTime
+(milliseconds), dueMissed and manualSince (milliseconds); they are only set while a function needs them.
 """
 
 from __future__ import annotations
@@ -105,6 +112,88 @@ class Host(ABC):
         """The awning really is at this level or on its way to it."""
         state = await self.get_foreign_state(row["name"])
         return state is not None and is_finite(value := parse_float(state.val)) and abs(value - level) <= LEVEL_TOLERANCE
+
+    async def drive_blind(self, row: ShutterSettings, level: Any, tilt: int | float | None) -> None:
+        """Drive a venetian blind and turn its slats afterwards, None: they are not touched.
+
+        Everything that was requested for the slats before is void.
+        """
+        await self.set_foreign_state(row["name"], level, False)
+
+    async def tilt_blind(self, row: ShutterSettings, tilt: int | float | None) -> bool:
+        """Turn the slats of a blind that is at its position or on the way to it, None: they are not touched.
+
+        Returns False if there is nothing to do, e.g. because they have this tilt already.
+        """
+        return False
+
+    async def is_blind_at(self, row: ShutterSettings, level: int | float) -> bool:
+        """The blind is at this level or was sent there, so it needs no command for the position."""
+        state = await self.get_foreign_state(row["name"])
+        return state is not None and parse_float(state.val) == level
+
+    def blind_displaced(self, row: ShutterSettings, level: int | float, tilt: int | float | None) -> int | float | None:
+        """Reported position of a blind that was sent to this level but is somewhere else now, None: it is there.
+
+        Slats that were turned to this tilt by an own command have moved it a little, this is no other position.
+        """
+        return None
+
+    def blind_tilt(self, row: ShutterSettings) -> int | float | None:
+        """Reported tilt of the slats, None: not known."""
+        return None
+
+    def on_drive(self, row: ShutterSettings, level: int | float, reason: str) -> None:  # noqa: B027 - optional
+        """The core has just sent a drive command: once per command, before level and action are written to the states.
+
+        Also for a blind of which only the slats are turned.
+
+        `reason` is one of reasons.REASONS, row["currentAction"] is the action of the drive. A drive of a person in the
+        panel does not pass the core, the runtime reports it itself (reasons.PANEL).
+        """
+
+    def on_person_moved(self, row: ShutterSettings) -> None:  # noqa: B027 - optional
+        """Called once per movement by a person that is no command of the panel, when the core has recognised it."""
+
+    async def get_condition(self, entity_id: str) -> bool | None:
+        """On/off value of a condition: sunConditionEntity, sleepEntity and pauseEntity.
+
+        An entity that is unavailable or unknown has its last known value, None: it never had a value. The core
+        subscribes to these entities with subscribe_foreign_states() and needs an event when the value changes.
+        """
+        state = await self.get_foreign_state(entity_id)
+        if state is None or state.val is None:
+            return None
+        return state.val is True or state.val in (1, "1", "true", "on")
+
+    def is_available(self, entity_id: str) -> bool:
+        """Check if the entity has a value of its own right now, not only the last known one.
+
+        Drives that were missed are made up for when the cover, the window contact and the alarms are available.
+        """
+        return True
+
+    def last_alive_ms(self) -> int | None:
+        """End of the run before this one (milliseconds), None if it is not known. Constant during a run.
+
+        It is the value of the last store_alive() of that run; store_alive() of this run does not change it.
+        """
+        return None
+
+    def last_level(self, entity_id: str) -> int | float | None:
+        """Last position of a shutter in the run before this one, None if it is not known. Constant during a run.
+
+        It is stored together with store_alive() and not rounded: the reported position, or the requested one if an own
+        command has reached it (setting `tolerance`). A position that differs by no more than the tolerance of the row
+        is the same one.
+        """
+        return None
+
+    def store_alive(self, ms: int) -> None:  # noqa: B027 - optional
+        """Remember permanently that the integration was running at this time.
+
+        Called on every unload (the runtime has to store it then) and every 5 minutes while `catchUp` is on.
+        """
 
     @abstractmethod
     def subscribe_states(self, pattern: str) -> None:

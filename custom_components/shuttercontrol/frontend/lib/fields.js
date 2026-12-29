@@ -75,13 +75,14 @@ function createControl(ctx, field, model) {
             const current = state && `${t('Current value')}: ${describeValue(ctx.hass, state)}`;
             const missing = !state && value() ? t('Entity not found') : '';
             const wrong = state && wrongKind(field.kind, state);
-            const hints = [field.help && t(field.help), current || missing, wrong && t(wrong)];
+            const warning = field.warning?.(ctx.hass?.states || {}, model.get());
+            const hints = [field.help && t(field.help), current || missing, wrong && t(wrong), warning && t(warning)];
             const problem = update(hints.filter(Boolean).join(' · '));
-            help.classList.toggle('warn', !!(missing || wrong) && !problem);
+            help.classList.toggle('warn', !!(missing || wrong || warning) && !problem);
             markInvalid(picker.el.firstChild, problem);
             picker.sync();
         };
-        ctx.watch(picker.el, { ids: () => [toStr(value())], update: sync });
+        ctx.watch(picker.el, { ids: () => [field.attr, ...(field.watches || [])].map(attr => toStr(model.value(attr))), update: sync });
         return { el: picker.el, label, help, sync, open: picker.open };
     }
 
@@ -128,6 +129,8 @@ function createControl(ctx, field, model) {
         ...inputAttributes(field),
         '.value': field.type === 'time' ? padTime(value()) : toStr(value()),
         oninput: () => model.set(field.attr, readValue(field, input)),
+        // a time that is only half entered looks like an empty one, there is no input event for it
+        onblur: () => field.optional && input.validity.badInput && model.set(field.attr, readValue(field, input)),
     });
     const unit = h('span', { class: 'unit', 'aria-hidden': 'true' }, field.unit);
     const sync = () => {
@@ -144,7 +147,8 @@ function createControl(ctx, field, model) {
         if (field.globalDefault) {
             input.placeholder = toStr(model.globals()[field.globalDefault]);
             if (toStr(value()) === '') {
-                hint = `${t('empty: global value')} (${input.placeholder} ${field.unit})`;
+                const global = `${t('empty: global value')} (${input.placeholder}${field.unit === '°' ? '' : ' '}${field.unit})`;
+                hint = [field.help && t(field.help), global].filter(Boolean).join(' · ');
             }
         }
         if (field.type === 'areaName' && !field.area.own) {
@@ -203,7 +207,7 @@ function inputAttributes(field) {
 
 /** Value in the type the backend expects: numbers of a shutter as string, the global ones as number */
 function readValue(field, input) {
-    if (field.type === 'number' && input.validity.badInput) {
+    if ((field.type === 'number' || field.optional) && input.validity.badInput) {
         // the browser does not tell what was entered, this value is reported as problem
         return '?';
     }

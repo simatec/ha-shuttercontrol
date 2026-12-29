@@ -8,9 +8,9 @@ import {
     areaFields,
     checkField,
     deviceName,
+    ENTITY_LABEL,
     EXTRA_KEYS,
     getNewShutter,
-    isAwning,
     padTime,
     RUNTIME_FIELDS,
     SETTINGS_SECTIONS,
@@ -139,7 +139,7 @@ export class ConfigStore {
             const value = getSetting(config, field.attr);
             if (field.type === 'areaName') {
                 setSetting(config, field.attr, toStr(value).trim());
-            } else if (field.visible && !field.visible(config) && checkField(field, value)?.blocking) {
+            } else if (field.visible && !field.visible(config) && checkField(field, value, config)?.blocking) {
                 const key = Object.keys(NEW_AREA).find(name => field.area?.attrs[name] === field.attr);
                 setSetting(config, field.attr, field.area?.own ? NEW_AREA[key] : (this.defaults[field.attr] ?? ''));
             }
@@ -198,12 +198,12 @@ export class ConfigStore {
         }
         const entity = this.checkEntity(index, shutter);
         if (entity?.blocking) {
-            add({ attr: 'name', label: isAwning(shutter) ? 'Entity of the awning' : 'Object-ID shutter', key: entity.key });
+            add({ attr: 'name', label: shownField(ENTITY_LABEL, shutter).label, key: entity.key });
         }
         for (const field of SHUTTER_FIELDS) {
             if (!field.visible || field.visible(shutter)) {
                 const check = checkField(field, shutter[field.attr], shutter, this.draft);
-                if (check?.blocking && !(field.type === 'contactState' && this.isSavedContact(shutter))) {
+                if (check?.blocking && !(field.attr === 'triggerState' && this.isSavedContact(shutter))) {
                     add({ attr: field.attr, label: shownField(field, shutter).label, key: check.key, value: check.value });
                 }
             }

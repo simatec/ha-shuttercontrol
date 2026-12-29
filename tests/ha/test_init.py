@@ -97,7 +97,8 @@ async def test_entities(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     ids = {entry.unique_id for entry in er.async_entries_for_config_entry(registry, loaded.entry_id)}
     expected = {f"control.{name}" for name in CONTROL_BUTTONS + CONTROL_SWITCHES}
     expected |= {f"info.{name}" for name in (*INFO_TIMES, "Elevation", "Azimut", "Xmas")}
-    expected |= {f"shutters.{name}.Kitchen" for name in ("autoUp", "autoDown", "autoSun", "autoState", "autoLevel")}
+    channels = ("autoUp", "autoDown", "autoSun", "pause", "autoState", "autoLevel")
+    expected |= {f"shutters.{name}.Kitchen" for name in channels}
     assert ids == {f"{DOMAIN}_{state_id}" for state_id in expected}
 
     main, device = find_device(hass, DOMAIN), find_device(hass, "shutter_Kitchen")

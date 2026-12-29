@@ -2,9 +2,10 @@
  * All settings of one shutter as a page of its own. The changes are written into the draft immediately.
  */
 import { h, iconButton, isTrue, toStr } from '../lib/dom.js';
-import { DEVICE_TYPES, deviceTypeChanges, isAwning, SHUTTER_TABS } from '../lib/config-defs.js';
+import { DEVICE_TYPES, deviceTypeChanges, ENTITY_LABEL, SHUTTER_TABS, shownField } from '../lib/config-defs.js';
 import { menuButton } from '../lib/dialogs.js';
 import { createFields, focusField } from '../lib/fields.js';
+import { suggestedType } from '../lib/ha.js';
 import { createPage } from '../lib/page.js';
 import { copyShutter, deleteShutter, nameOfEntity } from '../lib/shutter-actions.js';
 
@@ -44,7 +45,7 @@ export class EditorView {
                 const el = h(
                     'section',
                     { class: 'card' },
-                    h('h2', { class: 'card-title' }, t(section.title)),
+                    h('h2', { class: 'card-title' }, t(shownField(section, this.shutter).title)),
                     h('div', { class: 'card-body' }, fields.rows),
                 );
                 return { el, fields };
@@ -72,8 +73,7 @@ export class EditorView {
             fields: [
                 {
                     attr: 'name',
-                    label: 'Object-ID shutter',
-                    awning: { label: 'Entity of the awning' },
+                    ...ENTITY_LABEL,
                     type: 'entity',
                     kind: 'level',
                     check: () => store.checkEntity(this.index),
@@ -83,8 +83,9 @@ export class EditorView {
                         const shutterName = id ? nameOfEntity(this.ctx, id, this.index) : toStr(this.shutter.shutterName);
                         store.updateShutter(this.index, { name: id, shutterName });
                         this.control('shutterName').setValue(shutterName);
-                        if (isNew && !isAwning(this.shutter) && this.ctx.hass?.states?.[id]?.attributes.device_class === 'awning') {
-                            this.setDeviceType('awning', 'name');
+                        const type = suggestedType(this.ctx.hass?.states?.[id]);
+                        if (isNew && this.shutter.deviceType === 'shutter' && type !== 'shutter') {
+                            this.setDeviceType(type, 'name');
                         }
                     },
                 },
@@ -98,14 +99,16 @@ export class EditorView {
                     fallback: 'shutter',
                     onSelect: type => this.setDeviceType(type, 'deviceType'),
                 },
-                { attr: 'enabled', label: 'active', type: 'checkbox', help: 'enabled help', awning: { help: 'awning enabled help' } },
+                { attr: 'enabled', label: 'active', type: 'checkbox', help: 'enabled help', awning: { help: 'awning enabled help' }, blind: { help: 'blind enabled help' } },
             ],
         };
     }
 
     /** The positions of a shutter are wrong for an awning, so other settings change too and the page is built again */
     setDeviceType(type, attr) {
-        this.ctx.store.updateShutter(this.index, deviceTypeChanges(type));
+        const { store } = this.ctx;
+        const saved = store.saved.events.find(({ shutterName }) => shutterName === this.shutter.shutterName);
+        store.updateShutter(this.index, deviceTypeChanges(type, this.shutter, saved?.tolerance));
         this.ctx.editShutter(this.index, { attr });
     }
 

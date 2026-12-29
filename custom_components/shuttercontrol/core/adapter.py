@@ -18,6 +18,8 @@ from .acknowledge import (
     is_own_acknowledge,
     set_control_from_trigger,
 )
+from .after_alarm import forget_decision, is_held
+from .applies import forget_unused, manual_ended, pause_ended, sleep_ended
 from .areas import BASE_AREAS, BASE_TOKENS, own_areas, own_tokens
 from .awning import (
     AWNING_DEFAULTS,
@@ -29,9 +31,12 @@ from .awning import (
     restore_after_skip,
     take_retraction,
 )
+from .blind import action_at, after_reset, is_blind
 from .button_action import button_action
+from .catch_up import Times, catch_up
+from .due import DUE_FIELDS, manual_minutes, needs_due, note_protection, person_moved
 from .elevation_down import elevation_down
-from .host import Host
+from .host import LEVEL_TOLERANCE, Host
 from .is_summer_time import is_summer_time, to_bool
 from .js import (
     device_name,
@@ -49,14 +54,24 @@ from .js import (
     to_number,
     truthy,
 )
+from .level import is_same_after_start, shutter_level
+from .permission import is_asleep, is_paused
+from .reasons import CATCH_UP, MANUAL_END
 from .set_shutter import set_shutter_state
-from .shutter_alarm import check_awning_alarms, is_alarm_state_changed, shutter_alarm
+from .shutter_alarm import (
+    active_shutter_alarm,
+    check_awning_alarms,
+    check_frost_alarm,
+    is_alarm_state_changed,
+    shutter_alarm,
+)
 from .shutter_brightness_sensor import (
     add_brightness_values,
     brightness_state,
     count_missing_brightness_values,
     is_brightness_down_for_all,
     shutter_brightness_sensor,
+    shutter_up_brightness_latest,
 )
 from .shutter_down_area import shutter_down_area
 from .shutter_down_children import shutter_down_children
@@ -71,11 +86,12 @@ from .shutter_up_area import shutter_up_area
 from .shutter_up_children import shutter_up_children
 from .shutter_up_living import shutter_up_living
 from .shutter_up_sleep import shutter_up_sleep
-from .sun_protect import sun_protect
+from .sun_protect import check_start_delays, note_sun, sun_protect
 from .suncalc import get_position, get_times
-from .trigger_change import trigger_change
+from .trigger_change import return_from_window, trigger_change
 from .types import AdapterConfig, ShutterSettings, State
-from .window_level import clear_window_level_timers
+from .waits import PAUSE, PERSON, cancel_sun_start, mark
+from .window_level import STANDS_STILL, clear_window_level_timers
 
 # fields of a shutter which are stored in shutters.currentStates
 RUNTIME_FIELDS = (
@@ -88,7 +104,25 @@ RUNTIME_FIELDS = (
     "alarmTriggerLevel",
     "alarmTriggerAction",
     "lastAutoAction",
+    # only while a function needs them, see due.py
+    *DUE_FIELDS,
+    # time (milliseconds) of the last manual movement, only with `manualEnd`
+    "manualSince",
 )
+
+# a shutter may still move the old way for this time (milliseconds) after a new command
+_TURNS_ROUND = 5000
+# longest time (milliseconds) a shutter needs to its new position
+_LONGEST_TRAVEL = 120000
+# some devices stop up to this far beside their target
+_MISSED_BY = 5
+# the manual mode ends at the earliest this long (milliseconds) after the start
+_START_MANUAL_END = 10000
+
+
+def _uses_manual_mode(row: ShutterSettings) -> bool:
+    """A function that depends on the manual mode is switched on."""
+    return manual_minutes(row) > 0 or any(loose_eq(row[key], True) for key in ("manualHoldsUp", "manualHoldsDown"))
 
 
 def _runtime_fields(shutter: ShutterSettings) -> tuple[str, ...]:
@@ -113,6 +147,7 @@ JOB_NAMES = (
     "shutterUpChildren",
     "shutterDownChildren",
     "shutterDownBrightness",
+    "shutterUpBrightnessLatest",
 )
 
 ALARM_TYPES = {
@@ -274,6 +309,9 @@ class Shuttercontrol:
         self.res_sun_outside_temp: list[str] = []
         self.res_sun_light: list[str] = []
         self.res_shutter_state: list[str] = []
+        self.res_sun_condition: list[str] = []
+        # entities that pause the automatic or tell that somebody sleeps
+        self.res_conditions: list[str] = []
         self.last_light_sensor_value: dict[str, int] = {}
 
         # existing state objects by channel, read on start to find the states of deleted shutters
@@ -361,6 +399,7 @@ class Shuttercontrol:
         # only to acknowledge the commands, the values are read when they are needed
         for channel in SHUTTER_SWITCH_CHANNELS:
             host.subscribe_states(f"shutters.{channel}.*")
+        host.subscribe_states("shutters.pause.*")
         host.subscribe_states("info.Elevation")
         host.subscribe_states("info.Azimut")
 
@@ -388,12 +427,19 @@ class Shuttercontrol:
             if config[key]:
                 host.subscribe_foreign_states(config[key])
 
+        if config["pauseEntity"]:
+            self.res_conditions.append(config["pauseEntity"])
+            host.subscribe_foreign_states(config["pauseEntity"])
+
         if self.shutter_settings is not None:
             for key, target, text in (
                 ("triggerID", self.res_trigger, "trigger for shuttercontrol"),
                 ("tempSensor", self.res_sun_inside_temp, "trigger for inside temperature"),
                 ("outsideTempSensor", self.res_sun_outside_temp, "trigger for outside temperature"),
                 ("lightSensor", self.res_sun_light, "trigger for Light Sensor"),
+                ("sunConditionEntity", self.res_sun_condition, "condition of the sun protection"),
+                ("pauseEntity", self.res_conditions, "pause"),
+                ("sleepEntity", self.res_conditions, "sleep"),
                 ("name", self.res_shutter_state, "Shutter State"),
             ):
                 for shutter in self.shutter_settings:
@@ -423,7 +469,7 @@ class Shuttercontrol:
         for row in enabled_awnings(rows):
             if (level := take_retraction(self.host, row)) is not None:
                 name_device = device_name(row["shutterName"])
-                await set_shutter_state(self.host, rows, row, level, name_device, "Retraction after the restart")
+                await set_shutter_state(self.host, rows, row, level, name_device, "Retraction after the restart", reason=CATCH_UP)
 
     def _check_awning_alarms(self) -> None:
         if enabled_awnings(self.shutter_settings):
@@ -539,6 +585,9 @@ class Shuttercontrol:
             self.res_trigger_change = state_id
             self.log.debug(f"TriggerID changed: {state_id} | Value: {js_str(val)}")
             self._run_task(trigger_change(self.res_trigger_change, host, self.shutter_settings), "triggerChange")
+        if value_changed:
+            # the checks of the sun are up to 5 minutes apart
+            await check_start_delays(host, self.shutter_settings, state_id)
         if state_id in self.res_sun_inside_temp and value_changed:
             self.log.debug(f"insidetemperature changed: {state_id} | Value: {js_str(val)}°C")
             self._run_sun_protect(state_id)
@@ -553,6 +602,14 @@ class Shuttercontrol:
             self.log.debug(f"Lightsensor changed: {state_id} | Value: {js_str(val)}lux")
             self._run_sun_protect(state_id)
             self.last_light_sensor_value[state_id] = state.lc
+        if state_id in self.res_sun_condition and value_changed:
+            self._run_sun_protect(state_id)
+        if (state_id in self.res_conditions and value_changed) or state_id == f"{control}.pause" or (
+            state_id.startswith(f"{self.namespace}.shutters.pause.")
+        ):
+            self._run_task(self._conditions_changed(), "conditionsChanged")
+        if state_id in self.res_shutter_state:
+            self._check_person(state_id, val)
         if state_id in self.res_shutter_state and value_changed:
             self._run_task(self._on_shutter_state(state_id), "shutterStateChange")
 
@@ -566,6 +623,206 @@ class Shuttercontrol:
             self._run_task(button_action(host, button, self.shutter_settings), "buttonAction")
 
         await acknowledge_command(host, state_id, state)
+
+    async def _conditions_changed(self) -> None:
+        """A pause or the sleep has begun or ended."""
+        host = self.host
+        rows = self.shutter_settings or []
+        no_pause: list[ShutterSettings] = []
+        awake: list[ShutterSettings] = []
+        for row in rows:
+            paused, asleep = await is_paused(host, row), await is_asleep(host, row)
+            if paused and not row.paused:
+                # drives that wait are void
+                mark(row, PAUSE)
+                cancel_sun_start(host, row)
+            if row.paused and not paused:
+                no_pause.append(row)
+            if row.asleep and not asleep:
+                awake.append(row)
+            row.paused, row.asleep = paused, asleep
+        if not no_pause and not awake:
+            return
+        await sleep_ended(host, rows, [row for row in awake if is_enabled(row)])
+        await pause_ended(host, rows, [row for row in no_pause if is_enabled(row)])
+        for row in no_pause:
+            if row.return_after_pause and host.config["pauseCatchUp"] is True:
+                self._run_task(return_from_window(host, rows, row), "returnFromWindow")
+            row.return_after_pause = False
+        self.request_save_current_states()
+        await sun_protect(host, self.elevation, self.azimuth, rows)
+
+    # ++++++++++++++++++ manual drives ++++++++++++++++++
+
+    def on_person_drive(self, entity_id: str, level: float | None = None) -> None:
+        """A person moves the shutter in the panel, `level` is the target. Called with the command.
+
+        The device reports the movement later, but it counts from now on.
+        """
+        for row in self.shutter_settings or []:
+            if row["name"] != entity_id:
+                continue
+            row.panel_drive = self.host.now_ms()
+            row.person_target = level
+            row.panel_done = False
+            row.manual_pending = row.strayed = True
+            self._person_decided(row)
+            self._watch_rest(row, _LONGEST_TRAVEL)
+
+    def _person_decided(self, row: ShutterSettings) -> None:
+        """Whatever was decided before is void."""
+        mark(row, PERSON)
+        cancel_sun_start(self.host, row)
+        row.stored_drive = None
+        row.return_after_pause = False
+        forget_decision(row)
+        person_moved(row)
+
+    def _check_person(self, entity_id: str, value: Any) -> None:
+        """A shutter that moves away from its target was moved by somebody else.
+
+        The check that sets the manual mode waits until the shutter has arrived, drives of the automatic that wait
+        must not start before.
+        """
+        level = parse_float(value)
+        if not is_finite(level):
+            return
+        for row in self.shutter_settings or []:
+            if row["name"] != entity_id:
+                continue
+            last, row.last_level = row.last_level, level
+            reported, row.last_report = row.last_report, self.host.now_ms()
+            self._check_panel(row, last, level, reported)
+            target = row.last_sent if self._travels(row) else parse_float(row["currentHeight"])
+            if last is None or not is_finite(target) or abs(level - target) <= LEVEL_TOLERANCE:
+                continue
+            # Right after a command the shutter may still move the old way, and some devices report the new position
+            # at once and the real ones afterwards
+            turns = row.last_drive is not None and (
+                reported is None or row.last_drive <= reported < row.last_drive + _TURNS_ROUND
+                or self.host.now_ms() - row.last_drive < _TURNS_ROUND
+            )
+            # no travel of its own leads beyond the target
+            beyond = (
+                row.last_drive is not None and row.sent_at is not None
+                and self.host.now_ms() - row.last_drive >= _TURNS_ROUND
+                and (row.sent_at - target) * (level - target) < 0 and abs(level - target) > _MISSED_BY
+            )
+            if beyond or (not turns and abs(level - target) > abs(last - target)):
+                mark(row, PERSON)
+                cancel_sun_start(self.host, row)
+                row.manual_pending = True
+                row.strayed = True
+
+    def _check_panel(self, row: ShutterSettings, last: float | None, level: float, reported: int | None) -> None:
+        """The command in the panel is over: from now on the shutter moves because of something else."""
+        if row.panel_drive is None:
+            return
+        now = self.host.now_ms()
+        if (target := row.person_target) is None:
+            # e.g. stopped: the reports until it stands still belong to the command
+            over = reported is not None and reported >= row.panel_drive and now - reported >= STANDS_STILL
+        else:
+            away = last is not None and abs(level - target) > abs(last - target)
+            there = abs(level - target) <= LEVEL_TOLERANCE
+            # some devices report the target at once and the real positions afterwards
+            begins = now - row.panel_drive < _TURNS_ROUND
+            over = not there and not begins and (row.panel_done or away)
+            row.panel_done = there or (row.panel_done and not begins)
+        if over:
+            row.panel_drive = row.person_target = None
+
+    def _travels(self, row: ShutterSettings) -> bool:
+        """The shutter can still be on its way to the level of the last command."""
+        return row.last_drive is not None and self.host.now_ms() - row.last_drive < _LONGEST_TRAVEL
+
+    def _moved_by_person(self, row: ShutterSettings) -> None:
+        """The manual mode has begun, or the shutter was moved again."""
+        row.own_travel = not row.strayed and self._travels(row)
+        if row.own_travel:
+            # a slow shutter that reports its positions gets here as well
+            if self._is_at_target(row):
+                row["manualSince"] = None
+                self._stop_manual_timer(row)
+            else:
+                self._watch_rest(row)
+            return
+        self._person_decided(row)
+        self._tell_host(row)
+        if not is_enabled(row):
+            return
+        if manual_minutes(row) and row["currentAction"] == "Manu_Mode":
+            row["manualSince"] = self.host.now_ms()
+            self._start_manual_timer(row)
+
+    def _tell_host(self, row: ShutterSettings) -> None:
+        """Tell the host about a movement by a person, once and not for the ones in the panel."""
+        now = self.host.now_ms()
+        if row.panel_drive is not None and now - row.panel_drive < _LONGEST_TRAVEL:
+            return
+        last, row.person_moves = row.person_moves, now
+        if last is None or now - last >= STANDS_STILL:
+            self.host.on_person_moved(row)
+
+    @staticmethod
+    def _is_at_target(row: ShutterSettings) -> bool:
+        """The shutter is where the last command sent it. Some devices stop a little beside it."""
+        return (
+            row.last_level is not None and row.last_sent is not None
+            and abs(row.last_level - row.last_sent) <= _MISSED_BY
+        )
+
+    def _watch_rest(self, row: ShutterSettings, wait: float = STANDS_STILL) -> None:
+        """Look again when the shutter has not reported a new position for this time (milliseconds)."""
+        if row.rest_timer is not None:
+            self.host.clear_timeout(row.rest_timer)
+
+        def expired() -> None:
+            row.rest_timer = None
+            self._run_task(self._came_to_rest(row), "cameToRest")
+
+        row.rest_timer = self.host.set_timeout(expired, wait)
+
+    async def _came_to_rest(self, row: ShutterSettings) -> None:
+        """The shutter stands still. Away from the target of the last command it was stopped by a person."""
+        row.manual_pending = False
+        if row.strayed or self._is_at_target(row) or row.last_level is None:
+            return
+        rest, row.rest_level = row.rest_level, row.last_level
+        if row.last_reason == MANUAL_END and rest is not None and abs(rest - row.last_level) <= LEVEL_TOLERANCE:
+            # it always ends there: without this the manual mode would begin and end for ever
+            return
+        row.strayed = True
+        if row["currentAction"] == "Manu_Mode" or row["triggerAction"] == "Manu_Mode":
+            self._moved_by_person(row)
+        else:
+            await self._on_shutter_state(row["name"])
+
+    def _start_manual_timer(self, row: ShutterSettings, least: float = 0) -> None:
+        """End the manual mode `manualEnd` minutes after the last manual drive."""
+        self._stop_manual_timer(row)
+        since = parse_float(row["manualSince"])
+        if not is_enabled(row) or not manual_minutes(row) or not is_finite(since):
+            return
+
+        def expired() -> None:
+            row.manual_timer = None
+            self._run_task(self._end_manual_mode(row), "endManualMode")
+
+        remaining = since + manual_minutes(row) * 60000 - self.host.now_ms()
+        row.manual_timer = self.host.set_timeout(expired, max(remaining, least))
+
+    def _stop_manual_timer(self, row: ShutterSettings) -> None:
+        if row.manual_timer is not None:
+            self.host.clear_timeout(row.manual_timer)
+            row.manual_timer = None
+
+    async def _end_manual_mode(self, row: ShutterSettings) -> None:
+        if row["manualSince"] is None:
+            return
+        await manual_ended(self.host, self.shutter_settings, row)
+        self.request_save_current_states()
+        await sun_protect(self.host, self.elevation, self.azimuth, self.shutter_settings, only=row)
 
     def _run_sun_protect(self, sensor_id: str) -> None:
         self._run_task(
@@ -631,7 +888,13 @@ class Shuttercontrol:
                 name_device = device_name(shutter_name)
                 state = await host.get_foreign_state(shutter["name"])
                 has_value = state is not None and state.val is not None
-                level = round_level(state.val, config["shutterStateRound"]) if state and has_value else math.nan
+                level = shutter_level(host, shutter, state.val) if state and has_value else math.nan
+                if state and has_value and loose_eq(parse_float(state.val), shutter["oldHeight"]):
+                    level = parse_float(state.val)
+                if shutter.panel_drive is None or shutter.last_report is None or (
+                    shutter.last_report >= shutter.panel_drive
+                ):
+                    shutter.manual_pending = False
                 old_new = f"Old value = {js_str(shutter['oldHeight'])}% | New value = {js_str(level)}%"
 
                 if has_value and not loose_eq(shutter["oldHeight"], level):
@@ -639,18 +902,37 @@ class Shuttercontrol:
                         f"Shutter state changed: {shutter_name} old value = {js_str(shutter['oldHeight'])}%"
                         f" | new value = {js_str(level)}%"
                     )
-                if (
+                if has_value and not is_awning(shutter) and is_held(shutter) and not shutter.strayed and (
+                    self._travels(shutter)
+                ):
+                    # on its way to the position of the alarm, the one before the alarm stays the one to return to
+                    if not self._is_at_target(shutter):
+                        self._watch_rest(shutter)
+                elif has_value and shutter.catching_up and is_same_after_start(
+                    shutter, level, parse_float(shutter["currentHeight"])
+                ):
+                    log.debug(f"{shutter_name} {old_new} | not moved since the last run")
+                elif (
                     has_value
                     and not loose_eq(level, shutter["currentHeight"])
-                    and not loose_eq(level, shutter["oldHeight"])
+                    and (
+                        not loose_eq(level, shutter["oldHeight"])
+                        # turned round on its way
+                        or (shutter.strayed and _uses_manual_mode(shutter))
+                        or shutter.panel_drive is not None
+                    )
                 ):
+                    note_protection(shutter)
                     if config["blockManuMode"] is True:
                         for height, action in (
                             ("heightUp", "up"),
                             ("heightDown", "down"),
                             ("heightDownSun", "sunProtect"),
                         ):
-                            if level == parse_float(shutter[height]):
+                            if level == parse_float(shutter[height]) and (
+                                # several situations of a blind can have this position
+                                not is_blind(shutter) or action == action_at(shutter, level, host.blind_tilt(shutter))
+                            ):
                                 shutter["currentAction"] = action
                                 shutter["triggerAction"] = action
                                 shutter["currentHeight"] = level
@@ -701,6 +983,9 @@ class Shuttercontrol:
                             log.debug(f"set Manu_Mode #2 {shutter_name}")
 
                         self._log_manual_drive(shutter, level, old_new)
+                    if shutter["currentAction"] != "Manu_Mode":
+                        shutter.sun_return = None
+                    self._moved_by_person(shutter)
 
                     log.debug(f"#1 shutterName: {shutter_name}")
                     log.debug(f"#1 shutterState: {js_str(level)}%")
@@ -743,7 +1028,7 @@ class Shuttercontrol:
                     if (
                         state is not None
                         and is_finite(state.val)
-                        and not loose_eq(round_level(state.val, config["shutterStateRound"]), shutter["currentHeight"])
+                        and not loose_eq(shutter_level(host, shutter, state.val), shutter["currentHeight"])
                     ):
                         self._run_task(self._on_shutter_state(shutter_id), "shutterStateChange")
 
@@ -764,6 +1049,11 @@ class Shuttercontrol:
             self.host.clear_timeout(self._save_timer)
             self._save_timer = None
             clear_window_level_timers(self.host)
+            for row in self.shutter_settings or []:
+                self._stop_manual_timer(row)
+                cancel_sun_start(self.host, row)
+                self.host.clear_timeout(row.rest_timer)
+            self.host.store_alive(self.host.now_ms())
             for name in [*JOB_NAMES, *(f"shutter{way}{area}" for area in self.own_tokens for way in ("Up", "Down"))]:
                 self.host.cancel_job(name)
 
@@ -856,12 +1146,16 @@ class Shuttercontrol:
             stored = current_states.get(name_device)
 
             if stored and not on_start:
-                for key in _runtime_fields(shutter):
-                    stored[key] = shutter[key]
+                stored.clear()
+                stored.update(self._runtime_state(shutter))
             elif stored and on_start:
                 self.log.debug(f"{name_device}: save settings")
                 for key in _runtime_fields(shutter):
                     shutter[key] = stored.get(key)
+                shutter.stored_drive = stored.get("storedDrive")
+                shutter.after_alarm = stored.get("afterAlarm")
+                shutter.sun_return = stored.get("sunReturn")
+                shutter.catching_up = self.config["catchUp"] is True and self.host.last_alive_ms() is not None
             elif on_start:
                 self.log.debug(f"{name_device}: settings added")
                 current_states[name_device] = self._runtime_state(shutter)
@@ -890,7 +1184,14 @@ class Shuttercontrol:
 
     @staticmethod
     def _runtime_state(shutter: ShutterSettings) -> dict[str, Any]:
-        return {"shutterName": shutter["shutterName"], **{key: shutter[key] for key in _runtime_fields(shutter)}}
+        state = {"shutterName": shutter["shutterName"], **{key: shutter[key] for key in _runtime_fields(shutter)}}
+        # only while a drive waits for the window or for the end of an alarm
+        for key, value in (
+            ("storedDrive", shutter.stored_drive), ("afterAlarm", shutter.after_alarm), ("sunReturn", shutter.sun_return)
+        ):
+            if value is not None:
+                state[key] = value
+        return state
 
     def _build_current_states(self) -> dict[str, dict[str, Any]]:
         """Runtime states of all shutters by device name, as stored in shutters.currentStates."""
@@ -996,12 +1297,54 @@ class Shuttercontrol:
         await host.delay(1000)
         self.shutter_drive_calc()
         self._run_task(self.create_shutter(), "createShutter")
+        self._run_task(self._restore_functions(), "restoreFunctions")
 
         # after the values were read above, so the acknowledgement does not start a calculation with missing values
         names = [device_name(d["shutterName"] or d["name"] or "") for d in self.shutter_settings or []]
         self._run_task(
             acknowledge_pending_commands(host, [name for name in names if name != ""]), "acknowledgePendingCommands"
         )
+
+    async def _restore_functions(self) -> None:
+        """Continue with pause, sleep and manual mode after the start and make up for missed drives."""
+        host = self.host
+        rows = self.shutter_settings or []
+        for row in rows:
+            row.paused, row.asleep = await is_paused(host, row), await is_asleep(host, row)
+            state = await host.get_foreign_state(row["name"])
+            if row.last_level is None and state is not None and is_finite(level := parse_float(state.val)):
+                row.last_level = level
+            forget_unused(row, needs_due(host, row))
+            self._start_manual_timer(row, _START_MANUAL_END)
+        if any(needs_due(host, row) for row in rows):
+            try:
+                await catch_up(host, rows, self._drive_times())
+            finally:
+                for row in rows:
+                    row.catching_up = False
+            for row in rows:
+                if row["manualSince"] is not None and row.manual_timer is None:
+                    self._start_manual_timer(row)
+            self.request_save_current_states()
+        for row in rows:
+            if row.stored_drive is not None:
+                self._run_task(return_from_window(host, rows, row), "returnFromWindow")
+
+    def _drive_times(self) -> Times:
+        """Times of today by typeUp and typeDown."""
+        up = {"sunrise": self.sunrise_str, "goldenhour End": self.golden_hour_end}
+        down = {"sunset": self.sunset_str, "goldenhour": self.golden_hour}
+        autos = {
+            "Living": self.auto_living_str,
+            "Sleep": self.auto_sleep_str,
+            "Children": self.auto_children_str,
+            **self.auto_own,
+        }
+        for area, token in zip([*BASE_AREAS, *own_areas(self.config)], self.area_tokens, strict=True):
+            up[area], down[area] = self.up_time[token], self.down_time[token]
+            if autos[token] is True:
+                up[f"{area}-auto"], down[f"{area}-auto"] = up[area], down[area]
+        return Times(up, down)
 
     # ++++++++++++++++++ reset current Action in the night at 02:30 +++++++++++++++++++++++
 
@@ -1017,15 +1360,26 @@ class Shuttercontrol:
             if state is None or state.val is None:
                 continue
 
-            # Reset Actions every night
-            shutter["currentAction"] = "none"
-            shutter["triggerAction"] = "none"
+            # Reset Actions every night. An alarm does not end at this time
+            held = (
+                not is_awning(shutter)
+                and is_held(shutter)
+                and (
+                    await active_shutter_alarm(host, shutter) is not None
+                    or (loose_eq(shutter["enableAlarmFrost"], True) and loose_eq(await check_frost_alarm(host, shutter), True))
+                )
+            )
+            if not held:
+                for key in ("currentAction", "triggerAction"):
+                    shutter[key] = after_reset(shutter, shutter[key])
             shutter["firstCompleteUp"] = True
             shutter["lastAutoAction"] = "none"
-            shutter["alarmTriggerAction"] = "none"
+            if not held or shutter["alarmTriggerAction"] == "Manu_Mode":
+                shutter["alarmTriggerAction"] = after_reset(shutter, shutter["alarmTriggerAction"])
+            cancel_sun_start(host, shutter)
 
             await host.set_state(f"shutters.autoState.{name_device}", shutter["currentAction"], True)
-            level = round_level(state.val, self.config["shutterStateRound"])
+            level = shutter_level(host, shutter, state.val)
             self.log.debug(f"{shutter_name} set currentHeight to {js_str(level)}%")
 
             shutter["currentHeight"] = level
@@ -1158,6 +1512,7 @@ class Shuttercontrol:
         )
         self._run_task(shutter_down_sleep(host, down["Sleep"], self.delay_down, sleep, rows), "shutterDownSleep")
         self._run_task(shutter_down_late(host, rows), "shutterDownLate")
+        shutter_up_brightness_latest(host, rows)
         self._run_task(shutter_down_complete(host, self.delay_down, rows), "shutterDownComplete")
         for area_id, area in zip(own_areas(config), self.own_tokens, strict=True):
             auto = self.auto_own[area]
@@ -1276,6 +1631,13 @@ class Shuttercontrol:
                 self.down_time[area] = astro
                 self._debug_cnt = 8
 
+            # not before the earliest time, but the latest time wins
+            earliest = config[f"{'WE' if weekend else 'W'}_shutterDown{area}Min"]
+            latest = time_weekend if weekend else time_week
+            if _is_time(earliest) and earliest != "" and _is_time(self.down_time[area]) and _is_time(latest):
+                if self.is_earlier(self.down_time[area], earliest):
+                    self.down_time[area] = latest if self.is_later(earliest, latest) else earliest
+
         self._set_info(f"downTime{area}", self.down_time[area])
         self.log.debug(
             f"Shutdown shutters {area.lower()} area: {js_str(self.down_time[area])} | debug {self._debug_cnt}"
@@ -1286,6 +1648,11 @@ class Shuttercontrol:
     def sun_pos(self) -> None:
         """Calculate the sun position and write the states."""
         self._check_awning_alarms()
+        if self.config["catchUp"] is True:
+            self.host.store_alive(self.host.now_ms())
+            if self._states_loaded:
+                # what was decided until then, e.g. during an alarm, must not get lost either
+                self.request_save_current_states()
         if not self._calc_sun_pos():
             return
 
@@ -1310,6 +1677,7 @@ class Shuttercontrol:
 
         self.azimuth = norm(js_round(10 * position["azimuth"]) / 10)
         self.elevation = norm(js_round(10 * position["altitude"]) / 10)
+        note_sun(self.host, self.elevation, self.azimuth)
         return True
 
     # +++++++++++++++++ calc the shutter delay +++++++++++++++++++

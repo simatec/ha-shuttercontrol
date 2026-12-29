@@ -25,17 +25,34 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .awning_driver import AwningDriver, tilt_axis
-from .const import CONF_EVENTS, DOMAIN, SIGNAL_RUNTIME, SIGNAL_STATE, STORAGE_VERSION
+from .awning_driver import AwningDriver
+from .blind_driver import TILT_SHIFT, BlindDriver, goal_of, has_position
+from .const import (
+    CONF_EVENTS,
+    CONTROL_PAUSE,
+    DOMAIN,
+    SHUTTER_PAUSE,
+    SIGNAL_HOLDS,
+    SIGNAL_RUNTIME,
+    SIGNAL_STATE,
+    STORAGE_VERSION,
+)
+from .contacts import ContactCombiner, WindowContact, is_contact
 from .core.awning import is_awning, tilt_target
+from .core.blind import is_blind, slats
 from .core.host import LEVEL_TOLERANCE, Host
-from .core.js import is_finite, strict_eq
+from .core.is_summer_time import to_bool
+from .core.js import device_name, is_finite, parse_float, round_level, strict_eq
+from .core.level import level_tolerance
+from .core.reasons import PANEL
 from .core.types import ShutterSettings, State
 from .foreign import DriveCommand, convert_text, drive_command, is_cover, is_moving, state_value
 from .holidays import HolidayProvider
+from .movement import async_report_movement
 from .scheduler import CronTime
-from .settings import restore_contact_states, runtime_config, strip_runtime_fields
+from .settings import restore_contact_states, runtime_config, shutter_ids, strip_runtime_fields
 from .states import default_states, is_deleted_area_state
+from .tilt import tilt_axis
 
 _LOGGER = logging.getLogger(__package__)
 
@@ -47,9 +64,20 @@ STOP_SETTLE = 5
 # ... and some report positions while driving without the state "opening"/"closing" (seconds).
 REPORT_SETTLE = 10
 
+# A blind reported another position, but no other tilt yet: it follows in this time (seconds) if the slats were turned
+TURN_REPORT = 5
+# slats with an entity of their own have been turned just now (seconds)
+TURNED_JUST_NOW = 30
+
 # Delay of the store after a change (seconds). Sensor values are only needed after a restart.
 SAVE_DELAY_OWN = 10
 SAVE_DELAY_FOREIGN = 300
+
+# own states of the pause switches of the devices
+PAUSE_PREFIX = f"shutters.{SHUTTER_PAUSE}."
+
+# reason of the sensor for a movement by a person outside of the panel, it is no reason of the core
+MANUAL_REASON = "manual"
 
 FROM_HASS = "system.adapter.homeassistant.0"
 FROM_USER = "system.adapter.admin.0"
@@ -77,6 +105,10 @@ class _Drive:
     moved: bool = False
     # the cover did not finish in time: every report is taken over until it stops
     timed_out: bool = False
+    # a person has stopped it in the panel
+    stopped: bool = False
+    # not a drive: waits whether the slats of a blind were turned
+    settling: bool = False
     deadline: float = 0
     # position that is held back until the timer ends
     held: Any = None
@@ -120,10 +152,30 @@ class HassHost(Host):
         self.states: dict[str, State] = {}
         self.objects: dict[str, dict[str, Any]] = {}
         self._foreign: dict[str, State] = {}
-        # level that a cover without positions reports -> level that was requested
+        # level that the entity reports -> level that was requested. "final": the drive is finished, positions within
+        # the tolerance of the reported one are still the requested one
         self._aliases: dict[str, dict[str, Any]] = {}
         self._drives: dict[str, _Drive] = {}
+        self._contacts = ContactCombiner(self)
+        # reason of the last movement by device name
+        self.reasons: dict[str, str] = {}
+        # devices whose last drive led back to a position of a person, e.g. at the end of an alarm
+        self._back_to_manual: set[str] = set()
+        # time the previous run was alive, and what this run has stored
+        self._last_alive: int | None = None
+        # what the panel was told, see holds(), and the entities it depends on
+        self._holds: dict[str, Any] = {}
+        self._hold_entities = {
+            self.config["pauseEntity"],
+            *(row[key] for row in self.config[CONF_EVENTS] for key in ("pauseEntity", "sleepEntity")),
+        } - {"", None}
+        self._alive: int | None = None
+        # positions of the devices at the end of the previous run
+        self._last_levels: dict[str, int | float] = {}
         self._awnings = AwningDriver(hass, self)
+        self._blinds = BlindDriver(hass, self)
+        # tilt of the blinds when their position was taken over
+        self._tilts: dict[str, float] = {}
 
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
         self._save_handle: asyncio.TimerHandle | None = None
@@ -155,12 +207,29 @@ class HassHost(Host):
         self.objects = dict(data.get("objects", {}))
         self._foreign = {key: _state_from_dict(value) for key, value in data.get("foreign", {}).items()}
         self._aliases = dict(data.get("aliases", {}))
+        self._blinds.load(data.get("blinds", {}))
+        self._last_alive = data.get("alive")
+        self._last_levels = {
+            row["name"]: state.val
+            for row in self.config[CONF_EVENTS]
+            if (state := self._foreign.get(row["name"])) is not None and is_finite(state.val)
+        }
+        devices = shutter_ids(self.config)
+        self.reasons = {device: reason for device, reason in data.get("reasons", {}).items() if device in devices}
+        for state_id in [key for key in self.states if key.startswith(PAUSE_PREFIX)]:
+            if state_id.removeprefix(PAUSE_PREFIX) not in devices:
+                del self.states[state_id]
+        contacts = {row["triggerID"] for row in self.config[CONF_EVENTS]}
+        for state_id in [key for key in self._foreign if is_contact(key) and key not in contacts]:
+            del self._foreign[state_id]
 
         # states without a value get their default value
         now = self.now_ms()
-        for state_id, value in default_states(self.config).items():
+        defaults = {**default_states(self.config), **{f"{PAUSE_PREFIX}{device}": False for device in devices}}
+        for state_id, value in defaults.items():
             if state_id not in self.states:
                 self.states[state_id] = State(value, True, now, now, self._own_from)
+        self._holds = self.holds()
         async_dispatcher_send(self.hass, SIGNAL_RUNTIME)
 
     async def async_start(self, factory: Callable[[Host], Any]) -> None:
@@ -175,6 +244,7 @@ class HassHost(Host):
             await self._holidays.async_refresh()
         if self._unloading:  # unloaded while waiting for a calendar
             return
+        self._blinds.resume()
         self.adapter = factory(self)
         self.running = True
         async_dispatcher_send(self.hass, SIGNAL_RUNTIME)
@@ -190,6 +260,7 @@ class HassHost(Host):
             self._unloading = True
             # before the core stores its states: a travel that was not sent does not take place
             self._awnings.stop()
+            self._blinds.stop()
             if self.adapter is not None:
                 try:
                     await self.adapter.on_unload()
@@ -206,6 +277,7 @@ class HassHost(Host):
             for drive in self._drives.values():
                 drive.cancel_timer()
             self._drives.clear()
+            self._contacts.stop()
             for unsub in (*self._tracked.values(), *self._unsubs):
                 unsub()
             self._tracked.clear()
@@ -232,8 +304,25 @@ class HassHost(Host):
             "states": {key: _state_to_dict(state) for key, state in self.states.items()},
             "objects": dict(self.objects),
             "foreign": {key: _state_to_dict(state) for key, state in self._foreign.items()},
-            "aliases": dict(self._aliases),
+            "aliases": {key: dict(alias) for key, alias in self._aliases.items()},
+            "blinds": self._blinds.pending(),
+            "reasons": dict(self.reasons),
+            # a core that never started has not missed less than before
+            "alive": self._last_alive if self._alive is None else self._alive,
         }
+
+    def store_alive(self, ms: int) -> None:
+        """Remember that the integration was running at this time."""
+        self._alive = ms
+        self._schedule_save(0)
+
+    def last_alive_ms(self) -> int | None:
+        """End of the previous run in milliseconds, None if there was none."""
+        return self._last_alive
+
+    def last_level(self, entity_id: str) -> int | float | None:
+        """Position of a device at the end of the previous run, None if it is not known."""
+        return self._last_levels.get(entity_id)
 
     @callback
     def _schedule_save(self, delay: float) -> None:
@@ -374,7 +463,12 @@ class HassHost(Host):
     @callback
     def async_user_command(self, state_id: str, val: Any) -> None:
         """Write an own state as command of the user (entity, sidebar panel)."""
-        self._write_own(state_id, val, False, FROM_USER)
+        # the core only reads the pause switches, nothing else would acknowledge them
+        self._write_own(state_id, val, self._is_pause(state_id), FROM_USER)
+
+    @staticmethod
+    def _is_pause(state_id: str) -> bool:
+        return state_id == f"control.{CONTROL_PAUSE}" or state_id.startswith(PAUSE_PREFIX)
 
     @callback
     def _write_own(self, state_id: str, val: Any, ack: bool, from_: str) -> None:
@@ -383,10 +477,55 @@ class HassHost(Host):
         changed = old is None or not _same(old.val, val)
         state = State(val, ack, now, now if changed else old.lc, from_)
         self.states[state_id] = state
+        if changed and val == "Manu_Mode" and state_id.startswith("shutters.autoState."):
+            device = state_id.split(".")[2]
+            if device not in self._back_to_manual and self.reasons.get(device) != PANEL:
+                self.reasons[device] = MANUAL_REASON
+            self._back_to_manual.discard(device)
         if changed or old.ack != ack:
             self._schedule_save(SAVE_DELAY_OWN)
         async_dispatcher_send(self.hass, SIGNAL_STATE, state_id, state)
         self._emit(f"{self.namespace}.{state_id}", state)
+        if self._is_pause(state_id):
+            self._check_holds()
+
+    # ---- pause and sleep ----------------------------------------------------------------------------
+
+    def _condition(self, entity_id: str | None) -> bool | None:
+        """Last known on/off value, None: never known."""
+        state = self._foreign.get(entity_id) if entity_id else None
+        return None if state is None or state.val is None else to_bool(state.val)
+
+    async def get_condition(self, entity_id: str) -> bool | None:
+        """On/off value of a condition, the last known one while the entity is not available."""
+        self._track(entity_id)
+        return self._condition(entity_id)
+
+    def holds(self) -> dict[str, Any]:
+        """What holds the automatic now, as the core decides it: of all devices and by device name."""
+
+        def switched(state_id: str) -> bool:
+            state = self.states.get(state_id)
+            return state is not None and state.val is True
+
+        paused = switched(f"control.{CONTROL_PAUSE}") or self._condition(self.config["pauseEntity"]) is True
+        held = {}
+        for row in self.config[CONF_EVENTS]:
+            if device := device_name(row["shutterName"] or row["name"] or ""):
+                held[device] = {
+                    "paused": paused
+                    or switched(f"{PAUSE_PREFIX}{device}")
+                    or self._condition(row["pauseEntity"]) is True,
+                    # the opening of an awning is to retract it, this is always allowed
+                    "sleep": not is_awning(row) and self._condition(row["sleepEntity"]) is True,
+                }
+        return {"paused": paused, "held": held}
+
+    @callback
+    def _check_holds(self) -> None:
+        if (holds := self.holds()) != self._holds:
+            self._holds = holds
+            async_dispatcher_send(self.hass, SIGNAL_HOLDS)
 
     def _relative(self, state_id: str) -> str | None:
         """Relative id of an own state, None for a foreign state."""
@@ -401,8 +540,16 @@ class HassHost(Host):
             return None
         if (relative := self._relative(state_id)) is not None:
             return self.states.get(relative)
+        if is_contact(state_id):
+            return self._contacts.read(state_id)
         self._track(state_id)
         return self._foreign.get(state_id)
+
+    def is_available(self, entity_id: str) -> bool:
+        """The entity has a value now. get_foreign_state() returns the last known one otherwise."""
+        if is_contact(entity_id):
+            return all(self.is_available(member) for member in WindowContact.from_id(entity_id).entity_ids)
+        return state_value(self.hass.states.get(entity_id)) is not None
 
     async def set_foreign_state(self, state_id: str, val: Any, ack: bool = False) -> None:
         """Drive a shutter, or write an own state by its full id."""
@@ -426,23 +573,166 @@ class HassHost(Host):
         """The awning really is at this level or on its way to it, whatever was requested."""
         return self._awnings.is_at(row, level)
 
+    async def drive_blind(self, row: ShutterSettings, level: Any, tilt: float | None) -> None:
+        """Drive a venetian blind and turn its slats when it has arrived."""
+        self._blinds.drive(row, level, tilt, self._command(row["name"], level, False, self._own_from))
+
+    async def tilt_blind(self, row: ShutterSettings, tilt: float | None) -> bool:
+        """Turn the slats of a blind that is at its position or on the way to it."""
+        cached = self._foreign.get(row["name"])
+        return self._blinds.tilt(row, None if cached is None else cached.val, tilt)
+
+    async def is_blind_at(self, row: ShutterSettings, level: float) -> bool:
+        """The blind is at this level or was sent there."""
+        entity_id = row["name"]
+        cached = self._foreign.get(entity_id)
+        if cached is None or not _same(cached.val, level):
+            return False
+        if (drive := self._drives.get(entity_id)) is None:
+            # not acknowledged: the blind never reported that it has arrived
+            return cached.ack
+        on_its_way = drive.commanded and not drive.timed_out and not self._blinds.is_refused(entity_id)
+        return on_its_way and not self._is_stopped(entity_id) and _same(drive.target, level)
+
+    def blind_displaced(self, row: ShutterSettings, level: float, tilt: float | None) -> float | None:
+        """Reported position of a blind that was sent to this level but is somewhere else."""
+        entity_id = row["name"]
+        cached, state = self._foreign.get(entity_id), self.hass.states.get(entity_id)
+        if (
+            cached is None
+            or not _same(cached.val, level)
+            or state is None
+            or not is_cover(entity_id)
+            or not is_finite(value := state_value(state))
+            or (not has_position(state) and 0 < level < 100)
+        ):
+            return None
+        if self._is_stopped(entity_id):
+            return value
+        if entity_id in self._drives or is_moving(state) or not cached.ack or self._blinds.is_tilting(entity_id):
+            return None
+        goal = goal_of(level, state)
+        if self._is_reached(entity_id, goal, goal, value):
+            return None
+        return None if self._blinds.is_rest(entity_id, value, tilt, level_tolerance(row)) else value
+
+    def _is_stopped(self, entity_id: str) -> bool:
+        """The last drive to a level was stopped by a person on its way."""
+        drive, state = self._drives.get(entity_id), self.hass.states.get(entity_id)
+        if drive is None or not drive.commanded or state is None or is_moving(state):
+            return False
+        if drive.stopped:
+            return True
+        goal = goal_of(drive.target, state) if is_finite(drive.target) else None
+        return drive.moved and has_position(state) and not self._is_reached(entity_id, goal, goal, state_value(state))
+
+    def blind_tilt(self, row: ShutterSettings) -> float | None:
+        """Reported tilt of the slats."""
+        axis = tilt_axis(self.hass, row)
+        return None if axis is None else axis.value(self.hass.states.get(axis.entity_id))
+
     @callback
     def async_user_drive(self, entity_id: str, level: float, action: str | None = None) -> None:
         """Drive a shutter as the user does it in the overview, the core sees a manual drive.
 
         `action` is the alarm that is active for an awning.
         """
+        self._person_drives(entity_id, level)
         self._command(entity_id, level, False, FROM_USER, action)
+        for row in self.config[CONF_EVENTS]:
+            if row["name"] == entity_id:
+                self._report_movement(row, level, PANEL, action or "Manu_Mode")
+                break
+
+    @callback
+    def _person_drives(self, entity_id: str, level: float | None = None) -> None:
+        """Waiting drives of the automatic must not start any more, the device reports the movement much later."""
+        if self.adapter is not None:
+            self.adapter.on_person_drive(entity_id, level)
+
+    # ---- reasons of the movements -------------------------------------------------------------------
+
+    @callback
+    def on_drive(self, row: ShutterSettings, level: Any, reason: str) -> None:
+        """The core drives a device."""
+        self._report_movement(row, level, reason, row["currentAction"])
+
+    @callback
+    def on_person_moved(self, row: ShutterSettings) -> None:
+        """A person has moved the device, but not in the panel. The sensor shows it, also if the mode is the same."""
+        device = device_name(row["shutterName"] or row["name"])
+        self.reasons[device] = MANUAL_REASON
+        self._schedule_save(SAVE_DELAY_OWN)
+        state_id = f"shutters.autoState.{device}"
+        if (state := self.states.get(state_id)) is not None:
+            async_dispatcher_send(self.hass, SIGNAL_STATE, state_id, state)
+
+    @callback
+    def _report_movement(self, row: ShutterSettings, level: Any, reason: str, action: Any) -> None:
+        """Called after the command. The sensor shows the reason at once, the event of an awning may follow later."""
+        if self.hass.states.get(row["name"]) is None:
+            return  # nothing was sent
+        device = device_name(row["shutterName"] or row["name"])
+        self.reasons[device] = reason
+        if action == "Manu_Mode":
+            self._back_to_manual.add(device)
+        else:
+            self._back_to_manual.discard(device)
+        position = parse_float(level)
+
+        def tilt() -> Any:
+            if not (is_awning(row) or is_blind(row)) or tilt_axis(self.hass, row) is None:
+                return None
+            return tilt_target(row, action) if is_awning(row) else slats(row, action, level)
+
+        def report() -> None:
+            async_report_movement(
+                self.hass,
+                entry_id=self.entry.entry_id,
+                entity_id=row["name"],
+                name=row["shutterName"],
+                device=device,
+                position=position if is_finite(position) else None,
+                tilt=tilt(),
+                reason=reason,
+                action=action,
+                logbook=self.config["logbook"] is True,
+                slats=is_blind(row),
+            )
+
+        if is_awning(row):
+            self._awnings.report_drive(row["name"], report)
+        elif is_blind(row):
+            self._blinds.report_drive(row["name"], report)
+        else:
+            report()
 
     @callback
     def async_user_tilt(self, row: ShutterSettings, value: float) -> None:
-        """Tilt an awning as the user does it in the overview."""
+        """Tilt an awning or the slats of a blind as the user does it in the overview."""
+        if is_blind(row):
+            # the position stays, so the automatic goes on: the tilt lasts until its next drive
+            drive = self._drives.get(row["name"])
+            on_its_way = drive is not None and drive.commanded and not self._is_stopped(row["name"])
+            self._blinds.tilt(row, drive.target if on_its_way else None, value, free=True)
+            return
+        self._person_drives(row["name"])
         self._awnings.tilt(row, value)
 
     @callback
     def async_user_stop(self, entity_id: str) -> None:
-        """Stop an awning and the rest of its sequence."""
-        self._awnings.interrupt(entity_id)
+        """Stop an awning or a blind and the rest of its sequence."""
+        if self.blind(entity_id) is None:
+            self._person_drives(entity_id)
+            self._awnings.interrupt(entity_id)
+        else:
+            if self.is_travelling(entity_id):
+                self._person_drives(entity_id)
+            self._blinds.interrupt(entity_id)
+            if (drive := self._drives.get(entity_id)) is not None and not drive.timed_out:
+                # it is over, wherever the blind is
+                drive.stopped = True
+                self._start_timer(entity_id, drive, STOP_SETTLE)
 
         async def stop() -> None:
             try:
@@ -458,15 +748,24 @@ class HassHost(Host):
         """Settings of the awning with this entity, None for a shutter."""
         return next((row for row in self.config[CONF_EVENTS] if row["name"] == entity_id and is_awning(row)), None)
 
+    def blind(self, entity_id: str) -> ShutterSettings | None:
+        """Settings of the blind with this entity, None for other devices."""
+        return next((row for row in self.config[CONF_EVENTS] if row["name"] == entity_id and is_blind(row)), None)
+
     @callback
-    def _command(self, entity_id: str, val: Any, ack: bool, from_: str, action: Any = None) -> None:
+    def _command(
+        self, entity_id: str, val: Any, ack: bool, from_: str, action: Any = None
+    ) -> asyncio.Task[bool] | None:
+        """Send a command. Returns the service call unless it is up to the sequence of an awning."""
         if isinstance(val, str):
             val = convert_text(val)
         self._track(entity_id)
         old = self._foreign.get(entity_id)
         if ack:
             self._write_foreign(entity_id, val, True, from_)
-            return
+            return None
+        # the slats belonged to the last command
+        self._blinds.cancel(entity_id)
         if is_finite(val) and (row := self.awning(entity_id)) is not None:
             # the core expects the requested level as state at once, the command follows when the tilt allows it
             if not self._awnings.travels_to(entity_id, val):
@@ -474,17 +773,23 @@ class HassHost(Host):
                 self._forget_drive(entity_id)
             self._write_foreign(entity_id, val, False, from_)
             self._awnings.drive(row, val, action, None if old is None else old.val)
-            return
-        command = drive_command(entity_id, val, self.hass.states.get(entity_id), self.log)
+            return None
+        state = self.hass.states.get(entity_id)
+        command = drive_command(entity_id, val, state, self.log)
 
         # the core expects the requested level as state at once
         self._aliases.pop(entity_id, None)
         if command is not None:
-            self._expect(entity_id, val, command, None if old is None else old.val)
+            # where it really is: the cached value is the requested one, also if a little more or less was reported
+            previous = None if state is None or is_moving(state) else state_value(state)
+            if previous is None and old is not None:
+                previous = old.val
+            self._expect(entity_id, val, command, previous)
         self._write_foreign(entity_id, val, False, from_)
-        if command is not None:
-            # not cancelled by an unload: a command that was sent must reach the device
-            self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
+        if command is None:
+            return None
+        # not cancelled by an unload: a command that was sent must reach the device
+        return self.hass.async_create_task(self._call_service(entity_id, val, command), f"{DOMAIN} drive {entity_id}")
 
     @callback
     def _forget_drive(self, entity_id: str) -> None:
@@ -538,6 +843,108 @@ class HassHost(Host):
             self.adapter.on_drive_skipped(entity_id, value, pending)
         self._write_foreign(entity_id, value, True, FROM_HASS)
 
+    # ---- called by the sequence of a blind ----------------------------------------------------------
+
+    @callback
+    def is_travelling(self, entity_id: str) -> bool:
+        """The blind is on its way, because of a command or of somebody else."""
+        state = self.hass.states.get(entity_id)
+        return entity_id in self._drives or (
+            state is not None and is_moving(state) and not self._blinds.is_tilting(entity_id)
+        )
+
+    @callback
+    def blind_arrived(self, entity_id: str) -> None:
+        """The blind stands still. Changes of the position that follow come from the slats."""
+        value = state_value(self.hass.states.get(entity_id))
+        if entity_id in self._drives and value is not None:
+            self._finish_drive(entity_id, value)
+
+    @callback
+    def blind_turned(self, entity_id: str) -> None:
+        """The slats have their tilt. The position is still the requested one, also if a little more is reported."""
+        state = self.hass.states.get(entity_id)
+        cached = self._foreign.get(entity_id)
+        if state is None or cached is None or (value := state_value(state)) is None:
+            return
+        known = is_finite(value) and is_finite(cached.val)
+        if known and not is_moving(state) and (not has_position(state) or self._shift(entity_id, value) <= TILT_SHIFT):
+            self._forget_drive(entity_id)
+            if value == cached.val:
+                self._aliases.pop(entity_id, None)
+            else:
+                self._aliases[entity_id] = {"reported": value, "val": cached.val, "final": True}
+            self._note_tilt(entity_id)
+            if not cached.ack:
+                self._write_foreign(entity_id, cached.val, True, FROM_HASS)
+            self._schedule_save(SAVE_DELAY_OWN)
+            return
+        self._report(state)
+
+    def _shift(self, entity_id: str, value: float) -> float:
+        """Difference to the last position that was taken over."""
+        cached, alias = self._foreign[entity_id].val, self._aliases.get(entity_id)
+        return abs(value - (alias["reported"] if alias and _same(alias["val"], cached) else cached))
+
+    @callback
+    def _note_tilt(self, entity_id: str) -> None:
+        """Remember the tilt that belongs to the position."""
+        if (row := self.blind(entity_id)) is not None and (tilt := self.blind_tilt(row)) is not None:
+            self._tilts[entity_id] = tilt
+
+    def _is_turned(self, entity_id: str, value: Any) -> bool:
+        """Somebody else has turned the slats of a blind, this has changed the position a little. It is no drive."""
+        cached = self._foreign.get(entity_id)
+        if (
+            (row := self.blind(entity_id)) is None
+            or cached is None
+            or not (is_finite(cached.val) and is_finite(value))
+            or not is_cover(entity_id)
+            or (axis := tilt_axis(self.hass, row)) is None
+            or (before := self._tilts.get(entity_id)) is None
+        ):
+            return False
+        state = self.hass.states.get(axis.entity_id)
+        if (tilt := axis.value(state)) is None or axis.same(state, tilt, before):
+            return False
+        age = dt_util.utcnow().timestamp() - state.last_updated_timestamp
+        if axis.entity_id != entity_id and age > TURNED_JUST_NOW:
+            return False
+        return self._shift(entity_id, value) <= TILT_SHIFT or not has_position(self.hass.states.get(entity_id))
+
+    def _awaits_tilt(self, entity_id: str, value: Any) -> bool:
+        """A small change of the position whose reason is not known yet, the tilt can be reported after it."""
+        cached = self._foreign.get(entity_id)
+        if (
+            (row := self.blind(entity_id)) is None
+            or cached is None
+            or not (is_finite(cached.val) and is_finite(value))
+            or not is_cover(entity_id)
+            or self.blind_tilt(row) is None
+            or self._is_turned(entity_id, value)
+        ):
+            return False
+        near = _same(self._unalias(entity_id, value), cached.val) or self._stays(entity_id, value)
+        return not near and self._shift(entity_id, value) <= TILT_SHIFT
+
+    def _stays(self, entity_id: str, value: Any) -> bool:
+        """The position of a blind only changed by its tolerance. The slats do that, also a little later."""
+        cached = self._foreign.get(entity_id)
+        return (
+            cached is not None
+            and is_finite(cached.val)
+            and is_finite(value)
+            and is_cover(entity_id)
+            and (row := self.blind(entity_id)) is not None
+            and tilt_axis(self.hass, row) is not None
+            and self._shift(entity_id, value) <= level_tolerance(row)
+        )
+
+    @callback
+    def _wait_for_tilt(self, entity_id: str) -> None:
+        drive = self._drives[entity_id] = _Drive(settling=True, deadline=self.hass.loop.time() + TURN_REPORT)
+        self._start_timer(entity_id, drive, TURN_REPORT)
+
     async def _call_service(self, entity_id: str, val: Any, command: DriveCommand) -> bool:
         try:
             await self.hass.services.async_call(command.domain, command.service, dict(command.data), blocking=True)
@@ -558,12 +965,38 @@ class HassHost(Host):
             state = State(val, ack, max(now, old.lc + 1), old.lc, from_)
         self._foreign[state_id] = state
         self._emit(state_id, state)
+        self._contacts.changed(state_id)
+        if state_id in self._hold_entities:
+            self._check_holds()
+
+    # ---- called by the combined window contacts -----------------------------------------------------
+
+    @property
+    def foreign(self) -> dict[str, State]:
+        """Last known values of the entities."""
+        return self._foreign
+
+    @callback
+    def track(self, entity_id: str) -> None:
+        """Follow an entity."""
+        self._track(entity_id)
+
+    @callback
+    def write_contact(self, contact_id: str, value: str) -> None:
+        """Write a new combined state. It is a change for the core, also with the same value."""
+        now = self.now_ms()
+        self._foreign[contact_id] = state = State(value, True, now, now, FROM_HASS)
+        self._schedule_save(SAVE_DELAY_OWN)
+        self._emit(contact_id, state)
 
     # ---- reports of the entities --------------------------------------------------------------------
 
     @callback
     def _track(self, entity_id: str) -> None:
         """Follow an entity and take over its current value."""
+        if is_contact(entity_id):
+            self._contacts.track(entity_id)
+            return
         if entity_id in self._tracked or self._stopped or not valid_entity_id(entity_id):
             return
         unsub_change = async_track_state_change_event(self.hass, entity_id, self._state_changed)
@@ -575,6 +1008,7 @@ class HassHost(Host):
             unsub_report()
 
         self._tracked[entity_id] = unsub
+        self._note_tilt(entity_id)
 
         cached = self._foreign.get(entity_id)
         age = 0 if cached is None else (self.now_ms() - cached.ts) / 1000
@@ -603,6 +1037,8 @@ class HassHost(Host):
                 FROM_HASS,
             )
             self._schedule_save(SAVE_DELAY_FOREIGN)
+            if entity_id in self._hold_entities:
+                self._check_holds()
         elif pending or is_moving(state) or not _same(cached.val, self._unalias(entity_id, value)):
             # changed while the integration was not running, or the result of a drive is still open
             self._report(state)
@@ -617,7 +1053,33 @@ class HassHost(Host):
 
     def _unalias(self, entity_id: str, value: Any) -> Any:
         alias = self._aliases.get(entity_id)
-        return alias["val"] if alias is not None and _same(alias["reported"], value) else value
+        if alias is None:
+            return value
+        if _same(alias["reported"], value) or (
+            alias.get("final") and self._is_reached(entity_id, alias["reported"], alias["val"], value)
+        ):
+            return alias["val"]
+        return value
+
+    def _is_reached(self, entity_id: str, position: Any, target: Any, value: Any) -> bool:
+        """The reported value only differs from the position by the tolerance, or not at all after the rounding.
+
+        `position` is the target at the end of a drive, later the position the drive has ended at.
+        """
+        row = next((row for row in self.config[CONF_EVENTS] if row["name"] == entity_id), None)
+        if row is None or is_awning(row) or not (is_finite(position) and is_finite(target) and is_finite(value)):
+            return False
+        tolerance = level_tolerance(row)
+        if tolerance > 0 and abs(value - position) <= tolerance:
+            return True
+        step = self.config["shutterStateRound"]
+        return is_finite(step) and step > 1 and round_level(value, step) == round_level(target, step)
+
+    @callback
+    def _settle(self, entity_id: str, target: Any, value: Any) -> None:
+        """An own command is finished. A position close to the requested one is the requested one from now on."""
+        if self._is_reached(entity_id, target, target, value):
+            self._aliases[entity_id] = {"reported": value, "val": target, "final": True}
 
     @callback
     def _report(self, state: HassState | None) -> None:
@@ -628,27 +1090,40 @@ class HassHost(Host):
         if self._awnings.holds(entity_id):
             return
         drive = self._drives.get(entity_id)
+        if drive is None and self._blinds.is_tilting(entity_id):
+            if self._blinds.is_shift(entity_id, value):
+                return
+            # a person drives it
+            self._blinds.cancel(entity_id)
 
         if is_moving(state):
             self._report_moving(state, value, drive)
             return
         if drive is None:
+            if (cached := self._foreign.get(entity_id)) is not None and not cached.ack:
+                # the end of the drive was not seen, e.g. because of a longer restart
+                self._settle(entity_id, cached.val, value)
+            elif self._awaits_tilt(entity_id, value):
+                self._wait_for_tilt(entity_id)
+                return
             self._accept(entity_id, value)
             return
 
         if not drive.commanded or drive.timed_out:
+            if drive.settling and self._awaits_tilt(entity_id, value):
+                return
             self._finish_drive(entity_id, value)
             return
-        value = self._unalias(entity_id, value)
+        reported, value = value, self._unalias(entity_id, value)
         if drive.previous is _UNKNOWN:
             drive.previous = value
         if _same(value, drive.target):
-            self._finish_drive(entity_id, value)
+            self._finish_drive(entity_id, reported)
         elif not drive.moved and self.hass.loop.time() >= drive.deadline:
-            self._finish_drive(entity_id, value)
+            self._finish_drive(entity_id, reported)
         elif drive.timer is None or drive.held is None or not _same(drive.held, value):
             drive.held = value
-            if drive.moved:
+            if drive.moved or drive.stopped:
                 # stopped, but the final position may follow
                 seconds: float = STOP_SETTLE
             elif _same(value, drive.previous):
@@ -664,7 +1139,7 @@ class HassHost(Host):
         entity_id = state.entity_id
         now = self.hass.loop.time()
         if drive is not None and drive.timed_out:
-            self._accept(entity_id, value)
+            self._accept(entity_id, value, travelled=True)
             return
         if drive is None or (not drive.moved and now >= drive.deadline):
             # not caused by a command, or by one that is long gone
@@ -697,22 +1172,44 @@ class HassHost(Host):
             return
         state = self.hass.states.get(entity_id)
         value = state_value(state)
-        if state is not None and is_moving(state):
+        moving = state is not None and is_moving(state)
+        if moving:
             self.log.debug("%s is still %s after %s s", entity_id, state.state, MOVING_TIMEOUT)
             drive.timed_out = True
         else:
             del self._drives[entity_id]
         if value is not None:
-            self._accept(entity_id, value)
+            if drive.commanded and not moving:
+                self._settle(entity_id, drive.target, value)
+            self._accept(entity_id, value, travelled=drive.commanded or drive.timed_out)
 
     @callback
     def _finish_drive(self, entity_id: str, value: Any) -> None:
+        """Take over the reported value as the end of the drive."""
+        drive = self._drives.get(entity_id)
+        commanded = drive is not None and drive.commanded
+        if commanded:
+            self._settle(entity_id, drive.target, value)
         self._forget_drive(entity_id)
-        self._accept(entity_id, value)
+        if drive is not None and not commanded and not drive.settling and self._awaits_tilt(entity_id, value):
+            self._wait_for_tilt(entity_id)
+            return
+        self._accept(entity_id, value, travelled=commanded)
 
     @callback
-    def _accept(self, entity_id: str, value: Any) -> None:
+    def _accept(self, entity_id: str, value: Any, *, travelled: bool = False) -> None:
+        """Take over a position. `travelled`: at the end of an own drive, slats that have turned do not explain it."""
+        if not travelled and self._is_turned(entity_id, value):
+            # the position before, the next turn is compared with the one of now
+            cached = self._foreign[entity_id].val
+            self._aliases[entity_id] = {"reported": value, "val": cached, "final": True}
+            self._note_tilt(entity_id)
+            self._write_foreign(entity_id, cached, True, FROM_HASS)
+            return
+        self._note_tilt(entity_id)
         value = self._unalias(entity_id, value)
+        if not travelled and self._stays(entity_id, value):
+            value = self._foreign[entity_id].val
         alias = self._aliases.get(entity_id)
         if alias is not None and not _same(alias["val"], value):
             del self._aliases[entity_id]

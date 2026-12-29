@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configurar o ShutterControl",
-        "description": "O ShutterControl move as suas persianas e os seus toldos de acordo com a hora, a posição do sol, a temperatura, a luminosidade, os contactos das janelas e os alarmes.\n\nOs dispositivos, os horários e todas as outras definições são configurados depois na barra lateral, em **Controlo de persianas**. Os campos seguintes são opcionais e podem ser alterados mais tarde.",
+        "description": "O ShutterControl move as suas persianas, os seus estores venezianos e os seus toldos de acordo com a hora, a posição do sol, a temperatura, a luminosidade, os contactos das janelas e os alarmes.\n\nOs dispositivos, os horários e todas as outras definições são configurados depois na barra lateral, em **Controlo de persianas**. Os campos seguintes são opcionais e podem ser alterados mais tarde.",
         "data": {
           "publicHolInstance": "Feriados",
           "publicHolInvert": "A entidade é um sensor de dia útil"
@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "Última ação automática"
+        "name": "Última ação automática",
+        "state_attributes": {
+          "reason": {
+            "name": "Motivo",
+            "state": {
+              "schedule": "Horário",
+              "light_sensor": "Sensor de luz",
+              "elevation": "Elevação do sol",
+              "intermediate_position": "Fim da posição intermédia",
+              "late_closing": "Fecho tardio",
+              "sun_protection_start": "Início da proteção solar",
+              "sun_protection_end": "Fim da proteção solar",
+              "heat_protection": "Proteção contra o calor",
+              "window_open": "Janela aberta",
+              "window_closed": "Janela fechada",
+              "ventilation": "Posição de ventilação",
+              "alarm_wind": "Alarme de vento",
+              "alarm_rain": "Alarme de chuva",
+              "alarm_frost": "Alarme de geada",
+              "alarm_fire": "Alarme de incêndio",
+              "alarm_end": "Fim do alarme",
+              "button": "Botão",
+              "catch_up": "Movimento perdido recuperado",
+              "pause_end": "Fim da pausa",
+              "sleep_end": "Já ninguém está a dormir",
+              "manual_end": "Fim do modo manual",
+              "panel": "Acionado no painel",
+              "manual": "Acionado manualmente"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "Posição atual"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "Modo de Natal"
+      },
+      "pause": {
+        "name": "Pausa"
       },
       "auto_living": {
         "name": "Modo automático área de estar"

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Konfiguracja ShutterControl",
-        "description": "ShutterControl steruje roletami i markizami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nUrządzenia, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **Sterowanie roletami**. Poniższe pola są opcjonalne i można je później zmienić.",
+        "description": "ShutterControl steruje roletami, żaluzjami i markizami według czasu, położenia słońca, temperatury, jasności, czujników okiennych i alarmów.\n\nUrządzenia, godziny i wszystkie pozostałe ustawienia konfiguruje się później na pasku bocznym w **Sterowanie roletami**. Poniższe pola są opcjonalne i można je później zmienić.",
         "data": {
           "publicHolInstance": "Dni świąteczne",
           "publicHolInvert": "Encja jest czujnikiem dnia roboczego"
@@ -104,7 +104,37 @@
     },
     "sensor": {
       "auto_state": {
-        "name": "Ostatnia automatyczna akcja"
+        "name": "Ostatnia automatyczna akcja",
+        "state_attributes": {
+          "reason": {
+            "name": "Powód",
+            "state": {
+              "schedule": "Harmonogram",
+              "light_sensor": "Czujnik światła",
+              "elevation": "Wysokość słońca",
+              "intermediate_position": "Koniec pozycji pośredniej",
+              "late_closing": "Późne zamykanie",
+              "sun_protection_start": "Początek ochrony przeciwsłonecznej",
+              "sun_protection_end": "Koniec ochrony przeciwsłonecznej",
+              "heat_protection": "Ochrona przed upałem",
+              "window_open": "Okno otwarte",
+              "window_closed": "Okno zamknięte",
+              "ventilation": "Pozycja wentylacji",
+              "alarm_wind": "Alarm wiatru",
+              "alarm_rain": "Alarm deszczu",
+              "alarm_frost": "Alarm mrozu",
+              "alarm_fire": "Alarm pożarowy",
+              "alarm_end": "Koniec alarmu",
+              "button": "Przycisk",
+              "catch_up": "Nadrobiono pominięty ruch",
+              "pause_end": "Koniec pauzy",
+              "sleep_end": "Nikt już nie śpi",
+              "manual_end": "Koniec trybu ręcznego",
+              "panel": "Sterowanie w panelu",
+              "manual": "Sterowanie ręczne"
+            }
+          }
+        }
       },
       "auto_level": {
         "name": "Aktualna pozycja"
@@ -170,6 +200,9 @@
       },
       "xmas": {
         "name": "Tryb świąteczny"
+      },
+      "pause": {
+        "name": "Pauza"
       },
       "auto_living": {
         "name": "Tryb automatyczny strefy dziennej"

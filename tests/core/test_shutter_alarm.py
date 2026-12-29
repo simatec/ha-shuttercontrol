@@ -109,10 +109,10 @@ async def test_end_does_not_drive_without_a_saved_position() -> None:
 async def test_set_shutter_state_sends_only_valid_levels() -> None:
     adapter = host()
     row = shutter()
-    await set_shutter_state(adapter, [row], row, math.nan, "test_shutter", "test")
-    await set_shutter_state(adapter, [row], row, None, "test_shutter", "test")
+    await set_shutter_state(adapter, [row], row, math.nan, "test_shutter", "test", reason="schedule")
+    await set_shutter_state(adapter, [row], row, None, "test_shutter", "test", reason="schedule")
     assert adapter.drives == []
-    await set_shutter_state(adapter, [row], row, 0, "test_shutter", "test")
+    await set_shutter_state(adapter, [row], row, 0, "test_shutter", "test", reason="schedule")
     assert adapter.drives == [(SHUTTER, 0)]
 
 

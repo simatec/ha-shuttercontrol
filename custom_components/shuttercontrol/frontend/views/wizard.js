@@ -10,7 +10,10 @@ import {
     checkField,
     DEVICE_TYPES,
     deviceTypeChanges,
+    ENTITY_LABEL,
+    hasTiltedContact,
     isAwning,
+    isBlind,
     isOnlyTime,
     labelText,
     parseNumber,
@@ -24,7 +27,7 @@ import {
 import { button, h, icon, iconButton, isTrue, setText, toStr, uid } from '../lib/dom.js';
 import { toast } from '../lib/dialogs.js';
 import { createFields, focusField, settingsRow } from '../lib/fields.js';
-import { describeValue, domainOf, entityName, findEntities, isUnavailable, levelInfo } from '../lib/ha.js';
+import { canTilt, describeValue, domainOf, entityName, findEntities, isUnavailable, levelInfo, suggestedType } from '../lib/ha.js';
 import { nameOfEntity, newShutter } from '../lib/shutter-actions.js';
 
 /** More suggestions are confusing, the list with the search is always offered too */
@@ -32,7 +35,7 @@ const MAX_SUGGESTIONS = 12;
 /** Covers that are not a shutter in front of a window */
 const OTHER_COVERS = ['door', 'garage', 'gate', 'window', 'damper'];
 
-/** The steps, `awning` are the texts that are different for an awning */
+/** The steps, `awning` and `blind` are the texts that are different for these types */
 const STEPS = [
     {
         id: 'device',
@@ -41,6 +44,7 @@ const STEPS = [
         title: 'Which shutter do you want to set up?',
         help: 'wizard device help',
         awning: { label: 'Awning', title: 'Which awning do you want to set up?', help: 'wizard awning device help', icon: 'awning' },
+        blind: { label: 'Venetian blind', title: 'Which blind do you want to set up?', help: 'wizard blind device help', icon: 'slats' },
     },
     {
         id: 'open',
@@ -49,6 +53,7 @@ const STEPS = [
         title: 'When should the shutter open?',
         help: 'wizard open help',
         awning: { title: 'When should the awning be opened in the morning?', help: 'wizard awning open help' },
+        blind: { title: 'When should the blind open?' },
     },
     {
         id: 'close',
@@ -57,6 +62,7 @@ const STEPS = [
         title: 'When should the shutter close?',
         help: 'wizard close help',
         awning: { title: 'When should the awning retract in the evening?', help: 'wizard awning close help' },
+        blind: { title: 'When should the blind close?' },
     },
     { id: 'window', icon: 'window-closed-variant', label: 'Window contact / trigger', title: 'Is there a contact at the window?', help: 'wizard window help' },
     {
@@ -66,6 +72,7 @@ const STEPS = [
         title: 'Should the shutter protect from the sun?',
         help: 'wizard sun help',
         awning: { title: 'When should the awning extend?', help: 'wizard awning sun help' },
+        blind: { title: 'Should the blind protect from the sun?', help: 'wizard blind sun help' },
     },
     {
         id: 'extras',
@@ -82,6 +89,7 @@ const STEPS = [
         title: 'Which alarms should the shutter react to?',
         help: 'wizard alarms help',
         awning: { title: 'Which alarms should retract the awning?', help: 'wizard awning alarms help' },
+        blind: { title: 'Which alarms should the blind react to?', help: 'wizard blind alarms help' },
     },
     { id: 'summary', icon: 'check', label: 'Summary', title: 'Is everything correct?', help: 'wizard summary help' },
 ];
@@ -100,7 +108,7 @@ const TYPES = {
 };
 
 const SUN_TYPES = {
-    off: { icon: 'cancel', help: 'The shutter ignores the sun', awning: { help: 'The awning only extends when you move it' } },
+    off: { icon: 'cancel', help: 'The shutter ignores the sun', awning: { help: 'The awning only extends when you move it' }, blind: { help: 'The blind ignores the sun' } },
     'only direction': { icon: 'compass-outline', help: 'When the sun shines on the window', awning: { help: 'When the sun shines on the awning' } },
     'only outside temperature': { icon: 'sun-thermometer', help: 'When it is warm outside' },
     'only inside temperature': { icon: 'home-thermometer', help: 'When it is warm in the room' },
@@ -119,9 +127,9 @@ const SUN_TYPES = {
 };
 
 const CONTACTS = [
-    { value: 'none', icon: 'cancel', label: 'No contact', help: 'The shutter ignores the window', awning: { help: 'The awning ignores the window' } },
+    { value: 'none', icon: 'cancel', label: 'No contact', help: 'The shutter ignores the window', awning: { help: 'The awning ignores the window' }, blind: { help: 'The blind ignores the window' } },
     { value: 'window', icon: 'window-closed-variant', label: 'Window', help: 'wizard contact window help', awning: { help: 'wizard awning contact help' } },
-    { value: 'door', icon: 'door', label: 'Door', help: 'wizard contact door help' },
+    { value: 'door', icon: 'door', label: 'Door', help: 'wizard contact door help', blind: { help: 'wizard blind contact door help' } },
 ];
 
 const ALARMS = [
@@ -134,7 +142,7 @@ const ALARMS = [
 
 const SUGGESTED_LUX = '20000';
 
-const DEVICE_ICONS = { shutter: 'window-shutter', awning: 'awning' };
+const DEVICE_ICONS = { shutter: 'window-shutter', blind: 'slats', awning: 'awning' };
 
 const EXTRAS = ['LateDown', 'inSummerNotDown', 'betweenPosition', 'useXmasLevel'];
 
@@ -148,6 +156,7 @@ const hasLight = data => hasOutside(data) && toStr(data.lightSensor) !== '';
 const VISIBLE = {
     heightDownSun: hasSun,
     KeepSunProtect: hasSun,
+    blindTiltSun: hasSun,
     direction: hasDirection,
     directionRange: hasDirection,
     outsideTempSensor: hasOutside,
@@ -162,6 +171,12 @@ const VISIBLE = {
     tempSensor: hasInside,
     tempInside: hasInside,
     hysteresisInside: hasInside,
+    sunConditionEntity: hasSun,
+    sunProtectStartDely: hasSun,
+    sunElevationMin: hasSun,
+    sunElevationMax: hasSun,
+    // a contact that reports the tilted window itself needs no second one
+    triggerIDTilted: data => hasTiltedContact(data) || ['', 'none'].includes(toStr(data.triggerStateTilted)),
     elevation: data => data.typeDown === 'elevation',
 };
 
@@ -174,22 +189,34 @@ const FIELDS = new Map(
     ]),
 );
 
+/** Settings that are only mentioned in the summary if they were changed */
+const SUN_EXTRAS = ['sunConditionEntity', 'sunElevationMin', 'sunElevationMax', 'sunProtectStartDely'];
+const DEVICE_EXTRAS = ['neverRaiseOnClose', 'manualHoldsUp', 'manualHoldsDown', 'manualEnd', 'pauseEntity', 'tolerance'];
+
 /** Fields of the steps, `more` are the ones most users do not need */
 const STEP_FIELDS = {
-    device: { main: ['name', 'shutterName'], more: ['enabled'] },
-    open: { main: ['lightValueUp', 'heightUp'] },
-    close: { main: ['lightValueDown', 'elevation', 'heightDown'] },
+    device: { main: ['name', 'shutterName', 'blindTiltEntity'], more: ['enabled'] },
+    open: { main: ['lightValueUp', 'heightUp', 'blindTiltUp'] },
+    close: { main: ['lightValueDown', 'elevation', 'heightDown', 'blindTiltDown'] },
     window: {
-        main: ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerChange', 'autoDrive', 'triggerDrive', 'triggerDriveTildet'],
+        main: ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerIDTilted', 'triggerTiltedState', 'triggerChange', 'autoDrive', 'triggerDrive', 'triggerDriveTildet', 'blindTiltVent'],
         more: ['driveAfterClose', 'useOpenWindowLevel', 'ignoreTriggerAutoState', 'trigDelyUp', 'trigDelyDown'],
     },
     sun: {
-        main: ['heightDownSun', 'outsideTempSensor', 'tempOutside', 'lightSensor', 'valueLight', 'tempSensor', 'tempInside', 'KeepSunProtect'],
-        more: ['heatProtection', 'tempHeatProtection', 'sunProtectEndDely', 'hysteresisOutside', 'hysteresisLight', 'hysteresisInside'],
+        main: ['heightDownSun', 'blindTiltSun', 'outsideTempSensor', 'tempOutside', 'lightSensor', 'valueLight', 'tempSensor', 'tempInside', 'KeepSunProtect'],
+        more: [
+            ...SUN_EXTRAS,
+            'heatProtection',
+            'tempHeatProtection',
+            'sunProtectEndDely',
+            'hysteresisOutside',
+            'hysteresisLight',
+            'hysteresisInside',
+        ],
     },
     extras: {
-        main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
-        more: ['awningTiltUp', 'awningTiltDown', 'awningTiltWait', 'awningTravelTime'],
+        main: ['LateDown', 'inSummerNotDown', 'betweenPosition', 'betweenPositionLevel', 'useXmasLevel', 'XmasLevel', 'sleepEntity', 'awningTiltEntity', 'awningTiltMiddle', 'awningTiltSun'],
+        more: ['awningTiltUp', 'awningTiltDown', 'awningTiltWait', 'awningTravelTime', 'blindTiltWait', ...DEVICE_EXTRAS],
     },
     alarms: { main: ['awningRetracted', 'awningAlarmHold'] },
 };
@@ -203,10 +230,16 @@ function stepOf(attr) {
     return found ? found[0] : attr.startsWith('enableAlarm') ? 'alarms' : 'sun';
 }
 
+/** Settings with the slats at a position */
+const LEVEL_SLATS = { heightUp: 'blindTiltUp', heightDown: 'blindTiltDown', heightDownSun: 'blindTiltSun', triggerDrive: 'blindTiltVent', triggerDriveTildet: 'blindTiltVent', betweenPositionLevel: 'blindTiltDown', XmasLevel: 'blindTiltDown' };
+
 const LEVELS = ['heightUp', 'heightDown', 'heightDownSun', 'triggerDrive', 'triggerDriveTildet', 'betweenPositionLevel', 'XmasLevel'];
 
-/** The other positions of a shutter that is open at `heightUp` and closed at `heightDown`, null if these are no numbers */
-function derivedLevels(shutter, { min, max }) {
+/**
+ * The other positions of a shutter that is open at `heightUp` and closed at `heightDown`, null if these are no numbers.
+ * `hasSlats`: it is a blind that can really tilt its slats.
+ */
+function derivedLevels(shutter, { min, max }, hasSlats = false) {
     const [up, down] = [parseNumber(shutter.heightUp), parseNumber(shutter.heightDown)];
     if (isAwning(shutter)) {
         // retracted except in the sun protection, which extends it to the other end
@@ -219,13 +252,27 @@ function derivedLevels(shutter, { min, max }) {
         return null;
     }
     const at = part => String(Math.round((down + (up - down) * part) * 100) / 100);
-    return { triggerDrive: at(1), triggerDriveTildet: at(0.5), betweenPositionLevel: at(0.5), heightDownSun: at(0.3), XmasLevel: at(0) };
+    return {
+        triggerDrive: at(1),
+        triggerDriveTildet: at(0.5),
+        betweenPositionLevel: at(0.5),
+        // a closed blind gives shade with half open slats
+        heightDownSun: at(hasSlats ? 0 : 0.3),
+        XmasLevel: at(0),
+    };
 }
 
-/** Small window, the shutter in it is as far down as the position */
-function windowPreview() {
-    const el = h('span', { class: 'window', 'aria-hidden': 'true' }, h('span', { class: 'window-blind' }));
-    return { el, show: closed => el.style.setProperty('--closed', Math.min(1, Math.max(0, closed))) };
+/** Small window, the shutter in it is as far down as the position. The slats of a blind can be open. */
+function windowPreview(hasSlats = false) {
+    const el = h('span', { class: `window${hasSlats ? ' slats' : ''}`, 'aria-hidden': 'true' }, h('span', { class: 'window-blind' }));
+    const part = value => Math.min(1, Math.max(0, value));
+    return {
+        el,
+        show: (closed, open = 0.5) => {
+            el.style.setProperty('--closed', part(closed));
+            el.style.setProperty('--open', part(open));
+        },
+    };
 }
 
 /** Every step has its buttons at the same place: the second click of a double click must not reach the next step */
@@ -441,12 +488,17 @@ export class WizardView {
 
     /* -------------------------------------------------------------- values */
 
+    /** The blind can tilt its slats, itself or with another entity */
+    hasSlats(shutter) {
+        return isBlind(shutter) && (toStr(shutter.blindTiltEntity) !== '' || canTilt(this.ctx.hass?.states?.[shutter.name]));
+    }
+
     /** Takes over new values. The other positions follow the open and the closed one as long as they are not changed. */
     change(changes) {
         const { state } = this;
         const next = { ...state.shutter, ...changes };
-        if ('heightUp' in changes || 'heightDown' in changes) {
-            const levels = derivedLevels(next, state.range);
+        if (['heightUp', 'heightDown', 'deviceType', 'name', 'blindTiltEntity'].some(attr => attr in changes)) {
+            const levels = derivedLevels(next, state.range, this.hasSlats(next));
             if (levels) {
                 for (const [attr, level] of Object.entries(levels)) {
                     if (next[attr] === state.levels[attr]) {
@@ -464,7 +516,7 @@ export class WizardView {
         const { shutter, step } = this.state;
         // the type is not known before the first step is done
         const open = !step || ['start', 'device'].includes(step);
-        const title = isAwning(shutter) ? 'Set up awning' : open ? 'Set up device' : 'Set up shutter';
+        const title = isAwning(shutter) ? 'Set up awning' : isBlind(shutter) ? 'Set up blind' : open ? 'Set up device' : 'Set up shutter';
         setText(this.title, this.ctx.t(title));
         this.syncers.forEach(sync => sync());
         for (const { el, fields } of this.fieldSets) {
@@ -477,9 +529,11 @@ export class WizardView {
     field(attr) {
         const { store } = this.ctx;
         const { state } = this;
+        // a second contact is enough to know a tilted window
+        const isMissing = attrOfSensor => toStr(state.shutter[attrOfSensor]) === '' && !(attrOfSensor === 'triggerID' && hasTiltedContact(state.shutter));
         const required = attrOfSensor => ({
             check: () =>
-                toStr(state.shutter[attrOfSensor]) === ''
+                isMissing(attrOfSensor)
                     ? this.attempted
                         ? { key: 'Please select an entity', blocking: true }
                         : null
@@ -489,8 +543,8 @@ export class WizardView {
             case 'name':
                 return {
                     attr,
+                    ...ENTITY_LABEL,
                     label: 'Entity',
-                    awning: { label: 'Entity of the awning' },
                     type: 'entity',
                     kind: 'level',
                     check: () => (toStr(state.shutter.name) || this.attempted ? store.checkEntity(this.index, state.shutter) : null),
@@ -507,7 +561,7 @@ export class WizardView {
                     },
                 };
             case 'enabled':
-                return { attr, label: 'active', type: 'checkbox', help: 'enabled help', awning: { help: 'awning enabled help' } };
+                return { attr, label: 'active', type: 'checkbox', help: 'enabled help', awning: { help: 'awning enabled help' }, blind: { help: 'blind enabled help' } };
             case 'triggerID':
             case 'outsideTempSensor':
             case 'tempSensor':
@@ -551,8 +605,8 @@ export class WizardView {
         if (isAwning(this.state.shutter)) {
             return settingsRow(control);
         }
-        const preview = windowPreview();
-        this.syncers.push(() => preview.show(this.closedPart(field.attr)));
+        const preview = windowPreview(isBlind(this.state.shutter));
+        this.syncers.push(() => preview.show(this.closedPart(field.attr), this.openPart(LEVEL_SLATS[field.attr])));
         return settingsRow({ ...control, el: h('div', { class: 'level-field' }, preview.el, control.el) });
     }
 
@@ -562,6 +616,15 @@ export class WizardView {
         const [up, down, value] = [shutter.heightUp, shutter.heightDown, shutter[attr]].map(parseNumber);
         const part = (up - value) / (up - down);
         return Number.isFinite(part) ? part : 0;
+    }
+
+    /** How far the slats are open: 0 to 1, half if this is not known */
+    openPart(attr) {
+        const { shutter } = this.state;
+        const value = parseNumber(shutter[attr]);
+        const { min, max } = levelInfo(this.ctx.hass?.states?.[toStr(shutter.blindTiltEntity)]);
+        const part = (value - min) / (max - min);
+        return Number.isFinite(part) ? part : 0.5;
     }
 
     /**
@@ -644,10 +707,11 @@ export class WizardView {
                 this.choice({
                     label: t('Not set up yet'),
                     options: suggestions.map(({ id, name, state: entity }) => {
-                        const preview = windowPreview();
+                        const type = suggestedType(entity);
+                        const preview = windowPreview(type === 'blind');
                         const position = entity.attributes.current_position;
                         preview.show(typeof position === 'number' ? 1 - position / 100 : entity.state === 'closed' ? 1 : 0);
-                        return { value: id, text: name, icon: isUnavailable(entity) ? 'alert-outline' : entity.attributes.device_class === 'awning' ? DEVICE_ICONS.awning : preview.el, note: describeValue(ctx.hass, entity) };
+                        return { value: id, text: name, icon: isUnavailable(entity) ? 'alert-outline' : type === 'awning' ? DEVICE_ICONS.awning : preview.el, note: describeValue(ctx.hass, entity) };
                     }),
                     isChecked: id => id === state.shutter.name,
                     onSelect: id => this.selectDevice(id),
@@ -673,7 +737,7 @@ export class WizardView {
         const entity = ctx.hass?.states?.[id];
         const changes = { name: id };
         if (id) {
-            const type = entity?.attributes.device_class === 'awning' ? 'awning' : 'shutter';
+            const type = suggestedType(entity);
             if (!state.typeChosen && type !== state.shutter.deviceType) {
                 this.setDeviceType(type);
             }
@@ -707,13 +771,18 @@ export class WizardView {
     setDeviceType(type) {
         const { state } = this;
         const { min, max } = state.range;
-        const changes = deviceTypeChanges(type);
-        Object.assign(changes, { heightUp: String(type === 'awning' ? min : max), heightDown: String(min) });
-        state.levels = derivedLevels(changes, state.range);
-        Object.assign(changes, state.levels);
-        state.initial = { ...state.initial, ...changes };
-        state.shutter = { ...state.shutter, ...changes };
-        this.selectContact('none');
+        const changes = deviceTypeChanges(type, state.shutter);
+        if (type === 'awning' || isAwning(state.shutter)) {
+            Object.assign(changes, { heightUp: String(type === 'awning' ? min : max), heightDown: String(min) });
+            state.levels = derivedLevels(changes, state.range, this.hasSlats({ ...state.shutter, ...changes }));
+            Object.assign(changes, state.levels);
+            state.initial = { ...state.initial, ...changes };
+            state.shutter = { ...state.shutter, ...changes };
+            this.selectContact('none');
+        } else {
+            state.initial = { ...state.initial, ...changes };
+            this.change(changes);
+        }
         const index = stepIndex(state.step);
         const step = stepsFor(state.shutter)[index];
         setText(this.heading, this.ctx.t(step.title));
@@ -835,7 +904,7 @@ export class WizardView {
     selectContact(value) {
         const { state } = this;
         const { main, more } = STEP_FIELDS.window;
-        const keep = value === 'none' ? [] : ['triggerID', 'triggerState', 'triggerStateTilted'];
+        const keep = value === 'none' ? [] : ['triggerID', 'triggerState', 'triggerStateTilted', 'triggerIDTilted', 'triggerTiltedState'];
         const changes = Object.fromEntries([...main, ...more].filter(attr => !keep.includes(attr)).map(attr => [attr, state.initial[attr]]));
         Object.assign(changes, { triggerDrive: state.levels.triggerDrive, triggerDriveTildet: state.levels.triggerDriveTildet });
         if (value === 'door') {
@@ -971,8 +1040,8 @@ export class WizardView {
 
     summaryStep() {
         const { t } = this.ctx;
-        const preview = windowPreview();
-        preview.show(0.4);
+        const preview = windowPreview(isBlind(this.state.shutter));
+        preview.show(isBlind(this.state.shutter) ? 1 : 0.4);
         const missing = this.missingEntity();
         return h(
             'ul',
@@ -999,35 +1068,53 @@ export class WizardView {
         const { t, store } = ctx;
         const { shutter } = state;
         const position = attr => `${t(shownField(FIELDS.get(attr), shutter).label)}: ${shutter[attr]} %`;
+        /** The slats of a blind, empty means that they are not tilted */
+        const slats = attr => {
+            const unit = ctx.hass?.states?.[toStr(shutter.blindTiltEntity)]?.attributes.unit_of_measurement ?? '%';
+            return isBlind(shutter) && toStr(shutter[attr]) !== '' ? [`${t(FIELDS.get(attr).label)}: ${shutter[attr]} ${unit}`.trim()] : [];
+        };
         const optionText = (options, value) => labelText(t, options.find(option => option.value === value)?.label ?? value, store.draft);
         const list = attrs => attrs.filter(attr => isTrue(shutter[attr])).map(attr => t(shownField(FIELDS.get(attr), shutter).label));
+        const nameOf = entityId => (ctx.hass?.states?.[entityId] ? entityName(ctx.hass.states[entityId]) : entityId);
+        /** The settings that are different from the ones of a new shutter */
+        const changed = attrs =>
+            attrs
+                .map(attr => FIELDS.get(attr))
+                .filter(({ attr, visible }) => shutter[attr] !== state.initial[attr] && (!visible || visible(shutter)))
+                .map(field => {
+                    const label = t(shownField(field, shutter).label);
+                    const value = toStr(shutter[field.attr]);
+                    return field.type === 'checkbox' ? label : value && `${label}: ${field.type === 'entity' ? nameOf(value) : `${value}${field.unit === '°' ? '' : ' '}${field.unit}`}`;
+                })
+                .filter(Boolean);
         const orOff = texts => (texts.length ? texts : [t('off')]);
         switch (id) {
             case 'device':
-                return [shutter.shutterName, shutter.name, !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
+                return [shutter.shutterName, shutter.name, ...changed(['blindTiltEntity']), !isTrue(shutter.enabled) && t('Disabled')].filter(Boolean);
             case 'open':
-                return [optionText(typeUpOptions(store.draft), shutter.typeUp), position('heightUp')];
+                return [optionText(typeUpOptions(store.draft), shutter.typeUp), position('heightUp'), ...slats('blindTiltUp')];
             case 'close':
-                return [optionText(typeDownOptions(store.draft), shutter.typeDown), position('heightDown')];
+                return [optionText(typeDownOptions(store.draft), shutter.typeDown), position('heightDown'), ...slats('blindTiltDown')];
             case 'window': {
                 if (state.contact === 'none') {
                     return [t('No contact')];
                 }
-                const entity = ctx.hass?.states?.[shutter.triggerID];
                 return [
-                    [t(CONTACTS.find(({ value }) => value === state.contact).label), entity ? entityName(entity) : shutter.triggerID].filter(Boolean).join(': '),
+                    [t(CONTACTS.find(({ value }) => value === state.contact).label), nameOf(shutter.triggerID)].filter(Boolean).join(': '),
+                    ...changed(['triggerIDTilted']),
                     `${t(shownField(FIELDS.get('triggerChange'), shutter).label)}: ${optionText(FIELDS.get('triggerChange').options, shutter.triggerChange)}`,
+                    ...slats('blindTiltVent'),
                 ];
             }
             case 'sun':
                 return hasSun(shutter)
-                    ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t(shownField(FIELDS.get('direction'), shutter).label)}: ${shutter.direction}°`, position('heightDownSun')].filter(Boolean)
+                    ? [optionText(FIELDS.get('type').options, shutter.type), hasDirection(shutter) && `${t(shownField(FIELDS.get('direction'), shutter).label)}: ${shutter.direction}°`, position('heightDownSun'), ...slats('blindTiltSun'), ...changed(SUN_EXTRAS)].filter(Boolean)
                     : [t('No sun protection')];
             case 'extras': {
                 const tiltUnit = domainOf(shutter.awningTiltEntity || shutter.name) === 'cover' ? ' %' : '';
                 return isAwning(shutter)
-                    ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}${tiltUnit}`)]
-                    : orOff(list(EXTRAS));
+                    ? [...list(['LateDown']), ...['awningTiltMiddle', 'awningTiltSun'].filter(attr => toStr(shutter[attr])).map(attr => `${t(FIELDS.get(attr).label)}: ${shutter[attr]}${tiltUnit}`), ...changed(DEVICE_EXTRAS)]
+                    : orOff([...list(EXTRAS), ...changed(['sleepEntity', 'blindTiltWait', ...DEVICE_EXTRAS])]);
             }
             default:
                 return [...orOff(list(ALARMS.map(({ attr }) => attr))), isAwning(shutter) && `${t('Alarm position')}: ${retractedLevel(shutter)} %`].filter(Boolean);
@@ -1122,7 +1209,7 @@ export class WizardView {
     missingEntity() {
         const { shutter, contact } = this.state;
         const needed = [
-            ['triggerID', contact !== 'none'],
+            ['triggerID', contact !== 'none' && !hasTiltedContact(shutter)],
             ['outsideTempSensor', hasOutside(shutter)],
             ['tempSensor', hasInside(shutter)],
         ];
@@ -1156,6 +1243,10 @@ function areaTimes(t, config, area, id) {
     const onlyTime = isOnlyTime(config, area);
     return TIME_COLUMNS.map(({ prefix, title }) => {
         const time = name => toStr(getSetting(config, area.attrs[`${prefix}_${name}`]));
+        const earliest = id === 'close' && !onlyTime && time('shutterDownMin');
+        if (earliest) {
+            return `${t(title)}: ${earliest} – ${time('shutterDown')}`;
+        }
         const text = id === 'close' ? time('shutterDown') : onlyTime ? time('shutterUpMax') : `${time('shutterUpMin')} – ${time('shutterUpMax')}`;
         return `${t(title)}: ${id === 'close' && !onlyTime ? t('at the latest %s', text) : text}`;
     }).join(' · ');

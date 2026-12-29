@@ -165,6 +165,14 @@ class World:
         self.position: dict[str, Any] = {}
         self.shutter_ids: set[str] = set()
         self.saved_config: dict[str, Any] = {}
+        # not part of the trace, the original has nothing like it: drives with their reason, last known values of the
+        # conditions, last moment an instance was running
+        self.reasons: list[tuple[int, str, Any, str]] = []
+        self.conditions: dict[str, bool] = {}
+        self.alive: int | None = scenario.get("alive")
+        self.levels: dict[str, Any] = {}
+        # values by time, the real position of a device is "<id>.real"
+        self.history: dict[str, list[tuple[int, Any]]] = {}
 
     def log(self, kind: str, *entry: Any) -> None:
         self.trace.append([kind, self.now - self.start, *entry])
@@ -176,12 +184,19 @@ class World:
         heapq.heappush(self.timers, (self.now + delay, prio, self.seq, cell))
         return cell
 
+    def _remember(self, state_id: str, value: Any) -> None:
+        name = state_id.removeprefix(f"{NS}.")
+        self.history.setdefault(name, []).append((self.now, value))
+        if state_id in self.position:
+            self.history.setdefault(f"{name}.real", []).append((self.now, self.position[state_id]))
+
     # ---- states
     def write(self, state_id: str, val: Any, ack: bool, from_: str) -> None:
         old = self.states.get(state_id)
         value = _json(val)
         lc = self.now if old is None or not _same(old.val, value) else old.lc
         self.states[state_id] = State(value, ack, self.now, lc, from_)
+        self._remember(state_id, value)
         host = self.host
         if host is not None and host.wants(state_id):
             state = State(value, ack, self.now, lc, from_)
@@ -292,6 +307,7 @@ class World:
                 state["val"], state.get("ack", True), changed, changed, state.get("from") or (OWN if own else DEVICE)
             )
             self.position[state_id] = state["val"]
+            self._remember(full, state["val"])
             if state_id.startswith("shutters.auto"):
                 self.objects.add(state_id)
         self.saved_config = {
@@ -361,6 +377,8 @@ class VirtualHost(Host):
         self.namespace = NS
         self.dead = False
         self.stopping = False
+        self.last_alive = world.alive
+        self.last_levels = dict(world.levels)
         self.tasks: set[asyncio.Task[Any]] = set()
         self.cells: list[list[Callable[[], Any]]] = []
         self.jobs: list[tuple[int, str, Any, Any]] = []
@@ -505,6 +523,29 @@ class VirtualHost(Host):
 
     async def set_state(self, state_id: str, val: Any, ack: bool = False) -> None:
         await self.set_foreign_state(f"{self.namespace}.{state_id}", val, ack)
+
+    def on_drive(self, row: ShutterSettings, level: int | float, reason: str) -> None:
+        self.world.reasons.append((self.world.now, row["shutterName"], _json(level), reason))
+
+    async def get_condition(self, entity_id: str) -> bool | None:
+        value = await super().get_condition(entity_id) if self.is_available(entity_id) else None
+        if value is not None:
+            self.world.conditions[entity_id] = value
+        return self.world.conditions.get(entity_id)
+
+    def is_available(self, entity_id: str) -> bool:
+        state = self.world.states.get(entity_id)
+        return state is not None and state.val not in (None, "unavailable", "unknown")
+
+    def last_alive_ms(self) -> int | None:
+        return self.last_alive
+
+    def store_alive(self, ms: int) -> None:
+        self.world.alive = ms
+        self.world.levels = {name: self.world.states[name].val for name in self.world.shutter_ids if name in self.world.states}
+
+    def last_level(self, entity_id: str) -> int | float | None:
+        return self.last_levels.get(entity_id)
 
     def subscribe_foreign_states(self, pattern: str) -> None:
         if pattern.endswith("*"):
