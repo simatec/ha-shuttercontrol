@@ -30,6 +30,7 @@ Since version 0.8.0:
 - an opening that was not carried out because of the window is not followed by a drive to the closed position when the
   window is closed, the window may be tilted or opened further during the delay
 - a drive that waits for the window is also carried out when the shutter was never moved before or after a restart
+- a shutter that was never moved before its first alarm returns to where it was when the alarm ends
 """
 
 from __future__ import annotations

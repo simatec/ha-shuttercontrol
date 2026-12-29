@@ -62,6 +62,15 @@ def test_the_first_alarm_saves_and_the_second_does_not() -> None:
     assert wanted_position(row) == (0, "down")
 
 
+@pytest.mark.parametrize("height", [None, "", float("nan")])
+@pytest.mark.parametrize("level", [0, 100, 45])
+def test_a_new_shutter_that_was_never_moved_returns_to_where_it_was(height: Any, level: int) -> None:
+    row = state(currentHeight=height, currentAction="", triggerHeight=None, triggerAction="")
+    save_position(row, level, after_close=False, fire=False)
+    assert wanted_position(row) == (level, "")
+    assert (row["alarmTriggerLevel"], row["alarmTriggerAction"]) == (level, "")
+
+
 def test_a_decision_before_the_turn_of_the_shutter_stays() -> None:
     row = state()
     decide(row, 0, "down", BUTTON)

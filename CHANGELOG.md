@@ -13,6 +13,8 @@
 * (simatec) buttons respect open windows and wind and rain alarms
 * (simatec) a missed morning opening is made up for after closing the window
 * (simatec) after an alarm the shutter moves to the latest decision
+* (simatec) a new shutter that was never moved returns to its position after the first alarm
+* (simatec) a closing that waits for the window is also carried out if the window only opens the shutter
 
 ### 0.7.1 (2026-12-28)
 * (simatec) neutral texts for everything that applies to shutters and awnings, the page "Shutters" is now called "Devices"

@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any, Final
 
 from .awning import ALARM_ACTIONS
-from .js import js_str, loose_eq, parse_float
+from .js import is_finite, js_str, loose_eq, parse_float
 from .types import ShutterSettings
 
 # who decided, also the values of ShutterSettings.stored_drive
@@ -70,6 +70,9 @@ def save_position(row: ShutterSettings, level: float, *, after_close: bool, fire
     left_by_fire = row["currentAction"] == "fire" and not fire
     if row.after_alarm is not None or (is_held(row) and not left_by_fire):
         return
+    if not is_finite(parse_float(row["currentHeight"])):
+        # a new shutter that was never moved: it returns to where it is now
+        row["currentHeight"] = level
     if row.manual_pending:
         # moved by a person a moment ago, the check that sets the manual mode is still waiting
         target = row.person_target if row.person_target is not None else level
