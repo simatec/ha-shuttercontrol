@@ -36,7 +36,7 @@ Names in **bold** are the names used in the interface.
 
 ## Requirements
 
-- Home Assistant 2025.9.0 or newer. The installation through the Marketplace needs Home Assistant 2026.11 or newer
+- Home Assistant 2025.9.0 or newer. The installation through the Marketplace needs Home Assistant 2026.11 or newer, use HACS with older versions
 - Shutters, venetian blinds or awnings that are available in Home Assistant as an entity of the type `cover`, `number` or `input_number`
 - Administrator rights. Other users do not see the page in the sidebar
 
@@ -46,16 +46,23 @@ Everything else is optional: window contacts, temperature sensors, brightness se
 
 ### Installation with the Marketplace
 
-The Marketplace is part of Home Assistant 2026.11 and newer.
+The Marketplace is part of Home Assistant 2026.11 and newer. ShutterControl is officially listed there: [open ShutterControl in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=simatec&repository=ha-shuttercontrol&category=integration).
 
 1. Go to **Settings** > **Marketplace**. Read the warning about community content and accept it when you open the Marketplace for the first time
-2. Search for **ShutterControl**. If it is not in the catalog, select **Add from link** in the upper right corner, enter `https://github.com/simatec/ha-shuttercontrol` and select **Add**. This needs a connection to GitHub: follow the instructions, open the shown link and enter the code there
-3. Open **ShutterControl** in the list and select **Install**
-4. The setup of the integration opens after the installation. If a repair asks you to restart Home Assistant first, do that and continue with [Set-up](#set-up)
+2. Search for **ShutterControl** and select **Install**
+3. The setup of the integration opens after the installation. If a repair asks you to restart Home Assistant first, do that and continue with [Set-up](#set-up)
+
+### Installation with HACS
+
+Use this way with Home Assistant older than 2026.11: [open ShutterControl in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=simatec&repository=ha-shuttercontrol&category=integration).
+
+1. Open **HACS** in Home Assistant
+2. Search for **ShutterControl** and select **Download**
+3. Restart Home Assistant and continue with [Set-up](#set-up)
 
 ### Manual installation
 
-Use this way with Home Assistant older than 2026.11.
+Use this way if you use neither the Marketplace nor HACS.
 
 1. Download `shuttercontrol.zip` from the [latest release](https://github.com/simatec/ha-shuttercontrol/releases/latest)
 2. Create the folder `custom_components/shuttercontrol` in the configuration folder of Home Assistant (the folder with `configuration.yaml`)
@@ -64,7 +71,7 @@ Use this way with Home Assistant older than 2026.11.
 
 ### Update
 
-- **Marketplace:** new versions appear under **Settings** > **Updates**. Install the update and restart Home Assistant
+- **Marketplace and HACS:** new versions appear under **Settings** > **Updates**. Install the update and restart Home Assistant
 - **Manual:** delete the content of the folder `custom_components/shuttercontrol`, unpack the new zip file into it and restart Home Assistant
 
 The configuration is kept in both cases. Reload the page in the browser if it still looks like before.
@@ -85,7 +92,7 @@ All new functions are turned off. Some errors are fixed, so an existing set-up b
 
 1. Export the configuration if you may need it again, see [Export, import and backup](#export-import-and-backup)
 2. Go to **Settings** > **Devices & services** > **ShutterControl** and delete the entry with the three-dots menu. This removes the configuration and all entities of ShutterControl
-3. Uninstall it in the Marketplace (page of the repository, three-dots menu, **Uninstall**), or delete the folder `custom_components/shuttercontrol`
+3. Uninstall it in the Marketplace or in HACS (page of the repository, three-dots menu, **Uninstall**), or delete the folder `custom_components/shuttercontrol`
 4. Restart Home Assistant
 
 ## Set-up

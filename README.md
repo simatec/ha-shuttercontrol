@@ -2,7 +2,7 @@
 
 Automatic control for shutters, blinds and awnings by time, sun position, temperature, brightness, window contacts and alarms.
 
-[![Static Badge](https://img.shields.io/badge/Marketplace-Custom-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/integrations/marketplace/)
+[![Marketplace](https://img.shields.io/badge/Marketplace-HACS%20Default-41BDF5?style=for-the-badge&logo=homeassistantcommunitystore&logoColor=white)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=simatec&repository=ha-shuttercontrol&category=integration)
 ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/simatec/ha-shuttercontrol/total?style=for-the-badge)
 ![GitHub Issues or Pull Requests](https://img.shields.io/github/issues/simatec/ha-shuttercontrol?style=for-the-badge)
 
@@ -55,17 +55,23 @@ The documentation describes all settings, the logic of the automation, the entit
 
 ## Installation
 
-### Marketplace (recommended)
+### Marketplace (recommended, Home Assistant 2026.11 or newer)
 
-The Marketplace is part of Home Assistant 2026.11 and newer.
+ShutterControl is officially listed in the Marketplace, no custom repository is needed.
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=simatec&repository=ha-shuttercontrol&category=integration)
 
-1. Go to **Settings** → **Marketplace**
-2. Select **Add from link** in the upper right corner
-3. Enter `https://github.com/simatec/ha-shuttercontrol` and select **Add**. The Marketplace asks for a connection to GitHub if there is none yet
-4. Open **ShutterControl** in the list and select **Install**
-5. The setup of the integration opens after the installation. Restart Home Assistant first if you are asked to
+1. Open **Settings** → **Marketplace** in Home Assistant
+2. Search for **ShutterControl** and select **Install**
+3. The setup of the integration opens after the installation. Restart Home Assistant first if you are asked to
+
+### HACS (Home Assistant 2026.10 or older)
+
+[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=simatec&repository=ha-shuttercontrol&category=integration)
+
+1. Open **HACS** in Home Assistant
+2. Search for **ShutterControl** and select **Download**
+3. Restart Home Assistant
 
 ### Manual Installation
 
