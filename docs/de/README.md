@@ -36,7 +36,7 @@ ShutterControl fährt Rollläden, Jalousien und Markisen automatisch: nach Uhrze
 
 ## Voraussetzungen
 
-- Home Assistant 2025.9.0 oder neuer. Für die Installation über den Marketplace brauchst du Home Assistant 2026.11 oder neuer
+- Home Assistant 2025.9.0 oder neuer. Für die Installation über den Marketplace brauchst du Home Assistant 2026.11 oder neuer, mit älteren Versionen nimmst du HACS
 - Rollläden, Jalousien oder Markisen, die es in Home Assistant als Entität vom Typ `cover`, `number` oder `input_number` gibt
 - Administratorrechte. Andere Benutzer sehen die Seite in der Seitenleiste nicht
 
@@ -46,16 +46,23 @@ Alles andere ist optional: Fensterkontakte, Temperatursensoren, Helligkeitssenso
 
 ### Installation über den Marketplace
 
-Der Marketplace ist Teil von Home Assistant ab Version 2026.11.
+Der Marketplace ist Teil von Home Assistant ab Version 2026.11. ShutterControl ist dort offiziell gelistet: [ShutterControl im Marketplace öffnen](https://my.home-assistant.io/redirect/marketplace_repository/?owner=simatec&repository=ha-shuttercontrol&category=integration).
 
 1. Öffne **Einstellungen** > **Marketplace**. Lies beim ersten Öffnen die Warnung zu Inhalten aus der Community und akzeptiere sie
-2. Suche nach **ShutterControl**. Steht es nicht im Katalog, wähle oben rechts „Add from link“ (über einen Link hinzufügen), gib `https://github.com/simatec/ha-shuttercontrol` ein und bestätige. Dafür ist eine Verbindung zu GitHub nötig: Folge den Anweisungen, öffne den angezeigten Link und gib dort den Code ein
-3. Öffne **ShutterControl** in der Liste und wähle **Installieren**
-4. Nach der Installation öffnet sich die Einrichtung der Integration. Fordert dich eine Reparatur vorher zum Neustart von Home Assistant auf, starte neu und mache mit der [Einrichtung](#einrichtung) weiter
+2. Suche nach **ShutterControl** und wähle **Installieren**
+3. Nach der Installation öffnet sich die Einrichtung der Integration. Fordert dich eine Reparatur vorher zum Neustart von Home Assistant auf, starte neu und mache mit der [Einrichtung](#einrichtung) weiter
+
+### Installation über HACS
+
+Diesen Weg nimmst du, wenn dein Home Assistant älter als 2026.11 ist: [ShutterControl in HACS öffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=simatec&repository=ha-shuttercontrol&category=integration).
+
+1. Öffne **HACS** in Home Assistant
+2. Suche nach **ShutterControl** und wähle **Herunterladen**
+3. Starte Home Assistant neu und mache mit der [Einrichtung](#einrichtung) weiter
 
 ### Manuelle Installation
 
-Diesen Weg nimmst du, wenn dein Home Assistant älter als 2026.11 ist.
+Diesen Weg nimmst du, wenn du weder den Marketplace noch HACS verwendest.
 
 1. Lade `shuttercontrol.zip` aus dem [neuesten Release](https://github.com/simatec/ha-shuttercontrol/releases/latest) herunter
 2. Lege im Konfigurationsordner von Home Assistant (dem Ordner mit `configuration.yaml`) den Ordner `custom_components/shuttercontrol` an
@@ -64,7 +71,7 @@ Diesen Weg nimmst du, wenn dein Home Assistant älter als 2026.11 ist.
 
 ### Update
 
-- **Marketplace:** Neue Versionen erscheinen unter **Einstellungen** > **Updates**. Installiere das Update und starte Home Assistant neu
+- **Marketplace und HACS:** Neue Versionen erscheinen unter **Einstellungen** > **Updates**. Installiere das Update und starte Home Assistant neu
 - **Manuell:** Lösche den Inhalt des Ordners `custom_components/shuttercontrol`, entpacke die neue Zip-Datei hinein und starte Home Assistant neu
 
 Die Konfiguration bleibt in beiden Fällen erhalten. Lade die Seite im Browser neu, falls sie noch wie vorher aussieht.
@@ -85,7 +92,7 @@ Alle neuen Funktionen sind ausgeschaltet. Einige Fehler sind behoben, dadurch ve
 
 1. Exportiere die Konfiguration, wenn du sie vielleicht noch brauchst, siehe [Export, Import und Backup](#export-import-und-backup)
 2. Öffne **Einstellungen** > **Geräte & Dienste** > **ShutterControl** und lösche den Eintrag über das Drei-Punkte-Menü. Damit werden die Konfiguration und alle Entitäten von ShutterControl entfernt
-3. Deinstalliere es im Marketplace (Seite des Repositorys, Drei-Punkte-Menü, „Uninstall“) oder lösche den Ordner `custom_components/shuttercontrol`
+3. Deinstalliere es im Marketplace oder in HACS (Seite des Repositorys, Drei-Punkte-Menü, „Uninstall“) oder lösche den Ordner `custom_components/shuttercontrol`
 4. Starte Home Assistant neu
 
 ## Einrichtung
