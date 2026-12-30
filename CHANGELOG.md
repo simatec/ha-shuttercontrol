@@ -1,4 +1,8 @@
 ## Changelog
+### 1.0.1 (2026-12-30)
+* (simatec) ShutterControl is officially listed in the Marketplace: links to open it in the Marketplace and in HACS
+* (simatec) documentation: installation, updates and removal with the Marketplace and HACS
+
 ### 1.0.0 (2026-12-29)
 * (simatec) devices that drive by light sensor, elevation, sunrise or not at all can be assigned to an area: overview and buttons of the area
 * (simatec) areas without drive times, e.g. for an awning that only does the sun protection: new type of the automatic "Only sun protection"
